@@ -25,7 +25,10 @@ export function Event(this: object, type: unknown, eventInitDict?: EventInitDict
     path: [],
     errors: 0,
     detail: null,
-    timeStamp: Date.now(),
+    timeStamp:
+      typeof performance === 'function' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now(),
   };
   states.set(this, created);
   Object.defineProperty(this, STATE, {

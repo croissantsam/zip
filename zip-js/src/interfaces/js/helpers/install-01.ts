@@ -517,14 +517,14 @@ define(selectPrototype, 'item', function item(index: number) {
   return optionsCollection(this).item(index);
 });
 
-define(Element.prototype, 'remove', function remove(index: number) {
+define(Element.prototype, 'remove', function remove() {
   if (
     this !== null &&
     typeof this === 'object' &&
     this.localName === 'select' &&
     arguments.length > 0
   ) {
-    optionsCollection(this).remove(index);
+    optionsCollection(this).remove(arguments[0] as number);
     return;
   }
   if (typeof previousRemove === 'function') {

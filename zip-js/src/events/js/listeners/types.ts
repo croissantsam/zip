@@ -98,6 +98,7 @@ export interface EventState {
   clientY?: number;
   offsetX?: number;
   offsetY?: number;
+  pseudoTarget?: unknown;
   button?: number;
   buttons?: number;
   deltaX?: number;
@@ -135,6 +136,7 @@ export interface ListenerEntry {
   passive: boolean;
   removed: boolean;
   realm?: unknown;
+  incumbent?: unknown;
 }
 export type ListenerMap = Map<unknown, Map<string, ListenerEntry[]>>;
 export interface EventInitDict {

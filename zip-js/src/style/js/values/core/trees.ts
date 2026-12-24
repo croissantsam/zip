@@ -1,9 +1,10 @@
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../../shared/window-state';
 import { DOC_RULES, LINK_SHEETS, MATHML_NS, S, SHEETS, STYLE_RULES, SVG_NS } from './state';
-import { parse, put, textOf } from './properties';
+import { cascadePut, parse, put, textOf } from './properties';
 import { parseRules } from './counter-rules';
 import {
+  getDefaultStyleTitle,
   linkActive,
   linkCssText,
   mediaQueryMatches,
@@ -46,7 +47,14 @@ export function sheetRulesForNode(node: Element): unknown[] {
 var SHEET_NODES = new WeakMap<object, { revision: number; nodes: Element[] }>();
 var SHEET_KEY_CACHE = new WeakMap<
   object,
-  { revision: number; epoch: number; linkEpoch: number; features: string; key: string }
+  {
+    revision: number;
+    epoch: number;
+    linkEpoch: number;
+    features: string;
+    defaultTitle: string;
+    key: string;
+  }
 >();
 
 // The style and link nodes of a document change only with the DOM. The list
@@ -76,27 +84,20 @@ export function stylesheetKey(document_: Document): string {
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var features = JSON.stringify(windowState(globalThis)['displayFeatures'] ?? []);
+  var defaultTitle = getDefaultStyleTitle(document_);
   var keyCached = revision !== -1 ? SHEET_KEY_CACHE.get(document_ as object) : undefined;
   if (
     keyCached !== undefined &&
     keyCached.revision === revision &&
     keyCached.epoch === S.CSSOM_EPOCH &&
     keyCached.linkEpoch === S.LINK_EPOCH &&
-    keyCached.features === features
+    keyCached.features === features &&
+    keyCached.defaultTitle === defaultTitle
   ) {
     return keyCached.key;
   }
   var nodes = sheetNodes(document_);
-  var parts: string[] = [
-    'f=' + features,
-    't=' +
-      String(
-        (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle ===
-          undefined
-          ? ''
-          : (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle,
-      ),
-  ];
+  var parts: string[] = ['f=' + features, 't=' + defaultTitle];
   for (var index = 0; index < nodes.length; index++) {
     var node = nodes[index];
     if (node!.localName === 'style') {
@@ -141,6 +142,7 @@ export function stylesheetKey(document_: Document): string {
       epoch: S.CSSOM_EPOCH,
       linkEpoch: S.LINK_EPOCH,
       features: features,
+      defaultTitle: defaultTitle,
       key: key,
     });
   }
@@ -343,7 +345,12 @@ export function stylesheetItems(element: Element): StyleItem[] {
     if (!matched) continue;
     var declarations = (rules[index] as { declarations?: StyleItem[] }).declarations!;
     for (var pos = 0; pos < declarations.length; pos++) {
-      put(items, declarations[pos]!.name, declarations[pos]!.value, declarations[pos]!.important);
+      cascadePut(
+        items,
+        declarations[pos]!.name,
+        declarations[pos]!.value,
+        declarations[pos]!.important,
+      );
     }
   }
   if (S.COMPUTED_SCOPE_SHEET_ITEMS !== null) {

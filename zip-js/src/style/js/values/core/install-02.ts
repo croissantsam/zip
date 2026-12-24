@@ -27,6 +27,7 @@ import {
   linkCssText,
   makeSheet,
   relTokens,
+  setDefaultStyleTitle,
 } from './stylesheets';
 import {
   cssPageInfo,
@@ -41,7 +42,7 @@ import {
   triggerStyleAttribute,
 } from './sheet-loading';
 import type { StyleElement, StyleProcessingInstruction } from './sheet-loading';
-import { previousAttributeSet, previousAttributeSetNS } from './trees';
+import { documentHasAnimations, previousAttributeSet, previousAttributeSetNS } from './trees';
 import { commit, computedFallbackValue, itemsOf } from './computed-items';
 import {
   CSSStyleDeclaration,
@@ -53,6 +54,9 @@ import {
 import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
 
 export function installPart2(): void {
+  zipHost.__zipSetDefaultStyleTitle = function (document_: object, title: string) {
+    setDefaultStyleTitle(document_, title);
+  };
   zipHost.__zipProcessLink = function (link: StyleElement) {
     if (
       link === null ||
@@ -442,6 +446,8 @@ export function installPart2(): void {
     );
   }
 
+  (zipHost as unknown as { __zipDocumentHasAnimations: unknown }).__zipDocumentHasAnimations =
+    documentHasAnimations;
   zipHost.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (
     ...args: unknown[]
   ) => unknown;

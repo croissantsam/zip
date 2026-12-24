@@ -26,12 +26,21 @@ pub(crate) fn node_clone(
         return;
     }
     let deep = arguments.get(0).boolean_value(scope);
+    let owner = crate::realm::node_document_of(node);
     match with_session_mut(|session| dom::clone_node(&mut session.document, node, deep)) {
         Some(Ok(clone)) => {
+            if let Some(owner) = owner {
+                crate::realm::remember_owner_document(clone, owner);
+            }
             crate::shadow::clone_shadow(scope, node, clone);
             crate::interfaces::copy_clone_state(scope, node, clone);
             crate::custom_elements::upgrade_nodes(scope, &[clone]);
-            return_value.set(node_object(scope, clone).into());
+            let object = node_object(scope, clone);
+            if let Some(owner) = owner {
+                let document = crate::bindings::document_object_for(scope, owner);
+                crate::bindings::document::remember_owner(scope, object, document);
+            }
+            return_value.set(object.into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}

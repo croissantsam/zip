@@ -46,6 +46,10 @@ export var NO_HANDLER_LISTENER: Record<string, boolean> = { onload: true };
 export var HANDLER_NAMES = [
   'onabort',
   'onafterprint',
+  'onanimationcancel',
+  'onanimationend',
+  'onanimationiteration',
+  'onanimationstart',
   'onbegin',
   'onbeforeinput',
   'onbeforeprint',
@@ -104,8 +108,20 @@ export var HANDLER_NAMES = [
   'ontouchend',
   'ontouchmove',
   'ontouchstart',
+  'ontransitioncancel',
+  'ontransitionend',
+  'ontransitionrun',
+  'ontransitionstart',
   'onunload',
   'onvisibilitychange',
+  'onwebkitanimationcancel',
+  'onwebkitanimationend',
+  'onwebkitanimationiteration',
+  'onwebkitanimationstart',
+  'onwebkittransitioncancel',
+  'onwebkittransitionend',
+  'onwebkittransitionrun',
+  'onwebkittransitionstart',
   'onwheel',
   'oncancel',
   'onclose',
@@ -253,7 +269,9 @@ export function ensureHandlerListener(target: unknown, name: string): ListenerEn
         ? 'endEvent'
         : name === 'onrepeat'
           ? 'repeatEvent'
-          : name.slice(2);
+          : LEGACY_HANDLER_TYPES[name] !== undefined
+            ? LEGACY_HANDLER_TYPES[name]!
+            : name.slice(2);
   var entry: ListenerEntry & {
     callback: (event: { message?: unknown; error?: unknown } | null) => void;
   } = {
@@ -344,6 +362,17 @@ export function canonicalHandlerTarget(value: unknown) {
 }
 
 export var ATTRIBUTE_HANDLERS = new WeakSet<object>();
+var LEGACY_HANDLER_TYPES: Record<string, string> = {
+  onwebkitanimationstart: 'webkitAnimationStart',
+  onwebkitanimationiteration: 'webkitAnimationIteration',
+  onwebkitanimationend: 'webkitAnimationEnd',
+  onwebkitanimationcancel: 'webkitAnimationCancel',
+  onwebkittransitionrun: 'webkitTransitionRun',
+  onwebkittransitionstart: 'webkitTransitionStart',
+  onwebkittransitionend: 'webkitTransitionEnd',
+  onwebkittransitioncancel: 'webkitTransitionCancel',
+};
+
 export function installHandler(proto: unknown, name: string) {
   var globalWindow = proto === globalThis;
   // The event handler attributes are `[LegacyLenientThis]`: a call on a

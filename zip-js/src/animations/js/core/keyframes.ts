@@ -260,8 +260,10 @@ export function cssAnimationValue(element: KeyframeOwner, prop: string): string 
   }
   var key = animationName! + '\u0001' + duration + '\u0001' + delay + '\u0001' + easing;
   if (starts[key] === undefined) starts[key] = now();
-  var elapsed = 0;
+  var elapsed = now() - starts[key]!;
   var fraction = duration > 0 ? (elapsed - delay) / duration : 0;
+  if (fraction < 0) fraction = 0;
+  if (fraction > 1) fraction = 1;
   var progress = parseEasing(easing)(fraction);
   var propertyFrames: EvalFrame[] = [];
   var foundProperty = false;

@@ -12,20 +12,26 @@ export function Subscriber(this: Subscriber) {
   throw new TypeError('Illegal constructor');
 }
 
-Object.defineProperty(Subscriber.prototype, 'active', {
+Object.defineProperty(Subscriber.prototype, Symbol.toStringTag, {
+  value: 'Subscriber',
   configurable: true,
-  enumerable: true,
-  get: function (this: Subscriber) {
-    return subscriberState(this).active;
-  },
 });
 
-Object.defineProperty(Subscriber.prototype, 'signal', {
-  configurable: true,
-  enumerable: true,
-  get: function (this: Subscriber) {
-    return subscriberState(this).controller.signal;
-  },
+function namedGetter(this: Subscriber, name: string, read: (this: Subscriber) => unknown) {
+  Object.defineProperty(read, 'name', { value: 'get ' + name, configurable: true });
+  Object.defineProperty(Subscriber.prototype, name, {
+    configurable: true,
+    enumerable: true,
+    get: read,
+  });
+}
+
+namedGetter('active', function (this: Subscriber) {
+  return subscriberState(this).active;
+});
+
+namedGetter('signal', function (this: Subscriber) {
+  return subscriberState(this).controller.signal;
 });
 
 // The observer that forwards to `subscriber`, used by the operators.
@@ -43,7 +49,7 @@ export function forwarding(subscriber: Subscriber): InternalObserver {
   };
 }
 
-Subscriber.prototype.next = function (this: Subscriber, value: unknown): void {
+Subscriber.prototype.next = function next(this: Subscriber, value: unknown): void {
   var state = subscriberState(this);
   if (arguments.length < 1) {
     throw new TypeError("Failed to execute 'next' on 'Subscriber': 1 argument required.");
@@ -56,7 +62,7 @@ Subscriber.prototype.next = function (this: Subscriber, value: unknown): void {
   }
 };
 
-Subscriber.prototype.error = function (this: Subscriber, thrown: unknown): void {
+Subscriber.prototype.error = function error(this: Subscriber, thrown: unknown): void {
   var state = subscriberState(this);
   if (arguments.length < 1) {
     throw new TypeError("Failed to execute 'error' on 'Subscriber': 1 argument required.");
@@ -74,7 +80,7 @@ Subscriber.prototype.error = function (this: Subscriber, thrown: unknown): void 
   }
 };
 
-Subscriber.prototype.complete = function (this: Subscriber): void {
+Subscriber.prototype.complete = function complete(this: Subscriber): void {
   var state = subscriberState(this);
   if (!state.active) return;
   if (!isFullyActive()) return;
@@ -85,7 +91,10 @@ Subscriber.prototype.complete = function (this: Subscriber): void {
   }
 };
 
-Subscriber.prototype.addTeardown = function (this: Subscriber, teardown: () => void): void {
+Subscriber.prototype.addTeardown = function addTeardown(
+  this: Subscriber,
+  teardown: () => void,
+): void {
   var state = subscriberState(this);
   if (typeof teardown !== 'function') {
     throw new TypeError(

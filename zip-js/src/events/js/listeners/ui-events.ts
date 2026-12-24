@@ -11,6 +11,7 @@ import {
 } from './event-helpers';
 import { Event } from './event';
 import { states, stateOf, noType } from './state';
+import { windowState } from '../../../shared/window-state';
 import { capabilitiesWrapper, isInputDeviceCapabilities } from './input-device-capabilities';
 import type { EventState, EventInitDict, EventMethodHost, TouchListLike } from './types';
 
@@ -96,6 +97,8 @@ export function MouseEvent(this: object, type: unknown, eventInitDict: unknown) 
   state.clientY = numberMember(init, 'clientY');
   state.offsetX = 0;
   state.offsetY = 0;
+  var pseudoTarget = init['pseudoTarget'];
+  state.pseudoTarget = pseudoTarget === undefined ? undefined : pseudoTarget;
   state.button = numberMember(init, 'button');
   state.buttons = numberMember(init, 'buttons');
   state.relatedTarget = member(init, 'relatedTarget', null);
@@ -114,10 +117,103 @@ MouseEvent.prototype = Object.create(UIEvent.prototype);
   'button',
   'buttons',
   'relatedTarget',
-  'offsetX',
-  'offsetY',
 ].forEach(function (name) {
   getter(MouseEvent.prototype, name, field(name));
+});
+
+function lengthPx(value: unknown): number {
+  var text = String(value === null || value === undefined ? '' : value).trim();
+  if (text === '' || text.toLowerCase() === 'auto' || text.toLowerCase() === 'none') return 0;
+  var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))px$/i.exec(text);
+  if (match !== null) return Number(match[1]);
+  var number = parseFloat(text);
+  return isFinite(number) ? number : 0;
+}
+
+function styleLength(element: Element, name: string): number {
+  if (typeof globalThis.getComputedStyle !== 'function') return 0;
+  try {
+    var view = element.ownerDocument && element.ownerDocument.defaultView;
+    var getterFn = (view && view.getComputedStyle) || globalThis.getComputedStyle;
+    var style = getterFn.call(view || globalThis, element);
+    return style === null || style === undefined ? 0 : lengthPx(style.getPropertyValue(name));
+  } catch (error) {
+    return 0;
+  }
+}
+
+function paddingEdge(target: Element, vertical: boolean): number {
+  var reverse = vertical ? 'top' : 'left';
+  var styleName = function (part: string): string {
+    return vertical ? part + '-top' : part + '-left';
+  };
+  var total = 0;
+  var node: Element | null = target;
+  var depth = 0;
+  while (node !== null && node !== undefined && node.nodeType === 1 && depth < 128) {
+    total += styleLength(node, styleName('margin'));
+    total += styleLength(node, vertical ? 'border-top-width' : 'border-left-width');
+    if (node !== target) total += styleLength(node, styleName('padding'));
+    var parent = node.parentNode as Element | null;
+    node = parent !== null && parent !== undefined && parent.nodeType === 1 ? parent : null;
+    depth += 1;
+  }
+  void reverse;
+  return total;
+}
+
+function positionOffset(this: object, vertical: boolean): number {
+  var state = states.get(this)!;
+  var target = state.target;
+  var explicit = vertical ? state.offsetY : state.offsetX;
+  if (typeof explicit === 'number' && explicit !== 0) return explicit;
+  if (
+    target === null ||
+    target === undefined ||
+    typeof target !== 'object' ||
+    (target as Element).nodeType !== 1
+  ) {
+    return typeof explicit === 'number' ? explicit : 0;
+  }
+  var client = vertical ? state.clientY : state.clientX;
+  if (typeof client !== 'number' || !isFinite(client)) return 0;
+  return client - paddingEdge(target as Element, vertical);
+}
+
+getter(MouseEvent.prototype, 'offsetX', function (this: object) {
+  return positionOffset.call(this, false);
+});
+getter(MouseEvent.prototype, 'offsetY', function (this: object) {
+  return positionOffset.call(this, true);
+});
+getter(MouseEvent.prototype, 'pseudoTarget', function (this: object) {
+  var state = states.get(this)!;
+  if (state.pseudoTarget !== undefined && state.pseudoTarget !== null) {
+    return state.pseudoTarget;
+  }
+  if (state.pseudoTarget === null) return null;
+  var target = state.target;
+  if (
+    target === null ||
+    target === undefined ||
+    typeof target !== 'object' ||
+    (target as Element).nodeType !== 1
+  ) {
+    return null;
+  }
+  var view: unknown = globalThis;
+  try {
+    var owner = (target as Element).ownerDocument;
+    if (owner !== null && owner !== undefined && owner.defaultView) view = owner.defaultView;
+  } catch (error) {}
+  var hook = windowState(view)['pseudoAtPoint'];
+  if (typeof hook === 'function') {
+    try {
+      var result = (hook as (element: unknown) => unknown)(target);
+      if (result !== undefined) return result;
+    } catch (error) {}
+  }
+  return null;
 });
 MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
 

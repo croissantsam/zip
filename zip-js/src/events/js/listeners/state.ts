@@ -209,6 +209,7 @@ export function isActiveGlobal(global: unknown) {
     for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
       var currentRecord = current as NodeLike;
       if (currentRecord.__zipFrameActive === false) return false;
+      if (windowState(currentRecord as object)['frameActive'] === false) return false;
       var frame = currentRecord.frameElement as { isConnected?: boolean } | null | undefined;
       if (
         frame !== undefined &&
@@ -233,6 +234,9 @@ export function isActiveTarget(currentTarget: unknown) {
     var targetRecord = currentTarget as NodeLike;
     var doc = targetRecord.nodeType === 9 ? currentTarget : targetRecord.ownerDocument || null;
     if (doc !== null && doc !== undefined) {
+      if ((doc as NodeLike & { __zipNotFullyActive?: boolean }).__zipNotFullyActive === true) {
+        return false;
+      }
       var view = (doc as NodeLike).defaultView;
       if (view !== null && view !== undefined) return isActiveGlobal(view);
     }
@@ -461,6 +465,17 @@ export function addEventListener(
   for (var i = 0; i < list.length; i += 1) {
     if (list[i]!.callback === callback && list[i]!.capture === options.capture) return;
   }
+  // The incumbent global is the realm of the script that called
+  // `addEventListener`, which can differ from the realm of the callback.
+  var incumbent: unknown = undefined;
+  if (typeof zipHost.__zipEnteredRealmGlobal === 'function') {
+    try {
+      var entered = (zipHost.__zipEnteredRealmGlobal as () => unknown)();
+      if (entered !== null && entered !== undefined && typeof entered === 'object') {
+        incumbent = entered;
+      }
+    } catch (ignored) {}
+  }
   var entry = {
     callback: callback,
     capture: options.capture,
@@ -470,6 +485,7 @@ export function addEventListener(
     // The realm of the listener is fixed when it is added, because an error
     // it raises is reported to that global even after a proxy is revoked.
     realm: realmGlobalOf(callback),
+    incumbent: incumbent,
   };
   list.push(entry);
   if (smilEvent) {

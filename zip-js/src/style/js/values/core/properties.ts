@@ -152,6 +152,18 @@ export function parse(text: unknown): StyleItem[] {
   return items;
 }
 
+export function cascadePut(items: StyleItem[], name: string, value: string, important: boolean): void {
+  for (var index = 0; index < items.length; index++) {
+    if (items[index]!.name === name) {
+      if (items[index]!.important && !important) return;
+      items[index]!.value = value;
+      items[index]!.important = important;
+      return;
+    }
+  }
+  items.push({ name: name, value: value, important: important });
+}
+
 export function put(items: StyleItem[], name: string, value: string, important: boolean): void {
   var index;
   for (index = 0; index < items.length; index++) {

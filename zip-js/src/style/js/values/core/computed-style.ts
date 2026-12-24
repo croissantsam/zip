@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { COMPUTED, COMPUTED_CACHE, ELEMENTS } from './state';
 import { CSSStyleDeclaration, handler, method } from './declaration';
 
@@ -29,6 +30,11 @@ export function getComputedStyle(element: Element, pseudo?: string | null): CSSS
     throw new TypeError(
       "Failed to execute 'getComputedStyle': parameter 1 is not of type 'Element'.",
     );
+  }
+  var before = (zipHost as unknown as { __zipBeforeComputedStyle?: unknown })
+    .__zipBeforeComputedStyle;
+  if (typeof before === 'function') {
+    (before as (target: Element) => void)(element);
   }
   return computedFor(element, pseudo);
 }

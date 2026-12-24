@@ -102,7 +102,7 @@ export function installDocumentView(): void {
           copy.__zipDocumentURL = url;
         }
         var clonedBase = documentBaseURL(this);
-        copy.__zipBaseURL = clonedBase;
+        copy.__zipBaseURL = this.__zipBaseURL;
         setClonedBaseURL(copy, clonedBase);
         if (typeof this.__zipFallbackBaseURL === 'string') {
           copy.__zipFallbackBaseURL = this.__zipFallbackBaseURL;

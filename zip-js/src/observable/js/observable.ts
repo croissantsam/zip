@@ -38,6 +38,11 @@ export function Observable(this: Observable, callback: (subscriber: Subscriber) 
   OBSERVABLES.set(this, { initializer: callback, weak: null });
 }
 
+Object.defineProperty(Observable.prototype, Symbol.toStringTag, {
+  value: 'Observable',
+  configurable: true,
+});
+
 // Reads the observer of `subscribe`: a function is the `next` handler, and an
 // object may give `next`, `error` and `complete`.
 export function normalizeObserver(observer: unknown): ObserverHandlers {
@@ -121,6 +126,16 @@ Observable.prototype.subscribe = function (
     Subscriber.prototype.error.call(subscriber, thrown);
   }
 };
+
+Object.defineProperty(Observable.prototype.subscribe, 'name', {
+  value: 'subscribe',
+  configurable: true,
+});
+
+Object.defineProperty(Observable.prototype.subscribe, 'length', {
+  value: 0,
+  configurable: true,
+});
 
 // Returns the Observable of a value: itself, an async iterable, an iterable, a
 // promise, or a TypeError. The protocol of the value decides the conversion,

@@ -61,6 +61,142 @@ Object.defineProperty(EventTarget.prototype, 'constructor', {
 // A FileReader with the state constants of the interface and the basic
 // Blob read methods.
 
+// Trusted animation and transition events also reach listeners registered
+// under the legacy WebKit prefixed event type, unless the same target has an
+// unprefixed listener for the event.
+var LEGACY_EVENT_TYPES: Record<string, string> = {
+  animationstart: 'webkitAnimationStart',
+  animationiteration: 'webkitAnimationIteration',
+  animationend: 'webkitAnimationEnd',
+  transitionrun: 'webkitTransitionRun',
+  transitionstart: 'webkitTransitionStart',
+  transitionend: 'webkitTransitionEnd',
+  transitioncancel: 'webkitTransitionCancel',
+};
+
+type LegacyEventCtor = new (type: string, eventInitDict?: Record<string, unknown>) => EventLike;
+type LegacyScope = {
+  AnimationEvent?: LegacyEventCtor;
+  TransitionEvent?: LegacyEventCtor;
+};
+
+function legacyEventFor(
+  event: EventLike,
+  state: EventState,
+  legacyType: string,
+  currentTarget: unknown,
+): EventLike | null {
+  var scope = globalThis as unknown as LegacyScope;
+  var isAnimation = legacyType.indexOf('animation') !== -1;
+  var Ctor = isAnimation ? scope.AnimationEvent : scope.TransitionEvent;
+  if (typeof Ctor !== 'function') return null;
+  var fields = state as unknown as Record<string, unknown>;
+  var init: Record<string, unknown> = {
+    bubbles: state.bubbles,
+    cancelable: state.cancelable,
+    composed: state.composed,
+    elapsedTime: fields.elapsedTime === undefined ? 0 : fields.elapsedTime,
+    pseudoElement: fields.pseudoElement === undefined ? '' : fields.pseudoElement,
+  };
+  if (isAnimation) {
+    init.animationName = fields.animationName === undefined ? '' : fields.animationName;
+  } else {
+    init.propertyName = fields.propertyName === undefined ? '' : fields.propertyName;
+  }
+  var legacy = new Ctor(legacyType, init);
+  var legacyState = states.get(legacy as unknown as object);
+  if (legacyState !== undefined) {
+    legacyState.target = state.target;
+    legacyState.currentTarget = currentTarget;
+    legacyState.phase = state.phase;
+    legacyState.path = state.path;
+    legacyState.trusted = true;
+  }
+  return legacy;
+}
+
+function invokeLegacy(
+  event: EventLike,
+  state: EventState,
+  currentTarget: unknown,
+  key: string,
+  phase: unknown,
+  shows: unknown,
+) {
+  var legacyType = LEGACY_EVENT_TYPES[state.type];
+  if (legacyType === undefined) return;
+  if (!isActiveTarget(currentTarget)) return;
+  var legacyList = listFor(key, legacyType, false);
+  var inline = phase === 3 ? dynamicContentHandler(currentTarget, legacyType) : null;
+  if (
+    inline !== null &&
+    (!isActiveTarget(currentTarget) || !isActiveGlobal(realmGlobalOf(inline)))
+  ) {
+    inline = null;
+  }
+  if (inline === null && (legacyList === null || legacyList.length === 0)) return;
+  var legacy = legacyEventFor(event, state, legacyType, currentTarget);
+  if (legacy === null) return;
+  var legacyState = states.get(legacy as unknown as object)!;
+  if (inline !== null) {
+    legacyState.currentTarget = currentTarget;
+    try {
+      if (typeof zipHost.__zipPushRealmGlobal === 'function') {
+        zipHost.__zipPushRealmGlobal(realmGlobalOf(inline));
+      }
+      try {
+        inline.call(currentTarget, legacy);
+      } finally {
+        if (typeof zipHost.__zipPopRealmGlobal === 'function') {
+          zipHost.__zipPopRealmGlobal();
+        }
+      }
+    } catch (error) {
+      legacyState.errors += 1;
+      var inlineRealm = realmGlobalOf(inline);
+      reportException(realmError(error, inlineRealm), inlineRealm);
+    }
+    if (legacyState.stopImmediate) return;
+  }
+  if (legacyList === null || legacyList.length === 0) return;
+  var snapshot = legacyList.slice();
+  for (var i = 0; i < snapshot.length; i += 1) {
+    var listener = snapshot[i]!;
+    if (listener.removed) continue;
+    if (phase === 1 && !listener.capture) continue;
+    if (phase === 3 && listener.capture) continue;
+    if (!isActiveTarget(currentTarget)) return;
+    if (!isActiveGlobal(listener.realm)) continue;
+    if (listener.once) removeListener(key, legacyType, listener);
+    legacyState.currentTarget = currentTarget;
+    legacyState.passive = listener.passive;
+    try {
+      try {
+        if (typeof zipHost.__zipPushRealmGlobal === 'function') {
+          var incumbentRealm =
+            listener.incumbent !== undefined && listener.incumbent !== null
+              ? listener.incumbent
+              : listener.realm;
+          zipHost.__zipPushRealmGlobal(incumbentRealm === undefined ? globalThis : incumbentRealm);
+        }
+        try {
+          callListener(listener, currentTarget, legacy);
+        } finally {
+          if (typeof zipHost.__zipPopRealmGlobal === 'function') {
+            zipHost.__zipPopRealmGlobal();
+          }
+        }
+      } catch (error) {
+        legacyState.errors += 1;
+        reportException(realmError(error, listener.realm), listener.realm);
+      }
+    } finally {
+      legacyState.passive = false;
+    }
+    if (legacyState.stopImmediate) return;
+  }
+}
+
 export function invoke(
   event: EventLike,
   state: EventState,
@@ -72,6 +208,19 @@ export function invoke(
   var key = keyOf(currentTarget);
   if (key === null) return;
   var list = listFor(key, state.type, false);
+  if (state.trusted === true && LEGACY_EVENT_TYPES[state.type] !== undefined) {
+    var unprefixedInline = dynamicContentHandler(currentTarget, state.type);
+    var hasUnprefixed = unprefixedInline !== null;
+    if (!hasUnprefixed && list !== null) {
+      for (var ui = 0; ui < list.length; ui += 1) {
+        if (!list[ui]!.removed) {
+          hasUnprefixed = true;
+          break;
+        }
+      }
+    }
+    if (!hasUnprefixed) invokeLegacy(event, state, currentTarget, key, phase, shows);
+  }
   // A content attribute handler is a listener that does not capture, so it
   // runs with the bubble listeners, in the place of its first write.
   var inline = phase === 3 ? dynamicContentHandler(currentTarget, state.type) : null;
@@ -133,7 +282,11 @@ export function invoke(
     try {
       try {
         if (typeof zipHost.__zipPushRealmGlobal === 'function') {
-          zipHost.__zipPushRealmGlobal(listener.realm === undefined ? globalThis : listener.realm);
+          var incumbentRealm =
+            listener.incumbent !== undefined && listener.incumbent !== null
+              ? listener.incumbent
+              : listener.realm;
+          zipHost.__zipPushRealmGlobal(incumbentRealm === undefined ? globalThis : incumbentRealm);
         }
         try {
           callListener(listener, currentTarget, event);
@@ -152,7 +305,13 @@ export function invoke(
       // click would call `click()` again on the same button and be refused.
       var clickInProgress =
         zipHost.__zipClickInProgress !== null && zipHost.__zipClickInProgress !== undefined;
-      if (!clickInProgress && typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function') {
+      // A click finishes its activation behavior after the dispatch, so its
+      // microtasks wait until the checkedness of the control is final.
+      if (
+        !clickInProgress &&
+        state.type !== 'click' &&
+        typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function'
+      ) {
         try {
           zipHost.__zipPerformMicrotaskCheckpoint();
         } catch (ignored) {}
@@ -332,11 +491,7 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   // A canceled event whose target is its own retargeted related target
   // returns false with no listener and clears its target state.
   var earlyRelated = state.relatedTarget;
-  if (
-    state.canceled &&
-    target === retarget(earlyRelated, target) &&
-    target !== earlyRelated
-  ) {
+  if (state.canceled && target === retarget(earlyRelated, target) && target !== earlyRelated) {
     state.target = null;
     if (earlyRelated !== undefined) state.relatedTarget = null;
     state.path = [];
@@ -356,9 +511,7 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   var items: EventPathItem[] = [];
   var clearTargets =
     (isNode(target) && isShadowRoot(treeRoot(target))) ||
-    (isShadowRoot(originalRelated) &&
-      isNode(target) &&
-      treeRoot(target) === documentTarget);
+    (isShadowRoot(originalRelated) && isNode(target) && treeRoot(target) === documentTarget);
   // A source-bearing event starts its path at the target even when the
   // source retargets to the target: a button in a shadow tree can target its
   // own host (commandfor, HTML standard). Only the walk outwards stops at the

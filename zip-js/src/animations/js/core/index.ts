@@ -17,7 +17,7 @@ import {
   toPxToken,
 } from './values';
 import { cssKeyframesFor, expandAnimationShorthand, stylesheetAnimationMap } from './keyframes';
-import { installTransitionHook } from './transitions';
+import { installCssEvents } from './css-events';
 import {
   animationCacheKey,
   animatedPropertyNames,
@@ -40,12 +40,7 @@ installAnimHook(
   animationCacheKey;
 (zipHost as unknown as { __zipAnimatedPropertyNames: unknown }).__zipAnimatedPropertyNames =
   animatedPropertyNames;
-(zipHost as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
-  function (element: object) {
-    if (WA.get(element) !== undefined) return true;
-    if (TRANSITIONS.get(element) !== undefined) return true;
-    return false;
-  };
+
 (zipHost as unknown as { __zipAnimationHelpers: unknown }).__zipAnimationHelpers = {
   parseColorValue: parseColorValue,
   formatColorValue: formatColorValue,
@@ -64,4 +59,4 @@ installAnimHook(
 
 defineAnimationAccessors();
 installAnimate();
-installTransitionHook();
+installCssEvents();

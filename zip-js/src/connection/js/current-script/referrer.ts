@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ConnDocument, ConnNode } from './types';
 
 // may name. The legacy meta value `origin-when-crossorigin` is the
@@ -168,7 +169,16 @@ export function processMeta(node: ConnNode): void {
     var document_ = node.ownerDocument || (globalThis.document as ConnDocument);
     if (document_ !== null && document_ !== undefined) {
       var title = node.getAttribute('content');
-      document_.__zipDefaultStyleTitle = title === null ? '' : String(title).trim();
+      var titleValue = title === null ? '' : String(title).trim();
+      document_.__zipDefaultStyleTitle = titleValue;
+      var setDefaultTitle = (
+        zipHost as unknown as {
+          __zipSetDefaultStyleTitle?: (document_: unknown, title: string) => void;
+        }
+      ).__zipSetDefaultStyleTitle;
+      if (typeof setDefaultTitle === 'function') {
+        setDefaultTitle(document_, titleValue);
+      }
     }
     return;
   }

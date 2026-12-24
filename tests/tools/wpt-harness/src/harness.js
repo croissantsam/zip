@@ -1328,6 +1328,7 @@
           windowState(globalThis).selectionPointerMove(pointer.x, pointer.y, target);
         }
         if (pointer.drag !== null) {
+          pointer.drag.moved = true;
           dispatch(target, dragEvent('dragover', pointer.drag.data, targetRealm));
           // The drag source receives a `drag` event while the pointer moves.
           dispatch(pointer.drag.source, dragEvent('drag', pointer.drag.data, pointer.drag.sourceRealm || globalThis));
@@ -1391,7 +1392,7 @@
         pointer.drag = {
           source: downTarget, sourceRealm: downRealm, sourceDocument: downDocument,
           target: downTarget, targetRealm: downRealm, targetDocument: downDocument,
-          data: data
+          data: data, moved: false
         };
         dispatch(downTarget, dragEvent('dragstart', data, downRealm));
       }
@@ -1426,11 +1427,13 @@
       if (pointer.drag !== null) {
         var drag = pointer.drag;
         pointer.drag = null;
-        if (drag.target !== null && drag.target !== drag.source) {
-          dispatch(drag.target, dragEvent('drop', drag.data, drag.targetRealm || globalThis));
+        if (drag.moved !== false) {
+          if (drag.target !== null && drag.target !== drag.source) {
+            dispatch(drag.target, dragEvent('drop', drag.data, drag.targetRealm || globalThis));
+          }
+          dispatch(drag.source, dragEvent('dragend', drag.data, drag.sourceRealm || globalThis));
+          return;
         }
-        dispatch(drag.source, dragEvent('dragend', drag.data, drag.sourceRealm || globalThis));
-        return;
       }
       if (upButton === 0) {
         windowState(globalThis).userInitiatedClick = true;
@@ -3330,8 +3333,12 @@
       try { document.__zipReadyState = 'interactive'; } catch (error) {}
       // A parsed iframe starts its load with the page; its load runs before
       // the window load event.
-      if (typeof windowState(globalThis).primeFrames === 'function') {
-        windowState(globalThis).primeFrames(document);
+      var primeFrames = windowState(globalThis).primeFrames;
+      if (typeof primeFrames !== 'function' && typeof globalThis.__zipPrimeFrames === 'function') {
+        primeFrames = globalThis.__zipPrimeFrames;
+      }
+      if (typeof primeFrames === 'function') {
+        primeFrames(document);
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');

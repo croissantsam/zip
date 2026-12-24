@@ -39,14 +39,24 @@ export function transitionValue(element: BasicElement, prop: string): string | n
   var list = TRANSITIONS.get(element);
   if (list === undefined) return null;
   for (var i = list.length - 1; i >= 0; i--) {
-    var record = list[i]!;
+    var raw = list[i]! as unknown as {
+      property: string;
+      from: string;
+      to: string;
+      start: number;
+      duration: number;
+      delay: number;
+      easing: string;
+      cancelled?: boolean;
+      removed?: boolean;
+    };
+    if (raw.cancelled === true || raw.removed === true) continue;
+    var record = raw as unknown as TransitionRecord;
     if (record.property !== prop) continue;
-    var elapsed = 0;
+    var elapsed = now() - record.start;
     var fraction = record.duration > 0 ? (elapsed - record.delay) / record.duration : 1;
     if (fraction < 0) return record.from;
-    if (fraction >= 1 && record.duration > 0 && elapsed - record.delay >= record.duration) {
-      return record.to;
-    }
+    if (fraction >= 1) return record.to;
     var progress = parseEasing(record.easing)(fraction);
     return interpolateValues(record.from, record.to, progress, record.property);
   }

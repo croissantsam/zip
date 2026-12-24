@@ -22,6 +22,7 @@ import {
   hiddenUntilFound,
   inherited,
   parse,
+  cascadePut,
   put,
   serialize,
   textOf,
@@ -339,11 +340,16 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   }
   var sheetItems = stylesheetItems(element);
   for (var sheet = 0; sheet < sheetItems.length; sheet++) {
-    put(items, sheetItems[sheet]!.name, sheetItems[sheet]!.value, sheetItems[sheet]!.important);
+    cascadePut(
+      items,
+      sheetItems[sheet]!.name,
+      sheetItems[sheet]!.value,
+      sheetItems[sheet]!.important,
+    );
   }
   var inline = inlineItemsFor(element);
   for (var at = 0; at < inline.length; at++) {
-    put(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
+    cascadePut(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
   }
   // Resolve `env()` values from the viewport segments, then expand the
   // `margin` shorthand into its four longhands.

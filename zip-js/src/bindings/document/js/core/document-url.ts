@@ -40,15 +40,11 @@ export function resolveHref(href: string, base: string): string | null {
 
 export function documentBaseURL(document: DocumentHostLike): string {
   var fallbackNote = document.__zipFallbackBaseURL;
-  var fallback = (
-    typeof fallbackNote === 'string' ? fallbackNote : document.URL
-  ) as string;
-  var copied: unknown = CLONED_BASE_URL.get(document as object);
-  if (copied === undefined) {
-    copied = document.__zipBaseURL;
-  }
-  var baseFallback = typeof copied === 'string' ? copied : fallback;
-  var result = baseFallback;
+  var fallback = (typeof fallbackNote === 'string' ? fallbackNote : document.URL) as string;
+  var inherited: unknown = document.__zipBaseURL;
+  var baseFallback = typeof inherited === 'string' ? inherited : fallback;
+  var snapshot: unknown = CLONED_BASE_URL.get(document as object);
+  var result = typeof snapshot === 'string' ? snapshot : baseFallback;
   if (typeof document.getElementsByTagName === 'function') {
     var bases = document.getElementsByTagName('base');
     for (var index = 0; index < bases.length; index++) {

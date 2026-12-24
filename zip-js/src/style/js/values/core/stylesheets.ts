@@ -192,6 +192,20 @@ export function isAlternateLink(element: Element): boolean {
   return relTokens(element).indexOf('alternate') !== -1;
 }
 
+export var DEFAULT_STYLE_TITLES = new WeakMap<object, string>();
+
+export function setDefaultStyleTitle(document_: object, title: string): void {
+  DEFAULT_STYLE_TITLES.set(document_, title);
+}
+
+export function getDefaultStyleTitle(document_: object | null | undefined): string {
+  if (document_ === null || document_ === undefined) return '';
+  var stored = DEFAULT_STYLE_TITLES.get(document_);
+  if (stored !== undefined) return stored;
+  var noted = (document_ as unknown as { __zipDefaultStyleTitle?: unknown }).__zipDefaultStyleTitle;
+  return typeof noted === 'string' ? noted : '';
+}
+
 export function linkActive(element: Element): boolean {
   if (element.isConnected !== true || !isStylesheetLink(element)) {
     return false;
@@ -203,11 +217,7 @@ export function linkActive(element: Element): boolean {
   var name = title === null || title === undefined ? '' : String(title).trim();
   if (name === '') return false;
   var document_ = element.ownerDocument || globalThis.document;
-  return (
-    document_ !== null &&
-    document_ !== undefined &&
-    (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === name
-  );
+  return document_ !== null && document_ !== undefined && getDefaultStyleTitle(document_) === name;
 }
 
 export function linkCssText(element: Element): string {
