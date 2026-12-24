@@ -166,6 +166,24 @@ pub(crate) fn form_tree_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let _ = hook.call(&try_catch, host.into(), &[object.into()]);
 }
 
+/// Tells the focusreset hook that a subtree left the tree.
+pub(crate) fn focus_tree_removed(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    let Some(host) = crate::js_modules::host(scope) else {
+        return;
+    };
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipFocusTreeRemoved")
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    for &node in nodes {
+        let object = node_object(scope, node);
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        let _ = hook.call(&try_catch, host.into(), &[object.into()]);
+    }
+}
+
 /// Tells the form-control state hook that an attribute changed.
 pub(crate) fn document_installed(scope: &mut PinScope<'_, '_>) {
     let global = scope.get_current_context().global(scope);

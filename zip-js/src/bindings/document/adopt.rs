@@ -54,6 +54,7 @@ pub(crate) fn document_adopt_node(
         }
         _ => None,
     };
+    let mut detached = false;
     if root.is_some() {
         with_session_mut(|session| {
             let template_contents = session
@@ -66,9 +67,13 @@ pub(crate) fn document_adopt_node(
                 // the template and its content together.
                 if !template_contents {
                     let _ = session.document.remove_child(parent, node);
+                    detached = true;
                 }
             }
         });
+    }
+    if detached {
+        crate::interfaces::focus_tree_removed(scope, &[node]);
     }
     // The adopted node leaves its tree, so its new document is the one that
     // adopted it: it notes that document on the wrapper, and a descendant reads

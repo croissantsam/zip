@@ -769,3 +769,11 @@ export function setContentHandler(read: (target: unknown, type: string) => Handl
 function dynamicContentHandler(target: unknown, type: string): HandlerFn | null {
   return contentHandlerImpl === null ? null : contentHandlerImpl(target, type);
 }
+
+import { windowState as listenerWindowState } from '../../../shared/window-state';
+
+listenerWindowState(globalThis)['performMicrotaskCheckpoint'] = function () {
+  if (typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function') {
+    zipHost.__zipPerformMicrotaskCheckpoint();
+  }
+};

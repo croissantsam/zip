@@ -436,6 +436,28 @@ zipHost.__zipClickFinish = function (
 
 // `hidden` reflects the `hidden` attribute: `until-found` in any ASCII case
 // is that string, another value is true, and an absent attribute is false.
+getter(Element.prototype, 'contentEditable', function () {
+  if (this === null || typeof this !== 'object') return undefined;
+  var raw = plainGet(this, 'contenteditable');
+  if (raw === null) return 'inherit';
+  var value = asciiLower(raw);
+  if (value === 'true' || value === 'false' || value === 'plaintext-only') return value;
+  return 'inherit';
+});
+
+setter(Element.prototype, 'contentEditable', function (value) {
+  if (this === null || typeof this !== 'object') return;
+  var lowered = asciiLower(String(value));
+  if (lowered === 'inherit') {
+    this.removeAttribute('contenteditable');
+    return;
+  }
+  if (lowered !== 'true' && lowered !== 'false' && lowered !== 'plaintext-only') {
+    throw new DOMException('The value is not a valid contentEditable value.', 'SyntaxError');
+  }
+  this.setAttribute('contenteditable', lowered);
+});
+
 getter(Element.prototype, 'hidden', function () {
   if (this === null || typeof this !== 'object') return undefined;
   var value = plainGet(this, 'hidden');

@@ -45,15 +45,12 @@ pub(crate) fn node_append_child(
     // A child that leaves another parent leaves it before it lands here. A
     // child that already belongs to this parent leaves it too, and its removal
     // is a record of its own, before the addition.
-    let old_parent_all = if observing {
+    let old_parent_all =
         with_session(|session| session.document.node(child).and_then(|node| node.parent()))
-            .flatten()
-    } else {
-        None
-    };
+            .flatten();
     let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
     let same_parent = old_parent_all == Some(parent);
-    let (old_previous, old_next) = if old_parent_all.is_some() {
+    let (old_previous, old_next) = if observing && old_parent_all.is_some() {
         session_siblings(child)
     } else {
         (None, None)
@@ -102,6 +99,9 @@ pub(crate) fn node_append_child(
                 crate::custom_elements::adopted(scope, child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
+            if old_parent_all.is_some() {
+                crate::interfaces::focus_tree_removed(scope, &[child]);
+            }
             crate::interfaces::form_inserted(scope, child);
             for inserted in &landed {
                 crate::interfaces::details_inserted(scope, *inserted);
@@ -166,15 +166,12 @@ pub(crate) fn node_insert_before(
     } else {
         Vec::new()
     };
-    let old_parent_all = if observing {
+    let old_parent_all =
         with_session(|session| session.document.node(child).and_then(|node| node.parent()))
-            .flatten()
-    } else {
-        None
-    };
+            .flatten();
     let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
     let same_parent = old_parent_all == Some(parent);
-    let (old_previous, old_next) = if old_parent_all.is_some() {
+    let (old_previous, old_next) = if observing && old_parent_all.is_some() {
         session_siblings(child)
     } else {
         (None, None)
@@ -231,6 +228,9 @@ pub(crate) fn node_insert_before(
                 crate::custom_elements::adopted(scope, child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
+            if old_parent_all.is_some() {
+                crate::interfaces::focus_tree_removed(scope, &[child]);
+            }
             crate::interfaces::form_inserted(scope, child);
             for inserted in &landed {
                 crate::interfaces::details_inserted(scope, *inserted);

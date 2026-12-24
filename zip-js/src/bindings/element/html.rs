@@ -20,11 +20,7 @@ pub(crate) fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html:
         crate::positional::option_flag(scope, options, "runScripts")
     };
     let observing = crate::mutation::observing(scope);
-    let before = if observing {
-        session_children(node)
-    } else {
-        Vec::new()
-    };
+    let before = session_children(node);
     let result = if xml {
         match with_session_mut(|session| dom::set_xml_inner_html(&mut session.document, node, html))
         {
@@ -62,6 +58,9 @@ pub(crate) fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html:
                 if !before.is_empty() || !after.is_empty() {
                     crate::mutation::announce_child_list(scope, node, &after, &before, None, None);
                 }
+            }
+            if !before.is_empty() {
+                crate::interfaces::focus_tree_removed(scope, &before);
             }
         }
         Err(error) => throw_dom_error(scope, error),
@@ -182,6 +181,7 @@ pub(crate) fn set_outer_html(
     if observing && let Some(parent) = parent {
         crate::mutation::announce_child_list(scope, parent, &added, &[node], previous, next);
     }
+    crate::interfaces::focus_tree_removed(scope, &[node]);
 }
 
 /// Runs `getAttribute`.

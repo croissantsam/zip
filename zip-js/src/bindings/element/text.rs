@@ -116,11 +116,7 @@ pub(crate) fn element_set_text(
     };
     let empty_text = text.is_empty();
     let observing = crate::mutation::observing(scope);
-    let before = if observing {
-        session_children(node)
-    } else {
-        Vec::new()
-    };
+    let before = session_children(node);
     match with_session_mut(|session| dom::set_text_content(&mut session.document, node, &text)) {
         Some(Ok(())) => {
             if observing {
@@ -130,6 +126,9 @@ pub(crate) fn element_set_text(
                 if !(empty_text && before.is_empty()) {
                     crate::mutation::announce_child_list(scope, node, &after, &before, None, None);
                 }
+            }
+            if !before.is_empty() {
+                crate::interfaces::focus_tree_removed(scope, &before);
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),

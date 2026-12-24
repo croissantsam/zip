@@ -119,8 +119,10 @@ const MOVE: &str = r#"
     // and a script element that receives text stays quiet.
     var suppressed = zipHost.__zipSuppressConnection;
     var suppressUnload = zipHost.__zipSuppressFrameUnload;
+    var suppressFocusReset = zipHost.__zipSuppressFocusReset;
     zipHost.__zipSuppressConnection = true;
     zipHost.__zipSuppressFrameUnload = true;
+    zipHost.__zipSuppressFocusReset = true;
     try {
       if (parent !== null) {
         try {
@@ -154,6 +156,7 @@ const MOVE: &str = r#"
     } finally {
       zipHost.__zipSuppressConnection = suppressed;
       zipHost.__zipSuppressFrameUnload = suppressUnload;
+      zipHost.__zipSuppressFocusReset = suppressFocusReset;
     }
     if (rawNonce !== null && typeof node.setAttribute === 'function') {
       node.setAttribute('nonce', rawNonce);

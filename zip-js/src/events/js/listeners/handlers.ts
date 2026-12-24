@@ -518,6 +518,7 @@ export var SVG_ELEMENT_HANDLERS: Record<string, boolean> = {
   oncontextmenu: true,
 };
 HANDLER_NAMES.forEach(function (name) {
+  if (name === 'onfocusreset') return;
   if (SVG_ELEMENT_HANDLERS[name] === true) {
     var svg = globalThis.SVGElement;
     if (svg !== undefined && svg.prototype !== undefined) {
@@ -546,6 +547,23 @@ HANDLER_NAMES.forEach(function (name) {
   }
   installHandler(globalThis, name);
 });
+// `onfocusreset` is a Document-only handler IDL attribute: it stays off
+// Node, Element and window.
+var documentPrototype = (globalThis as { Document?: { prototype?: unknown } }).Document?.prototype;
+if (documentPrototype === undefined || documentPrototype === null) {
+  if (documentTarget !== undefined && documentTarget !== null) {
+    documentPrototype = Object.getPrototypeOf(documentTarget) as unknown;
+  }
+}
+if (documentPrototype !== undefined && documentPrototype !== null) {
+  installHandler(documentPrototype, 'onfocusreset');
+}
+var xmlDocumentPrototype = (globalThis as { XMLDocument?: { prototype?: unknown } }).XMLDocument
+  ?.prototype;
+if (xmlDocumentPrototype !== undefined && xmlDocumentPrototype !== null) {
+  installHandler(xmlDocumentPrototype, 'onfocusreset');
+}
+
 // `XMLHttpRequest` has its own event handler attributes. They are event
 // listeners of the request, so a handler set with `xhr.onload` runs through
 // `dispatchEvent` in registration order.

@@ -33,6 +33,7 @@ pub(crate) fn node_remove_child(
             if observing {
                 crate::mutation::announce_child_list(scope, parent, &[], &[child], previous, next);
             }
+            crate::interfaces::focus_tree_removed(scope, &[child]);
             crate::interfaces::form_tree_changed(scope, child);
             return_value.set(node_object(scope, child).into());
         }
@@ -70,6 +71,7 @@ pub(crate) fn node_remove(
                 crate::shadow::notify(scope, parent);
                 crate::mutation::announce_child_list(scope, parent, &[], &[node], previous, next);
             }
+            crate::interfaces::focus_tree_removed(scope, &[node]);
             crate::interfaces::form_tree_changed(scope, node);
         }
         Some(Err(error)) => throw_dom_error(scope, error),

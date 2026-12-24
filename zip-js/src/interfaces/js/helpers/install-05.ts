@@ -38,6 +38,7 @@ import {
   uncheckRadioGroup,
 } from './focus-helpers';
 import { isInput, isTextControl, storeValue } from './form-controls';
+import { fixupFocusForChange } from './focusreset';
 import { isHtmlTag } from './select-tables';
 import {
   hasDatalistAncestor,
@@ -266,6 +267,7 @@ zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
   if (typeof zipHost.__zipAutofocusConnected === 'function') {
     zipHost.__zipAutofocusConnected(node as unknown as Element);
   }
+  fixupFocusForChange(node);
   if (node === null || typeof node !== 'object') return;
   var inputs = [];
   if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
@@ -291,7 +293,11 @@ zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
     zipHost.__zipAutofocusDisconnected(node as unknown as Element);
   }
   if (node.nodeType === 1 && node.isConnected !== true) {
-    if (node.ownerDocument !== null && node.ownerDocument !== undefined) {
+    if (
+      (zipHost as unknown as Record<string, unknown>)['__zipSuppressFocusReset'] !== true &&
+      node.ownerDocument !== null &&
+      node.ownerDocument !== undefined
+    ) {
       activeOf(node.ownerDocument);
     }
     if (node.localName === 'dialog' && DIALOG_MODAL.has(node)) {

@@ -226,7 +226,7 @@
     state.cancelled[id] = true;
   };
   globalThis.requestAnimationFrame = function (callback) {
-    return globalThis.setTimeout(function () {
+    var id = globalThis.setTimeout(function () {
       advanceClock(16);
       try {
         var processAutofocus = windowState(globalThis).processAutofocus;
@@ -234,8 +234,87 @@
       } catch (error) {}
       callback(globalThis.performance.now());
     }, 0);
+    for (var index = 0; index < state.timers.length; index += 1) {
+      if (state.timers[index].id === id) state.timers[index].animationFrame = true;
+    }
+    return id;
   };
   globalThis.cancelAnimationFrame = function () {};
+  function resizeObserverBox(element) {
+    try {
+      if (element && typeof element.getBoundingClientRect === 'function') {
+        var rect = element.getBoundingClientRect();
+        if (rect) {
+          return {
+            x: Number(rect.x) || 0,
+            y: Number(rect.y) || 0,
+            width: Number(rect.width) || 0,
+            height: Number(rect.height) || 0,
+            top: Number(rect.top) || 0,
+            right: Number(rect.right) || 0,
+            bottom: Number(rect.bottom) || 0,
+            left: Number(rect.left) || 0
+          };
+        }
+      }
+    } catch (error) {}
+    return { x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  function ResizeObserver(callback) {
+    if (!(this instanceof ResizeObserver)) {
+      throw new TypeError("Failed to construct 'ResizeObserver': Please use the 'new' operator.");
+    }
+    if (typeof callback !== 'function') {
+      throw new TypeError("Failed to construct 'ResizeObserver': The callback provided as parameter 1 is not a function.");
+    }
+    this._callback = callback;
+    this._targets = [];
+    this._scheduled = false;
+  }
+  ResizeObserver.prototype.observe = function (target) {
+    if (target === null || typeof target !== 'object' || target.nodeType !== 1) {
+      throw new TypeError("Failed to execute 'observe' on 'ResizeObserver': parameter 1 is not of type 'Element'.");
+    }
+    for (var index = 0; index < this._targets.length; index += 1) {
+      if (this._targets[index] === target) return;
+    }
+    this._targets.push(target);
+    if (this._scheduled) return;
+    this._scheduled = true;
+    var self = this;
+    var id = globalThis.setTimeout(function () {
+      self._scheduled = false;
+      var entries = [];
+      for (var i = 0; i < self._targets.length; i += 1) {
+        var element = self._targets[i];
+        var rect = resizeObserverBox(element);
+        var size = { inlineSize: rect.width, blockSize: rect.height };
+        entries.push({
+          target: element,
+          contentRect: rect,
+          borderBoxSize: [size],
+          contentBoxSize: [size],
+          devicePixelContentBoxSize: [size]
+        });
+      }
+      if (entries.length > 0) self._callback.call(self, entries, self);
+    }, 0);
+    for (var t = 0; t < state.timers.length; t += 1) {
+      if (state.timers[t].id === id) state.timers[t].resizeObserver = true;
+    }
+  };
+  ResizeObserver.prototype.unobserve = function (target) {
+    for (var index = 0; index < this._targets.length; index += 1) {
+      if (this._targets[index] === target) {
+        this._targets.splice(index, 1);
+        return;
+      }
+    }
+  };
+  ResizeObserver.prototype.disconnect = function () {
+    this._targets.length = 0;
+  };
+  globalThis.ResizeObserver = ResizeObserver;
   // A `WeakRef` keeps its target alive until the current job ends, so a `gc()`
   // called in the same microtask chain collects nothing. The weakref cases
   // expect `await garbageCollect()` to collect the target: run the native
@@ -3435,14 +3514,27 @@
       while (state.timers.length > 0 && state.timers[0].orderDue === due) {
         batch.push(state.timers.shift());
       }
+      batch.sort(function (left, right) {
+        if (left.animationFrame === true && right.resizeObserver === true) return -1;
+        if (left.resizeObserver === true && right.animationFrame === true) return 1;
+        return left.seq - right.seq;
+      });
       var delta = due - timerClock;
       if (delta > 0) {
         timerClock = due;
         advanceClock(delta);
       }
+      var ranFrameWork = false;
       for (var index = 0; index < batch.length; index += 1) {
         var timer = batch[index];
         runTimerCallback(timer);
+        if (timer.animationFrame === true || timer.resizeObserver === true) {
+          ranFrameWork = true;
+          var checkpoint = windowState(globalThis).performMicrotaskCheckpoint;
+          if (typeof checkpoint === 'function') {
+            try { checkpoint(); } catch (error) {}
+          }
+        }
         if (timer.repeat && state.cancelled[timer.id] !== true) {
           state.timers.push({
             id: timer.id,
@@ -3460,6 +3552,16 @@
           });
         }
         delete state.cancelled[timer.id];
+      }
+      if (ranFrameWork) {
+        var fixups = windowState(globalThis).runFocusFixups;
+        if (typeof fixups === 'function') {
+          try { fixups(); } catch (error) {}
+        }
+        var fixupCheckpoint = windowState(globalThis).performMicrotaskCheckpoint;
+        if (typeof fixupCheckpoint === 'function') {
+          try { fixupCheckpoint(); } catch (error) {}
+        }
       }
       return '1';
     },

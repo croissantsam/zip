@@ -373,38 +373,9 @@ export function focusElementCore(element: El, backward?: boolean) {
     focusElementCore(delegate as unknown as El);
     return;
   }
-  var wasActive = false;
-  try {
-    var ownerDocument = element.ownerDocument as unknown as {
-      activeElement?: unknown;
-    } | null;
-    wasActive =
-      ownerDocument !== null &&
-      ownerDocument !== undefined &&
-      ownerDocument.activeElement === element;
-  } catch (error) {}
   var setFocus = windowState(globalThis)['setFocus'];
   if (typeof setFocus === 'function') {
     (setFocus as (...args: unknown[]) => unknown)(element, true);
-  }
-  // A frame that takes the focus enters its document: its first sequentially
-  // focusable element takes the focus (the last one in backward navigation).
-  // A frame that was already focused keeps the focus it holds.
-  if (element.localName === 'iframe' && !wasActive) {
-    var view = element['contentWindow'] as { document?: unknown } | null | undefined;
-    if (
-      view !== null &&
-      view !== undefined &&
-      view.document !== undefined &&
-      view.document !== null
-    ) {
-      var navigate = windowState(view)['sequentialFocusNavigation'];
-      if (typeof navigate === 'function') {
-        try {
-          (navigate as (...args: unknown[]) => unknown)(view.document, backward === true);
-        } catch (error) {}
-      }
-    }
   }
   scrollFocusedIntoView(element);
 }

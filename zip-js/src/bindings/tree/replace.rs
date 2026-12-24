@@ -97,11 +97,16 @@ pub(crate) fn node_replace_all(
     let adoption = node
         .and_then(|node| crate::realm::note_adoption(scope, parent, node).map(|pair| (node, pair)));
     let landed = node.map(inserted_nodes).unwrap_or_default();
+    let existing =
+        with_session(|session| children_of(&session.document, parent)).unwrap_or_default();
     let removed = if observing {
-        with_session(|session| children_of(&session.document, parent)).unwrap_or_default()
+        existing.clone()
     } else {
         Vec::new()
     };
+    let node_old_parent = node.and_then(|node| {
+        with_session(|session| session.document.node(node).and_then(|node| node.parent())).flatten()
+    });
     let added = if observing {
         landed.clone()
     } else {
@@ -123,8 +128,6 @@ pub(crate) fn node_replace_all(
             }
         }
     }
-    let existing =
-        with_session(|session| children_of(&session.document, parent)).unwrap_or_default();
     crate::custom_elements::disconnect_before(scope, &existing);
     crate::frame::disconnect_before(scope, &existing);
     let result = with_session_mut(|session| {
@@ -160,6 +163,15 @@ pub(crate) fn node_replace_all(
                 crate::custom_elements::adopted(scope, child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
+            let mut gone = existing.clone();
+            if let Some(node) = node
+                && node_old_parent.is_some_and(|old_parent| old_parent != parent)
+            {
+                gone.push(node);
+            }
+            if !gone.is_empty() {
+                crate::interfaces::focus_tree_removed(scope, &gone);
+            }
             for &node in &landed {
                 ensure_smil_lazy(scope, node);
             }
@@ -215,17 +227,13 @@ pub(crate) fn node_replace_child(
     } else {
         Vec::new()
     };
-    let old_parent_all = if observing {
-        with_session(|session| {
-            session
-                .document
-                .node(new_child)
-                .and_then(|node| node.parent())
-        })
-        .flatten()
-    } else {
-        None
-    };
+    let old_parent_all = with_session(|session| {
+        session
+            .document
+            .node(new_child)
+            .and_then(|node| node.parent())
+    })
+    .flatten();
     let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
     let self_replace = new_child == old_child;
     let same_parent = old_parent_all == Some(parent) && !self_replace;
@@ -288,6 +296,10 @@ pub(crate) fn node_replace_child(
                 crate::custom_elements::adopted(scope, new_child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
+            crate::interfaces::focus_tree_removed(scope, &[old_child]);
+            if new_child != old_child && old_parent_all.is_some() {
+                crate::interfaces::focus_tree_removed(scope, &[new_child]);
+            }
             ensure_smil_lazy(scope, new_child);
             return_value.set(node_object(scope, old_child).into());
         }

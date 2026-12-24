@@ -227,15 +227,16 @@ pub(crate) fn node_set_text_content(
     } else {
         None
     };
-    let removed: Vec<zip_dom::NodeId> = if observing {
-        with_session(|session| {
-            session
-                .document
-                .node(node)
-                .map(|node| node.children().to_vec())
-        })
-        .flatten()
-        .unwrap_or_default()
+    let removed_all: Vec<zip_dom::NodeId> = with_session(|session| {
+        session
+            .document
+            .node(node)
+            .map(|node| node.children().to_vec())
+    })
+    .flatten()
+    .unwrap_or_default();
+    let removed = if observing {
+        removed_all.clone()
     } else {
         Vec::new()
     };
@@ -269,6 +270,9 @@ pub(crate) fn node_set_text_content(
         Some(Ok(())) => {
             if observing {
                 announce_text_content(scope, node, kind, old_data.as_deref(), &added, &removed);
+            }
+            if !removed_all.is_empty() {
+                crate::interfaces::focus_tree_removed(scope, &removed_all);
             }
             // A text write into a connected script element is its children
             // changed steps, so a script that now has text runs.

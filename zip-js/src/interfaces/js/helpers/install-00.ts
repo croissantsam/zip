@@ -61,6 +61,7 @@ import {
   updateFocusGeneration,
 } from './focus-helpers';
 import { controlValue, finishValueChange, isInput, isTextControl } from './form-controls';
+import { cancelFocusReset, focusTreeRemoved, runFocusFixups, trackActiveDocument } from './focusreset';
 import { directionalityOf } from './select-tables';
 import { indeterminateOf } from './select-output';
 import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
@@ -266,6 +267,15 @@ zipHost.__zipFocusGeneration = function () {
   return focusGeneration;
 };
 
+zipHost.__zipFocusTreeRemoved = function (node: unknown) {
+  if ((zipHost as unknown as Record<string, unknown>)['__zipSuppressFocusReset'] === true) return;
+  focusTreeRemoved(node);
+} as unknown as (...args: unknown[]) => unknown;
+
+windowState(globalThis)['runFocusFixups'] = function () {
+  runFocusFixups();
+};
+
 zipHost.__zipShadowRootActiveElement = shadowRootActive as unknown as (
   ...args: unknown[]
 ) => unknown;
@@ -296,6 +306,7 @@ windowState(globalThis)['setFocus'] = function (
   var fallback = defaultActive(document as unknown as Document);
   if (focused) {
     if (previous === element && ACTIVE.get(document! as unknown as Document) === element) return;
+    cancelFocusReset();
     // The default active element is not focusable, so it does not get a
     // `blur` when the first element takes the focus.
     if (previous !== null && previous !== undefined && previous !== fallback) {
@@ -308,6 +319,7 @@ windowState(globalThis)['setFocus'] = function (
       USER_EDIT.delete(element as unknown as El);
     }
     ACTIVE.set(document! as unknown as Document, element as unknown as El);
+    trackActiveDocument(document);
     try {
       Object.defineProperty(document, ACTIVE_KEY, {
         value: element,
@@ -381,6 +393,7 @@ windowState(globalThis)['setFocus'] = function (
     return;
   }
   if (previous !== element) return;
+  cancelFocusReset();
   FOCUS_VISIBLE.delete(element as unknown as El);
   ACTIVE.delete(document! as unknown as Document);
   try {
