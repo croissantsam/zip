@@ -2,7 +2,7 @@
 
 use super::super::Walker;
 use super::super::length::Matrix;
-use super::super::values::property;
+use super::super::values::{mix_blend_mode, property};
 use super::clip_polygon;
 use crate::types::{SvgImage, SvgShape};
 use std::collections::HashMap;
@@ -104,6 +104,7 @@ impl Walker<'_> {
                 preserve,
             }),
             clip: self.clip,
+            blend_mode: mix_blend_mode(style),
             ..SvgShape::default()
         });
     }

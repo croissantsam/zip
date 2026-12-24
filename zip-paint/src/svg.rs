@@ -8,7 +8,10 @@
 use crate::RgbaImage;
 use crate::asset::{self, Assets};
 use crate::rect::blend;
-use zip_layout::{CornerShape, FontSet, ImageLayer, SvgForeign, SvgGradient, SvgPattern, SvgShape};
+use zip_layout::{
+    BlendMode, CornerShape, FontSet, ImageLayer, SvgForeign, SvgGradient, SvgGroup, SvgPattern,
+    SvgShape,
+};
 
 mod stroke;
 use stroke::{StrokeStyle, stroke_path};
@@ -20,27 +23,99 @@ pub(crate) fn paint(
     fonts: &FontSet,
     assets: &Assets<'_>,
 ) {
+    let mut stack: Vec<Option<(RgbaImage, BlendMode, f32)>> = Vec::new();
     for shape in shapes {
-        if let Some(foreign) = &shape.foreign {
-            paint_foreign(image, foreign, fonts, assets);
-            continue;
+        match shape.group {
+            SvgGroup::Begin => {
+                let layer = RgbaImage::new(image.width(), image.height())
+                    .map(|layer| (layer, BlendMode::Normal, 1.0));
+                stack.push(layer);
+                continue;
+            }
+            SvgGroup::End { blend, opacity } => {
+                if let Some(Some((layer, _, _))) = stack.pop() {
+                    match stack.last_mut() {
+                        Some(Some((parent, _, _))) => {
+                            composite_mode(parent, &layer, blend, opacity);
+                        }
+                        _ => composite_mode(image, &layer, blend, opacity),
+                    }
+                }
+                continue;
+            }
+            SvgGroup::Shape => {}
         }
-        if let Some(embedded) = &shape.image {
-            paint_image(image, embedded, shape.clip, assets);
-            continue;
-        }
-        if shape.filter_ops.is_empty() {
-            paint_shape(image, shape);
-            continue;
-        }
+        let target = match stack.last_mut() {
+            Some(Some((layer, _, _))) => layer,
+            _ => image,
+        };
+        paint_one(target, shape, fonts, assets);
+    }
+}
+
+/// Paints one shape onto `image`, or onto its isolated group layer.
+fn paint_one(image: &mut RgbaImage, shape: &SvgShape, fonts: &FontSet, assets: &Assets<'_>) {
+    if shape.group != SvgGroup::Shape {
+        return;
+    }
+    if let Some(foreign) = &shape.foreign {
+        paint_foreign(image, foreign, fonts, assets);
+        return;
+    }
+    if let Some(embedded) = &shape.image {
+        paint_image(image, embedded, shape.clip, assets);
+        return;
+    }
+    if shape.blend_mode != BlendMode::Normal && shape.filter_ops.is_empty() {
         let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
-            continue;
+            return;
         };
         paint_shape(&mut layer, shape);
-        let Some(filtered) = crate::filter::svg::apply(&layer, shape) else {
-            continue;
-        };
-        composite_layer(image, &filtered, shape);
+        composite_mode(image, &layer, shape.blend_mode, 1.0);
+        return;
+    }
+    if shape.filter_ops.is_empty() {
+        paint_shape(image, shape);
+        return;
+    }
+    let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
+        return;
+    };
+    paint_shape(&mut layer, shape);
+    let Some(filtered) = crate::filter::svg::apply(&layer, shape) else {
+        return;
+    };
+    composite_layer(image, &filtered, shape);
+}
+
+/// Composites one finished layer over `image` with a blend mode and opacity.
+fn composite_mode(image: &mut RgbaImage, layer: &RgbaImage, mode: BlendMode, opacity: f32) {
+    let opacity = opacity.clamp(0.0, 1.0);
+    for y in 0..image.height().min(layer.height()) {
+        for x in 0..image.width().min(layer.width()) {
+            let Some(pixel) = layer.pixel(x, y) else {
+                continue;
+            };
+            if pixel[3] == 0 {
+                continue;
+            }
+            let mut source = pixel;
+            if opacity < 1.0 {
+                source[3] = (f32::from(source[3]) * opacity).round() as u8;
+                if source[3] == 0 {
+                    continue;
+                }
+            }
+            let Some(under) = image.pixel(x, y) else {
+                continue;
+            };
+            let composed = if mode == BlendMode::Normal {
+                blend(source, under)
+            } else {
+                crate::filter::blend_color(mode, source, under)
+            };
+            image.set_pixel(x, y, composed);
+        }
     }
 }
 
@@ -113,7 +188,7 @@ fn paint_foreign(
             let Some(under) = image.pixel(x, y) else {
                 continue;
             };
-            let composed = if foreign.blend_mode == zip_layout::BlendMode::Normal {
+            let composed = if foreign.blend_mode == BlendMode::Normal {
                 blend(source, under)
             } else {
                 crate::filter::blend_color(foreign.blend_mode, source, under)
@@ -239,7 +314,12 @@ fn composite_layer(image: &mut RgbaImage, filtered: &RgbaImage, shape: &SvgShape
             let Some(under) = image.pixel(x, y) else {
                 continue;
             };
-            image.set_pixel(x, y, blend(pixel, under));
+            let composed = if shape.blend_mode == BlendMode::Normal {
+                blend(pixel, under)
+            } else {
+                crate::filter::blend_color(shape.blend_mode, pixel, under)
+            };
+            image.set_pixel(x, y, composed);
         }
     }
 }

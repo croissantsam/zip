@@ -157,6 +157,28 @@ impl Default for SvgForeign {
     }
 }
 
+/// The group role of one SVG shape entry.
+///
+/// An isolated group starts at a `Begin` entry and ends at its matching `End`
+/// entry. The shapes between them paint into a transparent layer, which then
+/// composites over the parent target with the blend mode and opacity of the
+/// `End` entry.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum SvgGroup {
+    /// The entry paints as a normal shape.
+    #[default]
+    Shape,
+    /// Opens a transparent group layer.
+    Begin,
+    /// Composites the group layer over its parent target.
+    End {
+        /// Blend mode of the group against its parent backdrop.
+        blend: BlendMode,
+        /// Opacity of the whole group.
+        opacity: f32,
+    },
+}
+
 /// One painted SVG shape, in viewport pixels.
 ///
 /// A shape carries one or more subpaths of straight segments, in paint order,
@@ -206,6 +228,10 @@ pub struct SvgShape {
     pub filter_matrices: Vec<[f32; 20]>,
     /// True when color primitives work in linearRGB.
     pub filter_linear: bool,
+    /// `mix-blend-mode` of the shape against its backdrop.
+    pub blend_mode: BlendMode,
+    /// Group boundary role of this entry.
+    pub group: SvgGroup,
 }
 
 impl Layout {

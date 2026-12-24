@@ -26,7 +26,7 @@ mod walker;
 use crate::ImageSize;
 use crate::types::SvgShape;
 pub(crate) use foreign::{ForeignRequest, fill_foreign};
-use layout::{ancestor_transform, layout_root, transform_shapes};
+use layout::{ancestor_transform, layout_root, root_group_blend, transform_shapes};
 use length::{Matrix, parse_length};
 use rules::{collect_rules, style_of};
 use std::cell::RefCell;
@@ -149,7 +149,7 @@ pub(crate) fn layout_inline_svg(
     width: f32,
     height: f32,
     inherited_color: Option<&str>,
-) -> (Vec<SvgShape>, Vec<ForeignRequest>) {
+) -> (Vec<SvgShape>, Vec<ForeignRequest>, bool) {
     let rules = collect_rules(document);
     let mut style = style_of(document, root, &rules, None, None);
     if !style.contains_key("color")
@@ -171,7 +171,8 @@ pub(crate) fn layout_inline_svg(
     if ancestor != Matrix::identity() {
         transform_shapes(&mut shapes, &ancestor);
     }
-    (shapes, foreign)
+    let grouped = root_group_blend(&style).is_some();
+    (shapes, foreign, grouped)
 }
 /// Returns the content size of an inline `<svg>` element.
 ///

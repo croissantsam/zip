@@ -15,7 +15,7 @@ pub use box_model::{
     TransformBox,
 };
 pub use layout::{
-    Layout, LineCap, LineJoin, SvgForeign, SvgGradient, SvgImage, SvgPattern, SvgPatternRect,
-    SvgShape, SvgStop,
+    Layout, LineCap, LineJoin, SvgForeign, SvgGradient, SvgGroup, SvgImage, SvgPattern,
+    SvgPatternRect, SvgShape, SvgStop,
 };
 pub use text::{BorderStyle, Decoration, Glyph, InlinePaint, TextRun};

@@ -70,7 +70,7 @@ pub(crate) fn layout_children_contained(
     )
 }
 pub(crate) use size::{clamp_height, clamp_width};
-pub(crate) use stacking::stacking_info;
+pub(crate) use stacking::{creates_stacking_context, stacking_info};
 pub(crate) use types::{BlockPlace, BlockSize, ClampFlow, ClampMode, Containing, Flow};
 
 /// Sets the owning box index of every run added from `start` onward.
@@ -255,6 +255,8 @@ fn layout_block_body(
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
     let (paint_z, transformed_ancestor) = stacking_info(document, styles, node);
+    let positioned = !matches!(scheme(style), Scheme::Flow);
+    let stacking_context = creates_stacking_context(document, styles, node);
     let uniform = uniform_border(style);
     let border_width = uniform.map_or(0.0, |(width, _, _)| width);
     let border_color = uniform.map(|(_, color, _)| color);
@@ -309,6 +311,9 @@ fn layout_block_body(
         transform: None,
         z_index: paint_z,
         transformed_ancestor,
+        positioned,
+        stacking_context,
+        svg_range: (0, 0),
         containing_block: ContainingBlock::Flow,
         overflow_clip: None,
         border_left,
@@ -764,8 +769,9 @@ fn layout_block_body(
     let content_image = layers.content_image;
     let mask_layer = layers.mask_layer;
     let mask_luminance = layers.mask_luminance;
+    let mut svg_paint: Option<(usize, usize, bool)> = None;
     if is_svg {
-        let (shapes, foreign) = crate::svg::layout_inline_svg(
+        let (shapes, foreign, grouped) = crate::svg::layout_inline_svg(
             document,
             node,
             [content.x, content.y],
@@ -778,6 +784,7 @@ fn layout_block_body(
         let image_sizes = flow.image_sizes;
         let start = flow.svg.len();
         flow.svg.extend(shapes);
+        let count = flow.svg.len() - start;
         crate::svg::fill_foreign(
             document,
             styles,
@@ -788,6 +795,7 @@ fn layout_block_body(
             image_sizes,
             flow.image_urls,
         );
+        svg_paint = Some((start, count, grouped));
     }
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
@@ -805,6 +813,12 @@ fn layout_block_body(
         block.mask_layer = mask_layer;
         block.mask_luminance = mask_luminance;
         set_paint_fields(block, style, width, height);
+        if let Some((start, count, grouped)) = svg_paint {
+            block.svg_range = (start as u32, count as u32);
+            if grouped {
+                block.stacking_context = true;
+            }
+        }
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.
         let (dx, dy) = match scheme(style) {

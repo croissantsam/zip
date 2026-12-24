@@ -349,9 +349,12 @@ impl Walker<'_> {
             .node(marker)
             .map(|node| node.children().to_vec())
             .unwrap_or_default();
+        let (child_start, child_behind, child_ahead) =
+            (self.shapes.len(), self.behind.len(), self.ahead.len());
         for child in children {
             self.walk(child, Some(&marker_style), font, child_matrix, false, None);
         }
+        self.merge_layers(child_start, child_behind, child_ahead);
         self.use_depth -= 1;
         self.context_fill = saved_fill;
         self.context_stroke = saved_stroke;

@@ -25,7 +25,7 @@ pub(super) fn paint_with_assets(
 /// Paints the boxes, text, gap rules and SVG shapes of one layout onto
 /// `image`, which keeps what its canvas already holds.
 pub(crate) fn paint_into(
-    mut image: &mut RgbaImage,
+    image: &mut RgbaImage,
     layout: &Layout,
     fonts: &FontSet,
     assets: &asset::Assets<'_>,
@@ -43,7 +43,7 @@ pub(crate) fn paint_into(
         .root()
         .filter(|root| root.clip_path.is_some())
         .and_then(|root| clip::Polygon::of(&root));
-    let canvas_saved = root_mask.as_ref().map(|_| clip::save(&image, canvas));
+    let canvas_saved = root_mask.as_ref().map(|_| clip::save(image, canvas));
 
     // CSS paints the background of the root element over the whole canvas.
     // With no root background, the body one reaches the canvas, and the body
@@ -62,7 +62,7 @@ pub(crate) fn paint_into(
             .and_then(|body| body.background),
     );
     if let Some(background) = root_background.or(body_background) {
-        rect::paint(&mut image, canvas, background);
+        rect::paint(image, canvas, background);
     }
     let root_gradient = layout
         .root()
@@ -73,7 +73,7 @@ pub(crate) fn paint_into(
         .filter(|body| !body.background_clip_text)
         .and_then(|body| body.gradient.map(|image| (image, body)));
     if let Some((gradient, source)) = root_gradient.or(body_gradient) {
-        gradient::paint_canvas(&mut image, canvas, Rect::of_box(&source), &gradient);
+        gradient::paint_canvas(image, canvas, Rect::of_box(&source), &gradient);
     }
     let root_image = layout
         .root()
@@ -84,10 +84,10 @@ pub(crate) fn paint_into(
         .filter(|body| !body.background_clip_text)
         .and_then(|body| body.background_image);
     if let Some(layer) = root_image.or(body_image) {
-        asset::paint_canvas(&mut image, &layer, canvas, assets);
+        asset::paint_canvas(image, &layer, canvas, assets);
     }
     if let (Some(mask), Some(saved)) = (&root_mask, canvas_saved) {
-        clip::restore(&mut image, canvas, mask, &saved);
+        clip::restore(image, canvas, mask, &saved);
     }
 
     // Ancestors in paint order, so a descendant meets the `clip-path` of every
@@ -99,17 +99,17 @@ pub(crate) fn paint_into(
     if let Some(body) = layout.body() {
         let masks = ancestor_masks(&ancestors, &body);
         if root_background.is_some() || body.background_clip_text {
-            paint_box_masked(&mut image, &body, &masks, assets, layout, None);
+            paint_box_masked(image, &body, &masks, assets, layout, None, fonts);
         } else {
             // The body background reached the canvas, so its box does not paint a
             // second time; its shadow still belongs to the page.
-            paint_shadow(&mut image, &body);
+            paint_shadow(image, &body);
         }
         ancestors.push(body);
     }
     if let Some(root) = layout.root() {
         // The root background reached the canvas too, so only its shadow paints.
-        paint_shadow(&mut image, &root);
+        paint_shadow(image, &root);
     }
     let children = layout.children();
     // A box in a positive layer paints above the normal flow. Its descendants
@@ -150,17 +150,20 @@ pub(crate) fn paint_into(
     // the same layer keep document order.
     for (index, masks) in &recessed {
         let block = &children[*index];
-        paint_box_masked(&mut image, block, masks, assets, layout, Some(*index));
+        paint_box_masked(image, block, masks, assets, layout, Some(*index), fonts);
     }
-    paint_text(&mut image, &negative, &boxes, layout.root(), fonts);
+    paint_text(image, &negative, &boxes, layout.root(), fonts);
     // Floats paint after the in-flow block boxes of their formatting context.
     // A float carries its descendants with it, after the float box itself.
     let mut floats: Vec<(usize, Vec<clip::Polygon>)> = Vec::new();
     let mut blocks: Vec<(usize, Vec<clip::Polygon>)> = Vec::new();
+    let mut deferred: Vec<(usize, Vec<clip::Polygon>)> = Vec::new();
     let mut float_boxes: Vec<zip_layout::BlockBox> = Vec::new();
     for (index, masks) in in_flow {
         let block = &children[index];
-        if block.floating {
+        if block.positioned || block.stacking_context {
+            deferred.push((index, masks));
+        } else if block.floating {
             float_boxes.push(*block);
             floats.push((index, masks));
         } else if float_boxes.iter().any(|parent| {
@@ -177,14 +180,18 @@ pub(crate) fn paint_into(
     }
     for (index, masks) in &blocks {
         let block = &children[*index];
-        paint_box_masked(&mut image, block, masks, assets, layout, Some(*index));
+        paint_box_masked(image, block, masks, assets, layout, Some(*index), fonts);
     }
     for (index, masks) in &floats {
         let block = &children[*index];
-        paint_box_masked(&mut image, block, masks, assets, layout, Some(*index));
+        paint_box_masked(image, block, masks, assets, layout, Some(*index), fonts);
     }
-    paint_clip_text(&mut image, &runs, &boxes, layout.root(), assets);
-    paint_text(&mut image, &normal, &boxes, layout.root(), fonts);
+    for (index, masks) in &deferred {
+        let block = &children[*index];
+        paint_box_masked(image, block, masks, assets, layout, Some(*index), fonts);
+    }
+    paint_clip_text(image, &runs, &boxes, layout.root(), assets);
+    paint_text(image, &normal, &boxes, layout.root(), fonts);
     // Stable sorting keeps document order for boxes with the same layer.
     raised.sort_by_key(|(index, _)| children[*index].z_index);
     positive.sort_by_key(|run| run.z_index);
@@ -200,7 +207,7 @@ pub(crate) fn paint_into(
         while box_index < raised.len() && children[raised[box_index].0].z_index == next_z {
             let (index, masks) = &raised[box_index];
             let block = &children[*index];
-            paint_box_masked(&mut image, block, masks, assets, layout, Some(*index));
+            paint_box_masked(image, block, masks, assets, layout, Some(*index), fonts);
             box_index += 1;
         }
         let start = run_index;
@@ -209,7 +216,7 @@ pub(crate) fn paint_into(
         }
         if start < run_index {
             paint_text(
-                &mut image,
+                image,
                 &positive[start..run_index],
                 &boxes,
                 layout.root(),
@@ -217,8 +224,13 @@ pub(crate) fn paint_into(
             );
         }
     }
-    gap::paint(&mut image, layout);
-    svg::paint(&mut image, layout.svg_shapes(), fonts, assets);
+    gap::paint(image, layout);
+    let owns_svg = layout.children().iter().any(|child| child.svg_range.1 != 0)
+        || layout.body().is_some_and(|body| body.svg_range.1 != 0)
+        || layout.root().is_some_and(|root| root.svg_range.1 != 0);
+    if !owns_svg {
+        svg::paint(image, layout.svg_shapes(), fonts, assets);
+    }
 }
 
 /// Returns the `clip-path` masks of every ancestor that holds `block`.
@@ -314,6 +326,7 @@ fn paint_box_masked(
     assets: &asset::Assets<'_>,
     layout: &zip_layout::Layout,
     position: Option<usize>,
+    fonts: &FontSet,
 ) {
     let mut effective = *block;
     if let Some((x, y, matrix)) = composed_transform(block, layout, position) {
@@ -356,6 +369,7 @@ fn paint_box_masked(
     let backdrop_limit = backdrop_root(block, layout, position);
     if masks.is_empty() {
         paint_box(image, block, assets, backdrop_limit);
+        paint_box_svg(image, block, layout, fonts, assets);
         return;
     }
     let bounds = Rect::of_box(block);
@@ -372,7 +386,28 @@ fn paint_box_masked(
     }
     let saved = clip::save(image, area);
     paint_box(image, block, assets, backdrop_limit);
+    paint_box_svg(image, block, layout, fonts, assets);
     clip::restore_masks(image, area, masks, &saved);
+}
+
+/// Paints the SVG shapes that belong to one inline `<svg>` box.
+fn paint_box_svg(
+    image: &mut RgbaImage,
+    block: &zip_layout::BlockBox,
+    layout: &zip_layout::Layout,
+    fonts: &FontSet,
+    assets: &asset::Assets<'_>,
+) {
+    let (start, count) = block.svg_range;
+    if count == 0 {
+        return;
+    }
+    let shapes = layout.svg_shapes();
+    let start = start as usize;
+    let end = start.saturating_add(count as usize).min(shapes.len());
+    if start < end {
+        svg::paint(image, &shapes[start..end], fonts, assets);
+    }
 }
 
 /// Returns the smallest rectangle that holds both `first` and `second`.

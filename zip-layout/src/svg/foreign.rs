@@ -104,12 +104,12 @@ pub(crate) fn fill_foreign(
             &mut flow,
         );
         foreign.blend_mode = crate::style::blend_mode(styles.get(request.node));
-        foreign.layout = Box::new(Layout {
+        *foreign.layout = Layout {
             children: boxes,
             text: runs,
             rules,
             svg: inner_svg,
             ..Layout::default()
-        });
+        };
     }
 }

@@ -1,6 +1,7 @@
 //! Readers for SVG lengths, viewBox, transforms and paint values.
 
 use super::length::{Matrix, parse_length, parse_numbers};
+use crate::types::BlendMode;
 use std::collections::HashMap;
 use zip_dom::{Document, NodeId};
 
@@ -399,6 +400,68 @@ pub(super) fn apply_alpha(color: [u8; 4], factor: f32) -> [u8; 4] {
     }
     let alpha = (f32::from(color[3]) * factor.clamp(0.0, 1.0)).round() as u8;
     [color[0], color[1], color[2], alpha]
+}
+
+/// Reads `mix-blend-mode` from an SVG style map.
+pub(super) fn mix_blend_mode(style: &HashMap<String, String>) -> BlendMode {
+    match style
+        .get("mix-blend-mode")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("multiply") => BlendMode::Multiply,
+        Some("screen") => BlendMode::Screen,
+        Some("overlay") => BlendMode::Overlay,
+        Some("darken") => BlendMode::Darken,
+        Some("lighten") => BlendMode::Lighten,
+        Some("color-dodge") => BlendMode::ColorDodge,
+        Some("color-burn") => BlendMode::ColorBurn,
+        Some("hard-light") => BlendMode::HardLight,
+        Some("soft-light") => BlendMode::SoftLight,
+        Some("difference") => BlendMode::Difference,
+        Some("exclusion") => BlendMode::Exclusion,
+        Some("hue") => BlendMode::Hue,
+        Some("saturation") => BlendMode::Saturation,
+        Some("color") => BlendMode::Color,
+        Some("luminosity") => BlendMode::Luminosity,
+        _ => BlendMode::Normal,
+    }
+}
+
+/// Reports whether an SVG container element opens an isolated group.
+///
+/// `isolation: isolate`, a non-normal `mix-blend-mode` and a `will-change`
+/// that names a grouping property all create a group. Stacking contexts from
+/// `transform`, `z-index`, `clip-path` and `mask` alone do not isolate in SVG.
+pub(super) fn isolates(style: &HashMap<String, String>) -> bool {
+    if mix_blend_mode(style) != BlendMode::Normal {
+        return true;
+    }
+    if style
+        .get("isolation")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("isolate"))
+    {
+        return true;
+    }
+    style.get("will-change").is_some_and(|value| {
+        value
+            .split([',', ' ', '\t', '\n'])
+            .map(str::trim)
+            .filter(|word| !word.is_empty())
+            .any(|word| {
+                [
+                    "opacity",
+                    "mix-blend-mode",
+                    "isolation",
+                    "filter",
+                    "mask",
+                    "mask-image",
+                    "clip-path",
+                ]
+                .iter()
+                .any(|name| word.eq_ignore_ascii_case(name))
+            })
+    })
 }
 
 /// Parses a marker `orient` angle with optional CSS angle units.

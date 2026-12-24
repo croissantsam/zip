@@ -3,9 +3,10 @@
 use super::length::{Matrix, parse_length, parse_transform};
 use super::rules::style_of;
 use super::values::{clip_bounds, parse_viewbox, transform_origin, viewbox_matrix};
+use super::values::{isolates, mix_blend_mode};
 use super::walker::{clip_polygon, normalize_outline};
 use super::{ForeignRequest, Rule, Walker};
-use crate::types::{SvgPattern, SvgShape};
+use crate::types::{BlendMode, SvgGroup, SvgPattern, SvgShape};
 use std::collections::HashMap;
 use zip_dom::{Document, NodeId};
 
@@ -213,7 +214,14 @@ pub(super) fn layout_root(
         foreign: Vec::new(),
     };
     walker.walk(root, Some(root_style), 16.0, root_matrix, true, None);
-    let mut ordered = Vec::with_capacity(walker.shapes.len() + 1);
+    let root_group = root_group_blend(root_style);
+    let mut ordered = Vec::with_capacity(walker.shapes.len() + 3);
+    if root_group.is_some() {
+        ordered.push(SvgShape {
+            group: SvgGroup::Begin,
+            ..SvgShape::default()
+        });
+    }
     let background = root_style
         .get("background-color")
         .or_else(|| root_style.get("background"))
@@ -244,11 +252,55 @@ pub(super) fn layout_root(
     for (_, group) in behind {
         ordered.extend(group);
     }
-    ordered.extend(walker.shapes);
+    let shape_offset = ordered.len();
+    ordered.append(&mut walker.shapes);
+    for request in &mut walker.foreign {
+        request.shape += shape_offset;
+    }
     let mut ahead = walker.ahead;
     ahead.sort_by_key(|(z, _)| *z);
     for (_, group) in ahead {
         ordered.extend(group);
     }
+    if let Some(blend) = root_group {
+        ordered.push(SvgShape {
+            group: SvgGroup::End {
+                blend,
+                opacity: 1.0,
+            },
+            ..SvgShape::default()
+        });
+    }
     (ordered, walker.foreign)
+}
+
+/// Returns the blend mode of an isolated group on the root `<svg>` element.
+///
+/// The group exists when the element has a grouping property, including the
+/// CSS rules that make the outermost `<svg>` a stacking context of its page.
+/// `Some(BlendMode::Normal)` means an isolated group with no blend mode.
+pub(super) fn root_group_blend(style: &HashMap<String, String>) -> Option<BlendMode> {
+    let contain = style.get("contain").is_some_and(|value| {
+        value.split_whitespace().any(|word| {
+            ["paint", "layout", "strict", "content"]
+                .iter()
+                .any(|name| word.eq_ignore_ascii_case(name))
+        })
+    });
+    let sticky = style
+        .get("position")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("sticky"));
+    let indexed = style.get("z-index").is_some_and(|value| {
+        let value = value.trim();
+        !value.is_empty() && !value.eq_ignore_ascii_case("auto") && value.parse::<i32>().is_ok()
+    });
+    let transformed = style.get("transform").is_some_and(|value| {
+        let value = value.trim();
+        !value.is_empty() && !value.eq_ignore_ascii_case("none")
+    });
+    if isolates(style) || contain || sticky || indexed || transformed {
+        Some(mix_blend_mode(style))
+    } else {
+        None
+    }
 }

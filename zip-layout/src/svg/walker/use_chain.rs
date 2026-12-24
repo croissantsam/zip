@@ -162,9 +162,12 @@ impl Walker<'_> {
             .node(target)
             .map(|node| node.children().to_vec())
             .unwrap_or_default();
+        let (child_start, child_behind, child_ahead) =
+            (self.shapes.len(), self.behind.len(), self.ahead.len());
         for child in children {
             self.walk(child, Some(target_style), font, matrix, false, Some(target));
         }
+        self.merge_layers(child_start, child_behind, child_ahead);
         self.view_width = saved.0;
         self.view_height = saved.1;
         self.diagonal = saved.2;
@@ -242,9 +245,12 @@ impl Walker<'_> {
             .node(node)
             .map(|node| node.children().to_vec())
             .unwrap_or_default();
+        let (child_start, child_behind, child_ahead) =
+            (self.shapes.len(), self.behind.len(), self.ahead.len());
         for child in children {
             self.walk(child, Some(style), font, matrix, false, shadow_root);
         }
+        self.merge_layers(child_start, child_behind, child_ahead);
         self.view_width = saved.0;
         self.view_height = saved.1;
         self.diagonal = saved.2;

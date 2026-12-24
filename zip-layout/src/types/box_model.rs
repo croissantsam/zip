@@ -324,6 +324,13 @@ pub struct BlockBox {
     /// True when an ancestor element creates a stacking context that keeps a
     /// positive `z-index` box inside it.
     pub transformed_ancestor: bool,
+    /// True when the box is positioned (`relative`, `absolute`, `fixed` or
+    /// `sticky`) and paints in the positioned layer of its stacking context.
+    pub positioned: bool,
+    /// True when the box establishes a stacking context.
+    pub stacking_context: bool,
+    /// Range of the layout SVG shapes this box paints: start and count.
+    pub svg_range: (u32, u32),
     /// The containing block of an absolutely positioned box; `Flow` otherwise.
     pub containing_block: ContainingBlock,
     /// The clip rectangle of an overflow clip, after `overflow-clip-margin`;

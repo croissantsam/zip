@@ -117,6 +117,9 @@ pub fn record(
     }
 
     for shape in layout.svg_shapes() {
+        if shape.group != zip_layout::SvgGroup::Shape {
+            continue;
+        }
         list.push(Command::Path {
             path: record_path(shape),
         });

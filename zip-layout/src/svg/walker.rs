@@ -12,10 +12,11 @@ use super::gradient::{Paint, parse_paint};
 use super::length::{Matrix, parse_length, parse_transform_checked};
 use super::rules::style_of;
 use super::values::{
-    apply_alpha, intersect_clip, origin_in_box, parse_dashes, parse_opacity, property,
+    apply_alpha, intersect_clip, isolates, mix_blend_mode, origin_in_box, parse_dashes,
+    parse_opacity, property,
 };
 use super::{ForeignRequest, Walker};
-use crate::types::{LineCap, LineJoin, SvgForeign, SvgShape};
+use crate::types::{LineCap, LineJoin, SvgForeign, SvgGroup, SvgShape};
 pub(super) use paint::{clip_polygon, normalize_outline};
 use std::collections::HashMap;
 use zip_dom::{Namespace, NodeId};
@@ -119,6 +120,16 @@ impl Walker<'_> {
             });
         }
         let shape_start = self.shapes.len();
+        let container = matches!(tag.as_str(), "svg" | "g" | "a" | "use" | "switch");
+        let layered = container && !outer && isolates(&style);
+        if layered {
+            self.shapes.push(SvgShape {
+                group: SvgGroup::Begin,
+                ..SvgShape::default()
+            });
+        }
+        let child_start = self.shapes.len();
+        let (child_behind, child_ahead) = (self.behind.len(), self.ahead.len());
         match tag.as_str() {
             "svg" | "g" | "a" => {
                 let children = self
@@ -147,6 +158,18 @@ impl Walker<'_> {
             "image" => self.image(&style, font, matrix),
             "foreignobject" => self.foreign_object(node, &style, font, matrix),
             _ => {}
+        }
+        if container {
+            self.merge_layers(child_start, child_behind, child_ahead);
+        }
+        if layered {
+            self.shapes.push(SvgShape {
+                group: SvgGroup::End {
+                    blend: mix_blend_mode(&style),
+                    opacity: 1.0,
+                },
+                ..SvgShape::default()
+            });
         }
         let z_index = style
             .get("z-index")
@@ -196,6 +219,29 @@ impl Walker<'_> {
             return Some(child);
         }
         None
+    }
+
+    /// Merges the negative and positive `z-index` layers of one element's
+    /// subtree into its shapes at the position of that element.
+    ///
+    /// The entries that the subtree added to `behind` and `ahead` paint around
+    /// its normal shapes, but they stay inside the element's own paint
+    /// position. An ancestor element contains the layers of its descendants.
+    fn merge_layers(&mut self, start: usize, behind_start: usize, ahead_start: usize) {
+        let mut body = self.shapes.split_off(start);
+        let mut behind = self.behind.split_off(behind_start);
+        let mut ahead = self.ahead.split_off(ahead_start);
+        behind.sort_by_key(|(z, _)| *z);
+        ahead.sort_by_key(|(z, _)| *z);
+        let mut ordered = Vec::new();
+        for (_, group) in behind {
+            ordered.extend(group);
+        }
+        ordered.append(&mut body);
+        for (_, group) in ahead {
+            ordered.extend(group);
+        }
+        self.shapes.extend(ordered);
     }
 
     pub(super) fn push(
@@ -457,6 +503,8 @@ impl Walker<'_> {
                 .map(|data| data.matrices.clone())
                 .unwrap_or_default(),
             filter_linear: filter.as_ref().is_some_and(|data| data.linear),
+            blend_mode: mix_blend_mode(style),
+            group: SvgGroup::Shape,
         });
     }
 

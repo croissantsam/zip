@@ -80,7 +80,7 @@ pub(crate) fn effective_z_index(
 
 /// Reports whether an element creates a stacking context that traps positive
 /// layers below it.
-fn creates_stacking_context(
+pub(crate) fn creates_stacking_context(
     document: &Document,
     styles: &ComputedStyles<'_>,
     node: NodeId,
@@ -89,6 +89,9 @@ fn creates_stacking_context(
         return false;
     };
     if crate::transform::of(Some(style), 0.0, 0.0).is_some() {
+        return true;
+    }
+    if crate::style::blend_mode(Some(style)) != BlendMode::Normal {
         return true;
     }
     if style

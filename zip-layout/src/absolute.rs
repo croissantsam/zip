@@ -341,6 +341,7 @@ fn layout_absolute_styled(
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
     let (paint_z, transformed_ancestor) = crate::flow::stacking_info(document, styles, node);
+    let stacking_context = crate::flow::creates_stacking_context(document, styles, node);
     flow.boxes.push(BlockBox {
         x: static_x.unwrap_or(parent.x) + margin_left,
         y: static_y,
@@ -376,6 +377,9 @@ fn layout_absolute_styled(
         transform: None,
         z_index: paint_z,
         transformed_ancestor,
+        positioned: true,
+        stacking_context,
+        svg_range: (0, 0),
         containing_block: containing.owner,
         overflow_clip: None,
         border_left,
@@ -764,8 +768,9 @@ fn layout_absolute_styled(
     );
     let mask_luminance = crate::style::mask_luminance(style);
     let content_height = (height - edges_y).max(0.0);
+    let mut svg_paint: Option<(usize, usize, bool)> = None;
     if is_svg {
-        let (shapes, foreign) = crate::svg::layout_inline_svg(
+        let (shapes, foreign, grouped) = crate::svg::layout_inline_svg(
             document,
             node,
             [x + left_width + padding_left, y + top_width + padding_top],
@@ -778,6 +783,7 @@ fn layout_absolute_styled(
         let image_sizes = flow.image_sizes;
         let start = flow.svg.len();
         flow.svg.extend(shapes);
+        let count = flow.svg.len() - start;
         crate::svg::fill_foreign(
             document,
             styles,
@@ -788,6 +794,7 @@ fn layout_absolute_styled(
             image_sizes,
             flow.image_urls,
         );
+        svg_paint = Some((start, count, grouped));
     }
     let content_image = if is_image {
         image_source(document, node).and_then(|url| {
@@ -837,6 +844,12 @@ fn layout_absolute_styled(
         block.mask_layer = mask_layer;
         block.mask_luminance = mask_luminance;
         set_paint_fields(block, style, box_width, height);
+        if let Some((start, count, grouped)) = svg_paint {
+            block.svg_range = (start as u32, count as u32);
+            if grouped {
+                block.stacking_context = true;
+            }
+        }
         if hidden {
             block.opacity = 0.0;
         }
