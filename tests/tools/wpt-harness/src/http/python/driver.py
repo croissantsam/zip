@@ -431,6 +431,15 @@ class Morsel:
     def __init__(self, name, value):
         self.name = name
         self.value = value
+    def __str__(self):
+        return '%s=%s' % (self.name.decode('latin-1'), self.value.decode('latin-1'))
+    def __repr__(self):
+        return self.__str__()
+    def __eq__(self, other):
+        # As `CookieValue` in wptserve: a cookie compares equal to its value.
+        if hasattr(other, 'value'):
+            return self.value == other.value
+        return self.value == other
 
 class Cookies:
     def __init__(self, header):
