@@ -48,7 +48,6 @@ fail svg/extensibility/foreignObject/foreign-object-scale-scroll.html @wpt.svg-r
 fail svg/extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/isolation-with-html.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/isolation-with-svg.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/masked.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/stacking-context.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/geometry/reftests/circle-006.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/ellipse-007.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -118,7 +117,6 @@ skip svg/pservers/reftests/pattern-viewbox-01.svg @wpt.svg-reftest 1 case not re
 skip svg/pservers/reftests/radialgradient-basic-002.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 skip svg/render/reftests/change-sync-for-nested-use.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/render/reftests/inline-svg-paint-order-with-positioned-sibling.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/outer-svg-mask.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/render/reftests/render-sync-with-font-size.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/render/reftests/svg-stacking-context-contains-descendant-z-index.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/render/reftests/visibility-hidden-container-mask-clip.html @wpt.svg-reftest the rendered page differs from its reference

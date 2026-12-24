@@ -427,16 +427,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
 
 - `foreignObject` HTML content: the SVG walker and paint slice lay out the
   HTML children of a `foreignObject` in local pixels with the page computed
-  styles and paint the result through the element matrix and clip. Remaining
-  tests in `svg/extensibility/foreignObject` stay failed because HTML
-  `visibility` is not read by the paint slice (hidden boxes still paint),
+  styles and paint the result through the element matrix and clip. SVG `mask`
+  now applies to a `foreignObject` (`masked.html` passes), and `use` with
+  `foreignObject` (`svg/struct/reftests/use-foreignObject.html`) passes.
+  Remaining tests in `svg/extensibility/foreignObject` stay failed because
+  HTML `visibility` is not read by the paint slice (hidden boxes still paint),
   the HTML slice does not collapse vertical margins across a `foreignObject`
   boundary, `mix-blend-mode` inside an isolated group composites against the
-  group backdrop instead of the transparent group, SVG `mask` is not applied
-  to a `foreignObject`, and a scroll transform inside a scaled foreignObject
-  is not resolved. `use` with `foreignObject` (`svg/struct/reftests/use-foreignObject.html`)
-  and SVG inside a nested `<object>` (`composited-inside-object.html`,
-  `foreign-object-containing-svg-in-svg-in-object.html`) are not supported.
+  group backdrop instead of the transparent group, a `foreignObject` does not
+  yet contain descendant `z-index` as a stacking context, and a scroll
+  transform inside a scaled foreignObject is not resolved. SVG inside a nested
+  `<object>` (`composited-inside-object.html`,
+  `foreign-object-containing-svg-in-svg-in-object.html`) is not supported.
 
 - Two scored `svg/` harness skips are SVG 1.1 manual documents,
   `svg/import/struct-dom-01-b-manual.svg` and

@@ -13,14 +13,16 @@ Recorded on 2026-12-24 at pin `3d7a5a5`
 (`docs/conformance/svg.md`, `tests/zip-expectations/wpt.svg.expectations`,
 `tests/zip-expectations/wpt.svg-reftest.expectations`):
 
-- `svg/`: **1,587 scored test files: 1,349 pass, 84 fail, 154 skip,
-  0 not run.** 238 files remain (15.0 % of the area).
-- Harness (`zip-wpt-harness -- svg`): 844 scored files — 842 pass, 0 fail,
-  2 skip. `svg/idlharness.window.js` passes and is outside the test-file
-  score.
-- Reftests (`zip-wpt-reftest --filter svg`): 743 scored files — 507 pass,
-  84 fail, 152 skip (measured in CI on 2026-12-24 for the foreignObject
-  slice).
+- `svg/`: **1,587 scored test files: 1,365 pass, 74 fail, 148 skip,
+  0 not run.** 222 files remain (14.0 % of the area).
+- Harness (`zip-wpt-harness -- svg`): the last clean baseline is 844 scored
+  files — 842 pass, 0 fail, 2 skip. Later CI runs show animation timing
+  failures in six scopes; rerun those scopes quiet before moving the record.
+  `svg/idlharness.window.js` passes and is outside the test-file score.
+- Reftests (`zip-wpt-reftest --filter svg`): the last measured values are 743
+  scored files — 523 pass, 74 fail, 146 skip. The 2026-12-24 mask slice
+  measured 19 scopes in CI; six scopes did not reach the reftest comparison
+  because their harness job failed on animation timing tests.
 - The 513 `svg/import/*-manual.svg` files and the other manual or support
   files are outside the score. They stay skips with a reason; the 2 scored
   skips are recorded in `docs/conformance/gaps.md`.
@@ -177,7 +179,14 @@ filtered reftest in CI, then the whole-area reftest at the end of the phase.
 
 Row 1 moved 9 reftest files to pass, 7 fail to pass and 2 skips to pass,
 1 skip to a measured failure; its 6 remaining failures are recorded in
-`docs/conformance/gaps.md`.
+`docs/conformance/gaps.md`. Row 2 moved 6 blending and stacking files to
+pass and measured 2 new failures (`outer-svg-transform-attribute-stacking-
+context-001.html` and `foreignObject/stacking-context.html`). The SVG mask
+slice then moved `foreignObject/masked.html` and `render/reftests/outer-svg-
+mask.html` to pass; three `render/reftests` failures remain
+(`inline-svg-paint-order-with-positioned-sibling`, `svg-stacking-context-
+contains-descendant-z-index`, `visibility-hidden-container-mask-clip`) and
+six `foreignObject` failures remain.
 
 Rule: a cluster moves at least 5 net files, or its cause is written as a gap
 in `docs/conformance/gaps.md` and the next cluster starts. Update
