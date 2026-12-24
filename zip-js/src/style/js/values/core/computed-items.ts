@@ -12,7 +12,15 @@ import {
   SVG_NS,
 } from './state';
 import type { SvgDef } from './state';
-import { calcExpression, fmtNum, normalizeLength } from './normalize-length';
+import {
+  calcExpression,
+  fmtComputedNumber,
+  fmtNum,
+  normalizeLength,
+  numericToken,
+} from './normalize-length';
+import { canonicalMathValue, mathValueKind } from './math-canonical';
+import { splitValueTokens } from './env';
 import { parseTransformList } from './normalize-svg';
 import {
   canvasDimension,
@@ -965,6 +973,12 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       var hlName = htmlLengths[hlIndex];
       var hlPos = find(items, hlName!);
       if (hlPos === -1) continue;
+      var hlRaw = String(items[hlPos]!.value).trim();
+      var hlMathValue = evaluateLengthText(hlRaw, htmlCtx, element);
+      if (hlMathValue !== null && !isFinite(hlMathValue)) {
+        items[hlPos]!.value = fmtComputedNumber(hlMathValue) + 'px';
+        continue;
+      }
       var hlNormalized = normalizeLength(
         htmlLengthDef as SvgDef,
         items[hlPos]!.value,
@@ -1097,7 +1111,7 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     if (marginLeftLower !== 'auto' && WIDE_COMPUTED_LOWER[marginLeftLower] !== true) {
       var marginLeftValue = evaluateLengthText(marginLeftRaw, flexCtx, element);
       if (marginLeftValue !== null) {
-        items[marginLeftPosition]!.value = fmtNum(marginLeftValue) + 'px';
+        items[marginLeftPosition]!.value = fmtComputedNumber(marginLeftValue) + 'px';
       }
     }
   }
@@ -1119,8 +1133,20 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     if (WIDE_COMPUTED_LOWER[delayLower] !== true) {
       var delaySeconds = evaluateTimeSeconds(delayRaw, flexCtx, element);
       if (delaySeconds !== null) {
-        items[delayPosition]!.value = fmtNum(delaySeconds) + 's';
+        items[delayPosition]!.value = fmtComputedNumber(delaySeconds) + 's';
       }
+    }
+  }
+  var animationDurationNames = ['animation-duration', 'animation-delay', 'transition-duration'];
+  for (var adIndex = 0; adIndex < animationDurationNames.length; adIndex++) {
+    var adName = animationDurationNames[adIndex]!;
+    var adPosition = find(items, adName);
+    if (adPosition === -1) continue;
+    var adRaw = String(items[adPosition]!.value).trim();
+    if (WIDE_COMPUTED_LOWER[adRaw.toLowerCase()] === true) continue;
+    var adSeconds = evaluateTimeSeconds(adRaw, flexCtx, element);
+    if (adSeconds !== null) {
+      items[adPosition]!.value = fmtComputedNumber(adSeconds) + 's';
     }
   }
   var resolutionPosition = find(items, 'image-resolution');
@@ -1136,15 +1162,71 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     var scaleRaw = String(items[scalePosition]!.value).trim();
     var scaleLower = scaleRaw.toLowerCase();
     if (scaleLower !== 'none') {
-      var scaleNumber = evaluateMathNumberText(scaleRaw, flexCtx, element);
+      var scaleNumber = evaluateMathNumberText(scaleRaw, flexCtx, element, true);
       if (scaleNumber !== null) {
-        items[scalePosition]!.value = isNaN(scaleNumber)
-          ? '0'
-          : !isFinite(scaleNumber)
-            ? scaleNumber > 0
-              ? 'calc(infinity)'
-              : 'calc(-infinity)'
-            : fmtNum(scaleNumber);
+        items[scalePosition]!.value = !isFinite(scaleNumber)
+          ? fmtComputedNumber(scaleNumber)
+          : fmtNum(scaleNumber);
+      }
+    }
+  }
+  var translatePosition = find(items, 'translate');
+  if (translatePosition !== -1) {
+    var translateRaw = String(items[translatePosition]!.value).trim();
+    var translateLower = translateRaw.toLowerCase();
+    if (translateLower !== 'none' && WIDE_COMPUTED_LOWER[translateLower] !== true) {
+      var translateTokens = splitValueTokens(translateRaw);
+      if (translateTokens.length === 1) {
+        var translateMath = evaluateMathNumberText(translateTokens[0]!, flexCtx, element, true);
+        if (translateMath !== null && !isFinite(translateMath)) {
+          items[translatePosition]!.value = fmtComputedNumber(translateMath) + 'px';
+          translateTokens = [];
+        }
+      }
+      if (translateTokens.length > 0) {
+        var computedParts: string[] = [];
+        for (var trIndex = 0; trIndex < translateTokens.length; trIndex++) {
+          var trToken = translateTokens[trIndex]!;
+          var trPart: string | null = null;
+          if (/^(?:calc|min|max|clamp)\(/i.test(trToken)) {
+            var trKind = mathValueKind(trToken);
+            if (trKind === 'length') {
+              var trLength = evaluateLengthText(trToken, flexCtx, element);
+              trPart = trLength === null ? null : fmtComputedNumber(trLength) + 'px';
+            } else {
+              trPart = canonicalMathValue(trToken);
+            }
+          } else {
+            var trNumeric = numericToken(trToken);
+            if (trNumeric !== null) {
+              var trNumber = Number(trNumeric[1]);
+              var trUnit = trNumeric[2]!.toLowerCase();
+              if (trUnit === '%') trPart = fmtNum(trNumber) + '%';
+              else {
+                var trPx = evaluateLengthText(trToken, flexCtx, element);
+                trPart = trPx === null ? null : fmtComputedNumber(trPx) + 'px';
+              }
+            }
+          }
+          if (trPart === null) {
+            computedParts = [];
+            break;
+          }
+          computedParts.push(trPart);
+        }
+        if (computedParts.length === translateTokens.length && computedParts.length > 0) {
+          var computedTranslate = computedParts[0]!;
+          if (computedParts.length === 2) {
+            if (computedParts[1] !== '0px') computedTranslate += ' ' + computedParts[1];
+          } else if (computedParts.length === 3) {
+            if (computedParts[2] === '0px') {
+              if (computedParts[1] !== '0px') computedTranslate += ' ' + computedParts[1];
+            } else {
+              computedTranslate += ' ' + computedParts[1] + ' ' + computedParts[2];
+            }
+          }
+          items[translatePosition]!.value = computedTranslate;
+        }
       }
     }
   }

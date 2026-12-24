@@ -1,11 +1,22 @@
 import { CMS_KEYWORDS, LENGTH_FACTORS } from './state';
 import type { CalcValue, StyleCtx, SvgDef } from './state';
 
+export var LARGE_COMPUTED_VALUE = 100000000;
+
 export function fmtNum(value: number): string {
   if (!isFinite(value)) return '0';
   var rounded = Math.round(value * 1000000) / 1000000;
   if (Object.is(rounded, -0)) rounded = 0;
   return String(rounded);
+}
+
+// Formats a computed number whose math result is NaN or infinite: NaN becomes
+// zero and an infinity clamps to a large finite value.
+export function fmtComputedNumber(value: number): string {
+  if (isNaN(value)) return '0';
+  if (value === Infinity) return String(LARGE_COMPUTED_VALUE);
+  if (value === -Infinity) return String(-LARGE_COMPUTED_VALUE);
+  return fmtNum(value);
 }
 
 export function numericToken(text: string): RegExpExecArray | null {

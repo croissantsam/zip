@@ -80,8 +80,8 @@ export function parseTransformList(text: unknown, mode: string): string | null {
     var rotateDegrees = evaluateAngleDegrees(rotateMath[1]!, { fontSize: 16 });
     if (rotateDegrees !== null) {
       if (mode === 'computed') {
-        if (isNaN(rotateDegrees) || !isFinite(rotateDegrees)) return null;
-        var rotateRadians = (rotateDegrees * Math.PI) / 180;
+        var computedDegrees = isNaN(rotateDegrees) || !isFinite(rotateDegrees) ? 0 : rotateDegrees;
+        var rotateRadians = (computedDegrees * Math.PI) / 180;
         var rotateCos = fmtNum(Math.cos(rotateRadians));
         var rotateSin = fmtNum(Math.sin(rotateRadians));
         return (

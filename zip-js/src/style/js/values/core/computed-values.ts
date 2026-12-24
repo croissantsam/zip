@@ -3,11 +3,13 @@ import { CMS_KEYWORDS, COLOR_NAMES, LENGTH_FACTORS, MATHML_NS, S, SVG_DEFS, SVG_
 import type { SvgDef } from './state';
 import {
   calcExpression,
+  fmtComputedNumber,
   fmtNum,
   lengthFactor,
   normalizeLength,
   numericToken,
 } from './normalize-length';
+import { canonicalMathValue, mathValueKind } from './math-canonical';
 import {
   namedColorToRgb,
   normalizeAlpha,
@@ -15,7 +17,7 @@ import {
   normalizeDasharray,
 } from './normalize-color';
 import { normalizeSvgSpecified, parseTransformList } from './normalize-svg';
-import { evaluateMathNumberText } from './zoom-value';
+import { evaluateLengthText, evaluateMathNumberText } from './zoom-value';
 import { find, put } from './properties';
 import {
   elementHasAnimations,
@@ -596,7 +598,15 @@ export function specifiedSvgValue(element: Element, name: string, depth: number)
         : 'specified';
     var normalized;
     if (name === 'width' || name === 'height') {
-      normalized = normalizeLength(def, text, mode, { fontSize: 16 });
+      if (/^(?:calc|min|max|clamp)\(/i.test(text) && text.charAt(text.length - 1) === ')') {
+        var sizeKind = mathValueKind(text);
+        normalized =
+          sizeKind === 'length' || sizeKind === 'percentage' || sizeKind === 'mixed'
+            ? canonicalMathValue(text)
+            : null;
+      } else {
+        normalized = normalizeLength(def, text, mode, { fontSize: 16 });
+      }
     } else if (name === 'filter' && /^[a-z-]+\(/i.test(text)) {
       normalized = text;
     } else {
@@ -679,6 +689,26 @@ export function computedSvgValue(
   colorValue: string,
 ): string {
   if (name === 'baseline-source') return 'auto';
+  if (name === 'scale') {
+    var scaleText = specified.trim();
+    if (scaleText.toLowerCase() !== 'none') {
+      var computedScale = evaluateMathNumberText(
+        scaleText,
+        {
+          fontSize: ctx.fontSize ?? 16,
+          rootFontSize: ctx.rootFontSize,
+          viewport: ctx.viewport,
+          resolvePercent: ctx.resolvePercent,
+        },
+        element,
+        true,
+      );
+      if (computedScale !== null && !isFinite(computedScale)) {
+        return fmtComputedNumber(computedScale);
+      }
+    }
+    return specified;
+  }
   var def = sizingDefFor(element, name);
   if (def.kind === 'transform') {
     return parseTransformList(specified, 'computed') || 'none';
@@ -699,6 +729,21 @@ export function computedSvgValue(
     if (sizingResolved(element, name) && inNonRenderedSvg(element)) return 'auto';
     if (specified === 'auto' && sizingResolved(element, name)) {
       return ctx.resolvePercent ? '0px' : 'auto';
+    }
+    if (/^(?:calc|min|max|clamp)\(/i.test(specified)) {
+      var computedLength = evaluateLengthText(
+        specified,
+        {
+          fontSize: ctx.fontSize ?? 16,
+          rootFontSize: ctx.rootFontSize,
+          viewport: ctx.viewport,
+          resolvePercent: ctx.resolvePercent,
+        },
+        element,
+      );
+      if (computedLength !== null && !isFinite(computedLength)) {
+        return fmtComputedNumber(computedLength) + 'px';
+      }
     }
     return normalizeLength(def, specified, 'computed', ctx) as string;
   }

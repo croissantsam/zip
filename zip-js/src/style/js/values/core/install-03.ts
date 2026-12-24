@@ -33,8 +33,10 @@ import {
   accessor,
   assignDeclaration,
   declarationFor,
+  isSizeProperty,
   markerFromItems,
   method,
+  prepareDeclaration,
   setMarkerShorthand,
 } from './declaration';
 import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
@@ -350,6 +352,8 @@ export function installPart3(): void {
     }
     if (isGridShorthand(name)) return expandGridShorthand(name, text) !== null;
     if (isGridLonghand(name)) return prepareGridValue(name, text) !== null;
+    if (isSizeProperty(name)) return prepareDeclaration(name, text, null) !== null;
+    if (name === 'translate') return prepareDeclaration('translate', text, null) !== null;
     if (name === 'filter' && text !== 'none') return /^[a-z-]+\(/i.test(text);
     if (
       name === 'clip-path' &&

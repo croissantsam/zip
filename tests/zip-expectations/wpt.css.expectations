@@ -5271,8 +5271,6 @@ fail css/css-transforms/parsing/transform-origin-computed.html @wpt.css 23 tests
 fail css/css-transforms/parsing/transform-origin-invalid.html @wpt.css not triaged
 fail css/css-transforms/parsing/transform-origin-valid.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.1s
 fail css/css-transforms/parsing/transform-valid.html @wpt.css 42 tests, 20 passed, 22 failed, 0 timed out, 0.2s
-fail css/css-transforms/parsing/translate-parsing-computed.html @wpt.css 19 tests, 0 passed, 19 failed, 0 timed out, 0.2s
-fail css/css-transforms/parsing/translate-parsing-valid.html @wpt.css 20 tests, 0 passed, 20 failed, 0 timed out, 0.2s
 fail css/css-transforms/parsing/webkit-perspective-valid.tentative.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.1s
 fail css/css-transforms/parsing/webkit-transform-valid.tentative.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.1s
 fail css/css-transforms/preserve-3d-flat-grouping-properties-containing-block.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
@@ -6183,7 +6181,6 @@ fail css/css-values/calc-catch-divide-by-0.html @wpt.css 21 tests, 0 passed, 21 
 fail css/css-values/calc-in-color-001.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-values/calc-in-font-feature-settings.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-values/calc-in-media-queries-with-mixed-units.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.6s
-fail css/css-values/calc-infinity-nan-computed.html @wpt.css 73 tests, 0 passed, 73 failed, 0 timed out, 0.4s
 fail css/css-values/calc-linear-radial-conic-gradient-001.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-values/calc-mix-computed.tentative.html @wpt.css 53 tests, 0 passed, 53 failed, 0 timed out, 0.3s
 fail css/css-values/calc-mix-invalid.tentative.html @wpt.css not triaged

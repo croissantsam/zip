@@ -977,3 +977,18 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `round-mod-rem-computed`, `acos-asin-atan-atan2-serialize`,
   `sin-cos-tan-serialize`, `sin-cos-tan-invalid`, `minmax-angle-invalid` and
   `css/css-flexbox/parsing` stay green.
+
+- Computed infinity and NaN math values (2026-12-24): computed math results
+  fold NaN to zero and clamp an infinity to a large finite value
+  (`100000000`). `CSS.supports` validates the size properties through
+  `prepareDeclaration`, `rotate()` computes a non-finite angle as zero, and
+  computed `width`, `height`, `margin-left`, `animation-duration`,
+  `transition-delay`, `scale` and `translate` evaluate their math. The
+  `translate` property joins the property list, validates its grammar and
+  serializes canonical length-percentage components with trailing zero `px`
+  values omitted. Focused runs:
+  `css/css-values/calc-infinity-nan-computed.html` (73/73),
+  `css/css-transforms/parsing/translate-parsing-computed.html` (19/19) and
+  `translate-parsing-valid.html` (20/20) pass whole; `translate-parsing-invalid`
+  stays green, and the three recorded lines are removed from
+  `wpt.css.expectations`.

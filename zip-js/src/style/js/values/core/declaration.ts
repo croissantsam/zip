@@ -1,8 +1,15 @@
 import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
-import { calcExpression, lengthFactor, normalizeLength, numericToken } from './normalize-length';
-import { canonicalMathFunction, canonicalMathValue } from './math-canonical';
+import {
+  calcExpression,
+  fmtNum,
+  isLengthUnit,
+  lengthFactor,
+  normalizeLength,
+  numericToken,
+} from './normalize-length';
+import { canonicalMathFunction, canonicalMathValue, mathValueKind } from './math-canonical';
 import {
   evaluateMathNumberText,
   formatMathNumber,
@@ -185,6 +192,10 @@ var SIZE_LENGTH = {
   nonneg: true,
   initial: 'auto',
 } as const;
+
+export function isSizeProperty(name: string): boolean {
+  return SIZE_PROPERTIES[name] !== undefined;
+}
 
 var WIDE_KEYWORDS: Record<string, boolean> = {
   inherit: true,
@@ -492,6 +503,47 @@ function checkOutlineOffset(text: string): string | null {
 
 // `scale` takes `none`, one to three numbers or percentages. A math function
 // with constant arguments folds to its numeric value in `calc()`.
+function translateComponent(token: string, allowPercent: boolean): string | null {
+  if (/^(?:calc|min|max|clamp)\(/i.test(token)) {
+    if (!balanced(token) || token.charAt(token.length - 1) !== ')') return null;
+    var kind = mathValueKind(token);
+    if (kind === 'length' || (allowPercent && (kind === 'percentage' || kind === 'mixed'))) {
+      return canonicalMathValue(token);
+    }
+    return null;
+  }
+  var match = numericToken(token);
+  if (match === null) return null;
+  var number = Number(match[1]);
+  if (!isFinite(number)) return null;
+  var unit = match[2]!.toLowerCase();
+  if (unit === '') return number === 0 ? '0px' : null;
+  if (unit === '%') return allowPercent ? fmtNum(number) + '%' : null;
+  if (!isLengthUnit(unit)) return null;
+  return fmtNum(number) + unit;
+}
+
+// `translate` takes `none` or one to three length-percentage values, with a
+// length-only third value. A trailing zero px value is omitted in serialization.
+function checkTranslate(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (lower === 'none') return 'none';
+  if (/var\(|env\(|attr\(/i.test(lower)) return text;
+  var tokens = colorTokens(text);
+  if (tokens.length < 1 || tokens.length > 3) return null;
+  var x = translateComponent(tokens[0]!, true);
+  if (x === null) return null;
+  if (tokens.length === 1) return x;
+  var y = translateComponent(tokens[1]!, true);
+  if (y === null) return null;
+  if (tokens.length === 2) return y === '0px' ? x : x + ' ' + y;
+  var z = translateComponent(tokens[2]!, false);
+  if (z === null) return null;
+  if (z === '0px') return y === '0px' ? x : x + ' ' + y;
+  return x + ' ' + y + ' ' + z;
+}
+
 // Time properties accept a time or a math function of time. Only a math value
 // is normalized here; other values keep the previous pass-through behavior.
 function checkTimeMath(text: string): string | null {
@@ -499,9 +551,16 @@ function checkTimeMath(text: string): string | null {
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
   if (!/(?:calc|min|max|clamp)\(/i.test(text)) return text;
-  if (!balanced(text) || text.charAt(text.length - 1) !== ')') return null;
-  if (mathType(text) !== 'time') return null;
-  return canonicalMathValue(text);
+  var closed = text;
+  var openParens = 0;
+  for (var charIndex = 0; charIndex < closed.length; charIndex++) {
+    if (closed.charAt(charIndex) === '(') openParens++;
+    else if (closed.charAt(charIndex) === ')') openParens--;
+    if (openParens < 0) return null;
+  }
+  while (openParens-- > 0) closed += ')';
+  if (mathType(closed) !== 'time') return null;
+  return canonicalMathValue(closed);
 }
 
 function rewriteResolutionMath(text: string): string | null {
@@ -588,7 +647,13 @@ function checkScale(text: string): string | null {
     }
     while (openParens-- > 0) closed += ')';
     if (!balanced(closed)) return null;
-    return simplifyMathNumberText(closed);
+    var simplifiedScale = simplifyMathNumberText(closed);
+    if (simplifiedScale !== null) return simplifiedScale;
+    var scaleKind = mathType(closed);
+    if (scaleKind === 'percentage' || scaleKind === 'number') {
+      return canonicalMathValue(closed);
+    }
+    return null;
   }
   return text;
 }
@@ -645,6 +710,7 @@ export function prepareDeclaration(
     return checkTimeMath(text);
   }
   if (name === 'background-image') return prepareBackgroundImage(text);
+  if (name === 'translate') return checkTranslate(text);
   if (name === 'outline-offset') return checkOutlineOffset(text);
   if (name === 'scale') return checkScale(text);
   if (name === 'zoom') return checkZoom(text);

@@ -8,7 +8,7 @@
 // factor distributes over a parenthesized sum of numeric values. Groups stay
 // for the other cases, as in the computed style of a flex or flex-basis value.
 
-import { fmtNum } from './normalize-length';
+import { fmtNum, isLengthUnit } from './normalize-length';
 
 type MathToken =
   | { type: 'number'; number: number; unit: string }
@@ -550,6 +550,114 @@ function serialize(node: CNode): string {
     }
   }
   return result;
+}
+
+function combineSumKind(left: string | null, right: string | null): string | null {
+  if (left === null || right === null) return null;
+  if (left === right) return left;
+  if (
+    (left === 'length' && right === 'percentage') ||
+    (left === 'percentage' && right === 'length') ||
+    (left === 'mixed' && (right === 'length' || right === 'percentage')) ||
+    (right === 'mixed' && (left === 'length' || left === 'percentage'))
+  ) {
+    return 'mixed';
+  }
+  return null;
+}
+
+function combineProductKind(left: string | null, right: string | null): string | null {
+  if (left === null || right === null) return null;
+  if (left === 'number') return right;
+  if (right === 'number') return left;
+  if (left === right) return 'number';
+  return null;
+}
+
+function nodeKind(node: CNode): string | null {
+  if (node.kind === 'num') {
+    if (node.unit === '') return 'number';
+    if (node.unit === '%') return 'percentage';
+    if (node.unit === 'deg') return 'angle';
+    if (node.unit === 's') return 'time';
+    if (node.unit === 'dppx') return 'resolution';
+    if (isLengthUnit(node.unit)) return 'length';
+    return null;
+  }
+  if (node.kind === 'word') return node.word === 'pi' || node.word === 'e' ? 'number' : null;
+  if (node.kind === 'group') return nodeKind(node.node);
+  if (node.kind === 'neg') return nodeKind(node.node);
+  if (node.kind === 'sum') {
+    var sumKind: string | null = null;
+    for (var index = 0; index < node.terms.length; index++) {
+      var termKind = nodeKind(node.terms[index]!.node);
+      sumKind = sumKind === null ? termKind : combineSumKind(sumKind, termKind);
+      if (sumKind === null) return null;
+    }
+    return sumKind;
+  }
+  if (node.kind === 'product') {
+    var productKind: string | null = 'number';
+    for (var factorIndex = 0; factorIndex < node.factors.length; factorIndex++) {
+      productKind = combineProductKind(productKind, nodeKind(node.factors[factorIndex]!));
+      if (productKind === null) return null;
+    }
+    return productKind;
+  }
+  if (node.kind === 'quotient') {
+    var leftKind = nodeKind(node.left);
+    var rightKind = nodeKind(node.right);
+    if (leftKind === null || rightKind === null) return null;
+    if (rightKind === 'number') return leftKind;
+    if (leftKind === rightKind) return 'number';
+    return null;
+  }
+  if (node.kind === 'call') {
+    if (node.name === 'sign') return 'number';
+    if (node.name === 'sin' || node.name === 'cos' || node.name === 'tan') return 'number';
+    if (
+      node.name === 'asin' ||
+      node.name === 'acos' ||
+      node.name === 'atan' ||
+      node.name === 'atan2'
+    ) {
+      return 'angle';
+    }
+    if (node.name === 'pow' || node.name === 'sqrt' || node.name === 'log' || node.name === 'exp') {
+      return 'number';
+    }
+    if (node.name === 'min' || node.name === 'max' || node.name === 'clamp') {
+      var callKind: string | null = null;
+      for (var argIndex = 0; argIndex < node.args.length; argIndex++) {
+        var argKind = nodeKind(node.args[argIndex]!);
+        callKind = callKind === null ? argKind : combineSumKind(callKind, argKind);
+        if (callKind === null) return null;
+      }
+      return callKind;
+    }
+    if (
+      node.name === 'abs' ||
+      node.name === 'round' ||
+      node.name === 'mod' ||
+      node.name === 'rem' ||
+      node.name === 'hypot'
+    ) {
+      return node.args.length > 0 ? nodeKind(node.args[0]!) : null;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Returns the CSS type of one math function value, or null when invalid. */
+export function mathValueKind(token: string): string | null {
+  var trimmed = token.trim();
+  if (trimmed === '') return null;
+  var tokens = tokenize(trimmed);
+  if (tokens === null || tokens.length === 0) return null;
+  var node = parseNode(tokens);
+  if (node === null) return null;
+  return nodeKind(normalize(node));
 }
 
 /** Returns the canonical serialization of one `calc()` value, or null. */

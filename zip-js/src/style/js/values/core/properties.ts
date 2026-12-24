@@ -47,7 +47,7 @@ export var PROPERTIES = (
   'text-decoration-color text-decoration-line text-decoration-style text-indent ' +
   'text-orientation text-overflow text-rendering text-shadow text-transform top transform ' +
   'math-depth math-shift math-style ' +
-  'transform-box transform-origin transition transition-behavior transition-delay ' +
+  'transform-box transform-origin transition transition-behavior transition-delay translate ' +
   'transition-duration transition-property transition-timing-function ' +
   'user-select vector-effect vertical-align visibility ' +
   'unicode-bidi white-space white-space-collapse widows width word-break word-spacing word-wrap ' +
