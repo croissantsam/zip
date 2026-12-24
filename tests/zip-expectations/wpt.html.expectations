@@ -4777,26 +4777,7 @@ fail html/interaction/focus/focus-management/focus-event-view.html @wpt.html 5 t
 fail html/interaction/focus/focus-management/focus-events.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.4s
 fail html/interaction/focus/focus-selection.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 2.7s
 skip html/interaction/focus/focused-element-move-documents-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/interaction/focus/focusgroup/tentative/behavior-tokens/grid.html @wpt.html 8 tests, 4 passed, 4 failed, 0 timed out, 4.5s
 fail html/interaction/focus/focusgroup/tentative/feed-navigation.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/forward-navigation/vertical-writing-mode.html @wpt.html 5 tests, 1 passed, 4 failed, 0 timed out, 4.6s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/col-flow-only.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 10.5s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/col-wrap-and-row-flow.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.8s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/col-wrap-only.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 6.0s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/colspan.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 11.7s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/css-table.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 3.4s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/does-not-wrap-or-flow.html @wpt.html focusgroup navigation incomplete (grid, shadow, tabindex -1 and geometry cases)
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/empty-spaces.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/flows-in-both-axes.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.9s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/grid-grammar-conflicts.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/non-table.html @wpt.html focusgroup navigation incomplete (grid, shadow, tabindex -1 and geometry cases)
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/row-flow-only.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 5.2s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/row-wrap-and-col-flow.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 9.5s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/row-wrap-only.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 9.5s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/rowspan.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case-with-non-focusable-cell-in-the-center.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 16.8s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.5s
-fail html/interaction/focus/focusgroup/tentative/grid-navigation/wraps-in-both-axes.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.4s
 fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/explicit-visual-reordering.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.5s
 fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/flex-visual-order-basic.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.2s
 fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/nested-containers.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 3.2s

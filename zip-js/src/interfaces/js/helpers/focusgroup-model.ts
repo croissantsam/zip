@@ -3,12 +3,17 @@ import { plainGet } from './core-types';
 import type { El } from './focus-inert';
 import { inputType, isContentEditable } from './focus-inert';
 
+export type GridAxisMode = 'none' | 'wrap' | 'flow';
+
 export interface FocusgroupTokens {
   inline: boolean;
   block: boolean;
   wrap: boolean;
   memory: boolean;
   none: boolean;
+  // Grid navigation modes for the inline (horizontal) and block (vertical)
+  // axes. Absent unless the behavior token is `grid`.
+  grid?: { inline: GridAxisMode; block: GridAxisMode };
 }
 
 var BEHAVIORS: Record<string, { inline: boolean; block: boolean; wrap: boolean }> = {
@@ -65,7 +70,28 @@ export function parseFocusgroup(value: string): FocusgroupTokens | null {
     result.inline = explicitInline;
     result.block = explicitBlock;
   }
+  if (parts.indexOf('grid') !== -1) {
+    result.grid = parseGridAxes(parts);
+  }
   return result;
+}
+
+// One axis of a grid focusgroup. `flow` advances to the next row or column
+// and cycles at the end; `wrap` stays in the same row or column and cycles;
+// a conflict between flow and wrap (or nowrap) leaves a hard edge.
+function parseGridAxes(parts: string[]): { inline: GridAxisMode; block: GridAxisMode } {
+  var flow = parts.indexOf('flow') !== -1;
+  var wrap = parts.indexOf('wrap') !== -1;
+  var nowrap = parts.indexOf('nowrap') !== -1;
+  var axis = function (axisFlow: string, axisWrap: string): GridAxisMode {
+    var axisFlows = flow || parts.indexOf(axisFlow) !== -1;
+    var axisWraps = wrap || parts.indexOf(axisWrap) !== -1;
+    if (axisFlows && (axisWraps || nowrap)) return 'none';
+    if (axisFlows) return 'flow';
+    if (axisWraps && !nowrap) return 'wrap';
+    return 'none';
+  };
+  return { inline: axis('rowflow', 'rowwrap'), block: axis('colflow', 'colwrap') };
 }
 
 export function focusgroupTokens(element: El): FocusgroupTokens | null {
