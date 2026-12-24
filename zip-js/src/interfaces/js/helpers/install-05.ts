@@ -56,6 +56,7 @@ import {
   detailsName,
   detailsScope,
   isValidControl,
+  resetMovedParserFormOwners,
   resetParserFormOwner,
   stepMismatchOf,
   tooShortOf,
@@ -252,6 +253,11 @@ zipHost.__zipCopyCloneState = function (source: FormNode | null, copy: FormNode 
     from = from.nextSibling;
     to = to.nextSibling;
   }
+} as unknown as (...args: unknown[]) => unknown;
+
+zipHost.__zipMoveBeforeFormOwners = function (node: El | null | undefined) {
+  if (node === null || typeof node !== 'object') return;
+  resetMovedParserFormOwners(node);
 } as unknown as (...args: unknown[]) => unknown;
 
 zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {

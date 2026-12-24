@@ -383,6 +383,19 @@ export function resetParserFormOwner(node: El) {
   }
 }
 
+// A move keeps a parser association only when the control and its form stay
+// on the same side of the moved subtree. An entry that crosses the boundary
+// of the move is dropped.
+export function resetMovedParserFormOwners(node: El) {
+  if (node === null || typeof node !== 'object' || typeof node.contains !== 'function') return;
+  var moved = node;
+  PARSER_FORMS.forEach(function (owner, control) {
+    var controlInside = moved.contains(control as unknown as Node);
+    var ownerInside = moved.contains(owner as unknown as Node);
+    if (controlInside !== ownerInside) PARSER_FORMS.delete(control);
+  });
+}
+
 export var DIALOG_CHANGING = new WeakSet();
 
 export var DIALOG_REQUESTING = new WeakSet();
