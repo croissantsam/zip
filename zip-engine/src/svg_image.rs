@@ -70,6 +70,7 @@ pub(crate) fn decode_svg_image(
     loader: &dyn Fn(&str) -> Option<Vec<u8>>,
     target: Option<(u32, u32)>,
     preserve: Option<&str>,
+    time: Option<f64>,
 ) -> Option<RgbaImage> {
     let source = String::from_utf8_lossy(bytes);
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
@@ -146,7 +147,7 @@ pub(crate) fn decode_svg_image(
     };
     let viewport = ViewportSize::new(render_size.0, render_size.1);
     let fonts = zip_layout::FontSet::new();
-    let animations = match effects.time {
+    let animations = match effects.time.or(time) {
         Some(time) => snapshot_animations(&document, time),
         None => zip_layout::SvgAnimations::default(),
     };

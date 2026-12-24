@@ -28,12 +28,33 @@ impl ImageAnimation {
     }
 }
 
+/// One SVG image resource that carries SMIL animations.
+///
+/// The image is re-decoded at the page time of each render, so a `<set>` or
+/// `<animate>` inside the SVG advances with the page clock.
+#[derive(Clone)]
+struct AnimatedSvg {
+    bytes: Vec<u8>,
+    url: String,
+    requested: String,
+    width: u32,
+    height: u32,
+    preserve: Option<String>,
+}
+
+/// Returns true when SVG bytes hold at least one SMIL animation element.
+fn has_svg_animation(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    text.contains("<set") || text.contains("<animate")
+}
+
 /// The layout, fonts, still images and animations of one render.
 type RenderInputs = (
     Layout,
     FontSet,
     HashMap<String, Arc<RgbaImage>>,
     HashMap<String, ImageAnimation>,
+    HashMap<String, AnimatedSvg>,
 );
 
 /// The layout and decoded resources of the last render of a page.
@@ -46,6 +67,7 @@ pub(crate) struct RenderCache {
     pub(crate) fonts: FontSet,
     pub(crate) images: HashMap<String, Arc<RgbaImage>>,
     animations: HashMap<String, ImageAnimation>,
+    animated_svgs: HashMap<String, AnimatedSvg>,
 }
 
 /// The largest canvas height, in device pixels, that [`Page::render_full`]
@@ -75,10 +97,32 @@ impl Page {
     /// page time, not wall-clock time: the host chooses it.
     #[must_use]
     pub fn render_at(&self, milliseconds: u64) -> Option<RgbaImage> {
-        let (mut layout, fonts, mut images, animations) = self.render_inputs();
+        let (mut layout, fonts, mut images, animations, animated_svgs) = self.render_inputs();
         for (url, animation) in &animations {
             if let Some(frame) = animation.frame_at(milliseconds) {
                 images.insert(url.clone(), Arc::new(frame));
+            }
+        }
+        // An animated SVG image follows the page clock. Re-decode each one at
+        // this time; the still image in the cache stays the base frame.
+        if let Some(loader) = self.resource_loader.as_ref() {
+            for (lookup, svg) in &animated_svgs {
+                let load = |resource: &str| {
+                    self.load_resource_cached(
+                        loader,
+                        &resolve_resource(Some(&svg.requested), resource),
+                    )
+                };
+                if let Some(image) = crate::svg_image::decode_svg_image(
+                    &svg.bytes,
+                    &svg.url,
+                    &load,
+                    Some((svg.width, svg.height)),
+                    svg.preserve.as_deref(),
+                    Some(milliseconds as f64 / 1000.0),
+                ) {
+                    images.insert(lookup.clone(), Arc::new(image));
+                }
             }
         }
         let scale = self.device_scale;
@@ -101,7 +145,7 @@ impl Page {
     /// the viewport has a zero side or the buffer does not fit.
     #[must_use]
     pub fn render_full(&self) -> Option<RgbaImage> {
-        let (mut layout, fonts, images, _animations) = self.render_inputs();
+        let (mut layout, fonts, images, _animations, _animated_svgs) = self.render_inputs();
         let scale = self.device_scale;
         let height =
             scaled_dim(layout.content_height(self.viewport.height()), scale).min(MAX_FULL_HEIGHT);
@@ -136,10 +180,11 @@ impl Page {
                 cached.fonts.clone(),
                 cached.images.clone(),
                 cached.animations.clone(),
+                cached.animated_svgs.clone(),
             );
         }
         let started = Instant::now();
-        let (layout, fonts, images, animations) = self.layout_and_images();
+        let (layout, fonts, images, animations, animated_svgs) = self.layout_and_images();
         self.metrics.borrow_mut().style_layout_us = elapsed_us(started.elapsed());
         *self.render_cache.borrow_mut() = Some(RenderCache {
             fingerprint,
@@ -150,8 +195,9 @@ impl Page {
             fonts: fonts.clone(),
             images: images.clone(),
             animations: animations.clone(),
+            animated_svgs: animated_svgs.clone(),
         });
-        (layout, fonts, images, animations)
+        (layout, fonts, images, animations, animated_svgs)
     }
 
     /// Lays out the page and loads the fonts and images that painting reads.
@@ -161,6 +207,7 @@ impl Page {
         let mut animations: HashMap<String, ImageAnimation> = HashMap::new();
         let mut sizes = HashMap::new();
         let mut svg_sources: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut animated_svgs: HashMap<String, AnimatedSvg> = HashMap::new();
         let mut resolved = None;
         let mut densities: HashMap<String, f32> = HashMap::new();
         let mut layout = match self.document.as_ref() {
@@ -278,8 +325,9 @@ impl Page {
                         let is_svg =
                             decoded.is_none() && crate::svg_image::looks_like_svg_bytes(&bytes);
                         if is_svg {
-                            decoded =
-                                crate::svg_image::decode_svg_image(&bytes, &url, &load, None, None);
+                            decoded = crate::svg_image::decode_svg_image(
+                                &bytes, &url, &load, None, None, None,
+                            );
                         }
                         let Some(decoded) = decoded else {
                             continue;
@@ -378,12 +426,26 @@ impl Page {
                     }
                     continue;
                 }
+                if has_svg_animation(bytes) {
+                    animated_svgs.insert(
+                        target.lookup.clone(),
+                        AnimatedSvg {
+                            bytes: bytes.to_vec(),
+                            url: target.url.clone(),
+                            requested: requested.clone(),
+                            width: target.width,
+                            height: target.height,
+                            preserve: target.preserve.clone(),
+                        },
+                    );
+                }
                 if let Some(image) = crate::svg_image::decode_svg_image(
                     bytes,
                     &target.url,
                     &load,
                     Some((target.width, target.height)),
                     target.preserve.as_deref(),
+                    None,
                 ) {
                     let shared = Arc::new(image);
                     self.image_cache
@@ -395,7 +457,7 @@ impl Page {
                 }
             }
         }
-        (layout, fonts, images, animations)
+        (layout, fonts, images, animations, animated_svgs)
     }
 }
 
