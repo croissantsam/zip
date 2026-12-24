@@ -88,6 +88,62 @@ function scrolledRect(
   if (dx === 0 && dy === 0) return box;
   return boxOf(box.x - dx, box.y - dy, box.width, box.height);
 }
+// Applies the CSS transform property, or an SVG transform attribute, to one
+// border box. The result is the painted border box of the element in the
+// coordinates of its containing block.
+function transformedBox(
+  element: TreeNode,
+  box: { x: number; y: number; width: number; height: number },
+) {
+  var resultBox = boxOf(box.x, box.y, box.width, box.height);
+  var appliedCss = false;
+  var transformText = styleValue(element, 'transform');
+  if (
+    transformText !== '' &&
+    transformText.toLowerCase() !== 'none' &&
+    typeof API.parseCssTransform === 'function'
+  ) {
+    var matrix:
+      | { a: number; b: number; c: number; d: number; e: number; f: number }
+      | number[]
+      | null = API.parseCssTransform(transformText, resultBox);
+    if (Array.isArray(matrix)) {
+      matrix = {
+        a: matrix[0]!,
+        b: matrix[1]!,
+        c: matrix[2]!,
+        d: matrix[3]!,
+        e: matrix[4]!,
+        f: matrix[5]!,
+      };
+    }
+    if (matrix !== null) {
+      resultBox = transformedRect(resultBox, matrix);
+      appliedCss = true;
+    }
+  }
+  if (!appliedCss && element.namespaceURI === SVG_NS && typeof API.parseTransform === 'function') {
+    var transformAttribute = element.getAttribute('transform');
+    if (
+      transformAttribute !== null &&
+      transformAttribute !== undefined &&
+      String(transformAttribute).trim() !== ''
+    ) {
+      var svgMatrix = API.parseTransform(transformAttribute);
+      if (svgMatrix !== null) {
+        resultBox = transformedRect(resultBox, {
+          a: svgMatrix[0]!,
+          b: svgMatrix[1]!,
+          c: svgMatrix[2]!,
+          d: svgMatrix[3]!,
+          e: svgMatrix[4]!,
+          f: svgMatrix[5]!,
+        });
+      }
+    }
+  }
+  return resultBox;
+}
 export function elementClientRect(element: TreeNode) {
   if (element.isConnected !== true) return null;
   if (element.localName === 'iframe' || element.localName === 'frame') {
@@ -97,58 +153,7 @@ export function elementClientRect(element: TreeNode) {
   var boxes = layoutDocumentBoxes(element);
   var box = boxes.get(element);
   if (box !== undefined) {
-    var resultBox = boxOf(box.x, box.y, box.width, box.height);
-    var appliedCss = false;
-    var transformText = styleValue(element, 'transform');
-    if (
-      transformText !== '' &&
-      transformText.toLowerCase() !== 'none' &&
-      typeof API.parseCssTransform === 'function'
-    ) {
-      var matrix:
-        | { a: number; b: number; c: number; d: number; e: number; f: number }
-        | number[]
-        | null = API.parseCssTransform(transformText, resultBox);
-      if (Array.isArray(matrix)) {
-        matrix = {
-          a: matrix[0]!,
-          b: matrix[1]!,
-          c: matrix[2]!,
-          d: matrix[3]!,
-          e: matrix[4]!,
-          f: matrix[5]!,
-        };
-      }
-      if (matrix !== null) {
-        resultBox = transformedRect(resultBox, matrix);
-        appliedCss = true;
-      }
-    }
-    if (
-      !appliedCss &&
-      element.namespaceURI === SVG_NS &&
-      typeof API.parseTransform === 'function'
-    ) {
-      var transformAttribute = element.getAttribute('transform');
-      if (
-        transformAttribute !== null &&
-        transformAttribute !== undefined &&
-        String(transformAttribute).trim() !== ''
-      ) {
-        var svgMatrix = API.parseTransform(transformAttribute);
-        if (svgMatrix !== null) {
-          resultBox = transformedRect(resultBox, {
-            a: svgMatrix[0]!,
-            b: svgMatrix[1]!,
-            c: svgMatrix[2]!,
-            d: svgMatrix[3]!,
-            e: svgMatrix[4]!,
-            f: svgMatrix[5]!,
-          });
-        }
-      }
-    }
-    return scrolledRect(element, resultBox);
+    return scrolledRect(element, transformedBox(element, box));
   }
   if (element.namespaceURI !== SVG_NS) return null;
   if (typeof element.getBBox !== 'function') return null;
@@ -479,13 +484,15 @@ export function scrollSize(element: TreeNode, horizontal: boolean) {
   var all: ArrayLike<TreeNode> =
     typeof element.querySelectorAll === 'function' ? element.querySelectorAll('*') : [];
   for (var index = 0; index < all.length; index++) {
-    var childBox = boxes.get(all[index]!);
+    var child = all[index]!;
+    var childBox = boxes.get(child);
     if (childBox === undefined) continue;
+    var painted = transformedBox(child, childBox);
     if (horizontal) {
-      var right = childBox.x + childBox.width - originX;
+      var right = painted.x + painted.width - originX;
       if (right > extent) extent = right;
     } else {
-      var bottom = childBox.y + childBox.height - originY;
+      var bottom = painted.y + painted.height - originY;
       if (bottom > extent) extent = bottom;
     }
   }

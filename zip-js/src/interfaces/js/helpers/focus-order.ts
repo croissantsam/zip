@@ -99,9 +99,36 @@ function computedStyleOf(element: El): { display: string; visibility: string } |
   }
 }
 
+// SVG elements that never render. An element inside one of them cannot take
+// focus, even when it has a tabindex, because no box exists for it.
+var SVG_NS = 'http://www.w3.org/2000/svg';
+var SVG_NEVER_RENDERED: Record<string, boolean> = {
+  defs: true,
+  desc: true,
+  metadata: true,
+  title: true,
+  symbol: true,
+  pattern: true,
+  marker: true,
+  mask: true,
+  clipPath: true,
+  filter: true,
+  linearGradient: true,
+  radialGradient: true,
+  style: true,
+  script: true,
+  animate: true,
+  animateMotion: true,
+  animateTransform: true,
+  set: true,
+};
+
 // Whether the element is rendered and can take focus. A parent with
 // display:none or hidden removes its whole subtree.
 function isRendered(element: El): boolean {
+  if (element.namespaceURI === SVG_NS && SVG_NEVER_RENDERED[element.localName || ''] === true) {
+    return false;
+  }
   var style = computedStyleOf(element);
   if (style !== null) {
     if (style.display === 'none' || style.display === 'contents') return false;
@@ -112,6 +139,9 @@ function isRendered(element: El): boolean {
   while (current !== null && guard < 256) {
     guard++;
     if (current.nodeType !== 1) break;
+    if (current.namespaceURI === SVG_NS && SVG_NEVER_RENDERED[current.localName || ''] === true) {
+      return false;
+    }
     if (plainHas(current, 'hidden') || plainHas(current, 'inert')) return false;
     var parentStyle = computedStyleOf(current);
     if (parentStyle !== null && parentStyle.display === 'none') return false;

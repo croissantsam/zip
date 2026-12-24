@@ -265,7 +265,12 @@ import { defineReplaceable } from '../../shared/replaceable';
 
   function focusableAutofocusCandidate(element: Element): boolean {
     if (element.isConnected !== true || !isFocusable(element)) return false;
-    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return false;
+    if (
+      element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+      element.namespaceURI !== 'http://www.w3.org/2000/svg'
+    ) {
+      return false;
+    }
     if (element.hasAttribute && element.hasAttribute('hidden')) return false;
     if ((element as Element & { disabled?: boolean }).disabled === true) return false;
     try {

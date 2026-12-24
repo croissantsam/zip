@@ -74,8 +74,6 @@ skip svg/geometry/reftests/rect-006-expected.svg @wpt.svg 0 tests, 0 passed, 0 f
 skip svg/geometry/reftests/rect-007-expected.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/geometry/reftests/rect-007-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/geometry/reftests/rect-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/historical.html @svg observed failure
-fail svg/idlharness.window.js @svg observed failure
 skip svg/import/animate-dom-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/import/animate-dom-02-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/import/animate-elem-02-t-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -590,13 +588,6 @@ skip svg/import/types-dom-svgnumberlist-01-f-manual.svg @wpt.svg 0 tests, 0 pass
 skip svg/import/types-dom-svgstringlist-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/import/types-dom-svgtransformable-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/interact/manual/event-attribute-001-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html @svg observed failure
-fail svg/interact/scripted/svg-pointer-events-bbox.html @svg observed failure
-fail svg/interact/scripted/svg-root-border-radius.html @svg observed failure
-fail svg/interact/scripted/svg-small-big-path.html @svg observed failure
-fail svg/interact/scripted/text-hittest-001.html @svg observed failure
-fail svg/interact/scripted/text-hittest-002.html @svg observed failure
-fail svg/interact/scripted/text-hittest-003.html @svg observed failure
 skip svg/linking/reftests/reference/green-100x100.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/linking/reftests/support/green-100x100.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/linking/reftests/support/green-25x25-no-viewbox.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -707,7 +698,6 @@ skip svg/pservers/reftests/reference/pattern-transform-template-inheritance-ref.
 skip svg/pservers/reftests/reference/pattern-viewbox-01-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/pservers/scripted/linear-gradient-transform-clear-expected.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/pservers/scripted/radial-gradient-transform-clear-expected.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/render/never-rendered-element-descendants.html @svg observed failure
 skip svg/render/order/clip-path-filter-order-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/render/order/z-index-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/render/reftests/blending-001-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -728,9 +718,6 @@ skip svg/shapes/reftests/pathlength-002-ref.svg @wpt.svg 0 tests, 0 passed, 0 fa
 skip svg/shapes/reftests/pathlength-003-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/shapes/reftests/pathlength-004-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/shapes/reftests/reference/empty.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/shapes/scripted/disabled-shapes-not-hit.svg @svg observed failure
-fail svg/shapes/scripted/shapes-clip-path.svg @svg observed failure
-fail svg/shapes/scripted/stroke-dashes-hit-at-high-scale.svg @svg observed failure
 skip svg/struct/crashtests/chrome-bug-425405650.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/crashtests/use-referencing-select.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/reftests/reference/green-100x100.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -755,7 +742,6 @@ skip svg/struct/reftests/support/sprites.svg @wpt.svg 0 tests, 0 passed, 0 faile
 skip svg/struct/reftests/support/symbol-with-external-reference.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/reftests/sync-svg-attributes-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/reftests/use-image-href-mutating-expected.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/struct/scripted/autofocus-attribute.svg @svg observed failure
 skip svg/struct/scripted/support/blank.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/scripted/support/use-external-reload-in-iframe-child.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/scripted/support/use-external-reload-in-iframe-resource.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -875,7 +861,6 @@ skip svg/text/reftests/textpath-side-005-ref.svg @wpt.svg 0 tests, 0 passed, 0 f
 skip svg/text/reftests/textpath-side-right-startoffset-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/text/reftests/textpath-side-right-subpaths-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/text/reftests/tspan-opacity-mixed-direction-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/text/scripted/range-getboundingclientrect-scaled.html @svg observed failure
 skip svg/text/scripted/reattach-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/helper-SVGElement.ownerSVGElement-02.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

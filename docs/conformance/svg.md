@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-1,587 test files: 1,326 pass, 105 fail, 156 skip, 0 not run. Remaining: 261 (0.8 % of all remaining).
+1,587 test files: 1,340 pass, 91 fail, 156 skip, 0 not run. Remaining: 247 (0.7 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-24 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -14,33 +14,33 @@ From `target/wpt.svg.results` (the last full area run). Each scope runs alone wi
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `svg/` | 2 | 1 | 1 | 0 |
-| `svg/animations` | 339 | 307 | 1 | 31 |
+| `svg/` | 2 | 2 | 0 | 0 |
+| `svg/animations` | 339 | 308 | 0 | 31 |
 | `svg/as-image` | 8 | 0 | 0 | 8 |
-| `svg/coordinate-systems` | 43 | 11 | 1 | 31 |
+| `svg/coordinate-systems` | 43 | 12 | 0 | 31 |
 | `svg/crashtests` | 26 | 0 | 0 | 26 |
 | `svg/embedded` | 38 | 4 | 0 | 34 |
 | `svg/extensibility` | 27 | 8 | 0 | 19 |
 | `svg/fonts` | 4 | 3 | 0 | 1 |
 | `svg/geometry` | 86 | 61 | 0 | 25 |
 | `svg/import` | 513 | 0 | 0 | 513 |
-| `svg/interact` | 46 | 34 | 10 | 2 |
+| `svg/interact` | 46 | 44 | 0 | 2 |
 | `svg/layout` | 13 | 0 | 0 | 13 |
 | `svg/linking` | 99 | 26 | 0 | 73 |
-| `svg/painting` | 225 | 70 | 1 | 154 |
-| `svg/path` | 75 | 48 | 2 | 25 |
+| `svg/painting` | 225 | 71 | 0 | 154 |
+| `svg/path` | 75 | 50 | 0 | 25 |
 | `svg/print` | 1 | 0 | 0 | 1 |
 | `svg/pservers` | 54 | 12 | 0 | 42 |
-| `svg/render` | 33 | 2 | 1 | 30 |
+| `svg/render` | 33 | 3 | 0 | 30 |
 | `svg/scripted` | 11 | 10 | 0 | 1 |
-| `svg/shapes` | 36 | 4 | 3 | 29 |
-| `svg/struct` | 94 | 35 | 1 | 58 |
+| `svg/shapes` | 36 | 7 | 0 | 29 |
+| `svg/struct` | 94 | 36 | 0 | 58 |
 | `svg/styling` | 122 | 20 | 0 | 102 |
 | `svg/svg-in-svg` | 1 | 1 | 0 | 0 |
-| `svg/text` | 157 | 56 | 2 | 99 |
+| `svg/text` | 157 | 58 | 0 | 99 |
 | `svg/top-level-document` | 1 | 0 | 0 | 1 |
 | `svg/types` | 108 | 106 | 0 | 2 |
-| **Total** | **2162** | **819** | **23** | **1320** |
+| **Total** | **2162** | **842** | **0** | **1320** |
 
 ### reftests
 

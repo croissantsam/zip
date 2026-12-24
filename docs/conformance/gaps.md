@@ -425,6 +425,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   carries a reason. The slice is planned in
   [`first-paint-plan.md`](../plan/first-paint-plan.md).
 
+- Two scored `svg/` harness skips are SVG 1.1 manual documents,
+  `svg/import/struct-dom-01-b-manual.svg` and
+  `svg/import/struct-svg-02-f-manual.svg`. They name
+  `../resources/testharness.js` through `xlink:href`, a URL that resolves to
+  the absent `svg/resources/testharness.js` at the pin, so no suite script
+  loads and the harness records `not a testharness test`. The other 513
+  `svg/import/*-manual.svg` files are outside the score.
 
 - The `js/` area meets limits of V8, not of the bindings. `rusty_v8` 158.1.0
   exposes no host hook for `HostEnsureCanAddPrivateElement`, so the private

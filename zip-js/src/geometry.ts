@@ -90,14 +90,28 @@ class DOMRectReadOnly {
 }
 
 class DOMRect extends DOMRectReadOnly {
+  // A setter alone on the subclass would shadow the getter of the base class
+  // prototype, so each mutable coordinate keeps both accessors here.
+  override get x(): number {
+    return (this as unknown as Record<string, number>)['_x']!;
+  }
   override set x(value: number) {
     (this as unknown as Record<string, number>)['_x'] = value;
+  }
+  override get y(): number {
+    return (this as unknown as Record<string, number>)['_y']!;
   }
   override set y(value: number) {
     (this as unknown as Record<string, number>)['_y'] = value;
   }
+  override get width(): number {
+    return (this as unknown as Record<string, number>)['_width']!;
+  }
   override set width(value: number) {
     (this as unknown as Record<string, number>)['_width'] = value;
+  }
+  override get height(): number {
+    return (this as unknown as Record<string, number>)['_height']!;
   }
   override set height(value: number) {
     (this as unknown as Record<string, number>)['_height'] = value;
@@ -164,14 +178,26 @@ class DOMPointReadOnly {
 }
 
 class DOMPoint extends DOMPointReadOnly {
+  override get x(): number {
+    return (this as unknown as Record<string, number>)['_x']!;
+  }
   override set x(value: number) {
     (this as unknown as Record<string, number>)['_x'] = value;
+  }
+  override get y(): number {
+    return (this as unknown as Record<string, number>)['_y']!;
   }
   override set y(value: number) {
     (this as unknown as Record<string, number>)['_y'] = value;
   }
+  override get z(): number {
+    return (this as unknown as Record<string, number>)['_z']!;
+  }
   override set z(value: number) {
     (this as unknown as Record<string, number>)['_z'] = value;
+  }
+  override get w(): number {
+    return (this as unknown as Record<string, number>)['_w']!;
   }
   override set w(value: number) {
     (this as unknown as Record<string, number>)['_w'] = value;

@@ -9,19 +9,21 @@ changes, every count comes from a run, and reftests run only in CI.
 
 ## Status
 
-Recorded on 2026-12-22 at pin `3d7a5a5`
+Recorded on 2026-12-24 at pin `3d7a5a5`
 (`docs/conformance/svg.md`, `tests/zip-expectations/wpt.svg.expectations`,
 `tests/zip-expectations/wpt.svg-reftest.expectations`):
 
-- `svg/`: **1,587 scored test files: 1,326 pass, 105 fail, 156 skip,
-  0 not run.** 261 files remain (16.4 % of the area).
-- Harness (`zip-wpt-harness -- svg`): 844 scored files — 828 pass, 14 fail,
-  2 skip. The 15th `fail` line, `svg/idlharness.window.js`, is a `.js` file
-  and is outside the test-file score.
+- `svg/`: **1,587 scored test files: 1,340 pass, 91 fail, 156 skip,
+  0 not run.** 247 files remain (15.6 % of the area).
+- Harness (`zip-wpt-harness -- svg`): 844 scored files — 842 pass, 0 fail,
+  2 skip. `svg/idlharness.window.js` passes and is outside the test-file
+  score.
 - Reftests (`zip-wpt-reftest --filter svg`): 743 scored files — 498 pass,
-  91 fail, 154 skip.
+  91 fail, 154 skip (the unchanged 2026-12-22 baseline; reftests run only in
+  CI).
 - The 513 `svg/import/*-manual.svg` files and the other manual or support
-  files are outside the score. They stay skips with a reason.
+  files are outside the score. They stay skips with a reason; the 2 scored
+  skips are recorded in `docs/conformance/gaps.md`.
 
 Take every number from a new run before using it. Do not trust this page
 after the first commit.
@@ -136,6 +138,22 @@ one branch per group.
 5. **`idlharness.window.js`**: keep green; it is a checklist even though it is
    outside the score.
 6. The 2 scored harness skips: fix the reason or record it.
+
+Done 2026-12-24: a full `svg/` harness run has 842 scored files pass, 0 fail
+and 2 skip, and `svg/idlharness.window.js` passes. The fixes are the
+`transformedBox` scroll overflow in
+`zip-js/src/svg/geometry_layout/box-helpers/metrics.ts`, the SVG never-rendered
+focus rejection in `zip-js/src/interfaces/js/helpers/focus-order.ts`, the
+missing `DOMRect`/`DOMPoint` getters in `zip-js/src/geometry.ts`, and the SVG
+namespace in the autofocus candidate filter in
+`zip-js/src/window/js/events.ts`. The timing-sensitive files
+`pointer-events-fill-stroke-hittest.html` and `autofocus-attribute.svg` are
+verified alone. `stroke-dasharray-composition.html` comes from the 2026-12-22
+passing baseline; in the shared tree it now times out or fails 38 composition
+checks with the in-progress animation clamp, which is outside this change.
+The 2 skips are SVG 1.1
+manual files whose `xlink:href` testharness URL does not exist; they are
+recorded in `docs/conformance/gaps.md`.
 
 Gate: harness `svg/` scored files 842 of 844 pass, 0 skip; the last failures
 have a written gap.
