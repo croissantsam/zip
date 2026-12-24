@@ -934,3 +934,22 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `hypot-pow-sqrt-computed.html` (127/127), `hypot-pow-sqrt-invalid.html`
   (49/49) and `hypot-pow-sqrt-serialize.html` (25/25) pass whole, and the
   four recorded lines are removed from `wpt.css.expectations`.
+
+- Canonical `calc()` serialization (2026-12-24): the math serializer follows
+  the CSS Values 4 simplification and sort rules. Nested `calc()` calls unwrap,
+  numeric terms of one unit fold, absolute units convert to `px` (angles to
+  `deg`, time to `s`, resolution to `dppx`), a sum serializes numbers first,
+  then percentages, then dimensions sorted by unit ASCII case-insensitively,
+  and a product puts its numeric factors first. A number factor distributes
+  over a parenthesized sum of numeric values. `width` and `height` accept
+  `calc()`, `min()`, `max()` and `clamp()` length values through this path,
+  so `min()` and `max()` with a nested `calc()` serialize their argument
+  without the wrapper. The full relative-length unit set is recognized by
+  `mathType()`. Focused runs: `css/css-values/calc-serialization.html` (1/1),
+  `calc-serialization-002.html` (24/24), `calc-serialize.html` (4/4) and
+  `calc-dimension-serialization-order.html` (44/44) pass whole, and their
+  four recorded lines are removed from `wpt.css.expectations`.
+  `css/css-flexbox/parsing`, `calc-numbers`, `calc-integer`,
+  `calc-invalid-parsing`, `signs-abs-serialize`, `signs-abs-computed`,
+  `round-mod-rem-serialize`, `round-mod-rem-computed` and
+  `calc-complex-unresolved-serialize` stay green.

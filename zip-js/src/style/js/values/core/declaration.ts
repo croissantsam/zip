@@ -2,7 +2,7 @@ import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from '
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
 import { calcExpression, lengthFactor, normalizeLength, numericToken } from './normalize-length';
-import { canonicalMathFunction } from './math-canonical';
+import { canonicalMathFunction, canonicalMathValue } from './math-canonical';
 import {
   evaluateMathNumberText,
   formatMathNumber,
@@ -313,6 +313,12 @@ function checkSizeToken(
     var inner = token.slice(12, -1).trim();
     var normalizedInner = normalizeLength(SIZE_LENGTH, inner, 'specified');
     return normalizedInner === null ? null : 'fit-content(' + normalizedInner + ')';
+  }
+  if (/^(?:calc|min|max|clamp)\(/i.test(token)) {
+    if (!balanced(token) || token.charAt(token.length - 1) !== ')') return null;
+    var mathKind = mathType(token);
+    if (mathKind !== 'length' && mathKind !== 'percentage' && mathKind !== 'mixed') return null;
+    return canonicalMathValue(token);
   }
   return normalizeLength(SIZE_LENGTH, token, 'specified');
 }

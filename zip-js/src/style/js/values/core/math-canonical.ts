@@ -1,9 +1,12 @@
-// Canonical serialization of a CSS `calc()` expression.
+// Canonical serialization of a CSS math expression.
 //
-// The written value keeps its `calc()` wrapper. Pure numeric terms fold, a
-// percentage term moves before a length term in a sum, and a literal factor
-// moves before a function factor in a product. Explicit parentheses stay, as
-// in the computed style of a flex or flex-basis value.
+// The simplifier follows the CSS Values 4 `calc()` serialization rules:
+// nested `calc()` calls are removed, numeric terms of one unit fold together,
+// absolute units convert to their canonical unit, a sum puts numbers first,
+// then percentages, then dimensions sorted by unit ASCII case-insensitively,
+// and a product puts its numeric factors before the other factors. A number
+// factor distributes over a parenthesized sum of numeric values. Groups stay
+// for the other cases, as in the computed style of a flex or flex-basis value.
 
 import { fmtNum } from './normalize-length';
 
@@ -14,10 +17,44 @@ type MathToken =
 
 type MathNode =
   | { kind: 'num'; value: number; unit: string }
+  | { kind: 'word'; word: string }
   | { kind: 'call'; name: string; args: MathNode[] }
   | { kind: 'neg'; operand: MathNode }
   | { kind: 'group'; node: MathNode }
   | { kind: 'op'; op: string; left: MathNode; right: MathNode };
+
+type SumTerm = { sign: number; node: CNode };
+
+type CNode =
+  | { kind: 'num'; value: number; unit: string }
+  | { kind: 'word'; word: string }
+  | { kind: 'call'; name: string; args: CNode[] }
+  | { kind: 'sum'; terms: SumTerm[] }
+  | { kind: 'product'; factors: CNode[] }
+  | { kind: 'quotient'; left: CNode; right: CNode }
+  | { kind: 'group'; node: CNode }
+  | { kind: 'neg'; node: CNode };
+
+var ABSOLUTE_LENGTHS: Record<string, number> = {
+  px: 1,
+  cm: 96 / 2.54,
+  mm: 96 / 25.4,
+  q: 96 / 101.6,
+  in: 96,
+  pt: 96 / 72,
+  pc: 16,
+};
+
+var ANGLE_FACTORS: Record<string, number> = {
+  deg: 1,
+  rad: 180 / Math.PI,
+  grad: 0.9,
+  turn: 360,
+};
+
+var TIME_FACTORS: Record<string, number> = { s: 1, ms: 0.001 };
+
+var RESOLUTION_FACTORS: Record<string, number> = { dppx: 1, dpi: 1 / 96, dpcm: 2.54 / 96 };
 
 function tokenize(source: string): MathToken[] | null {
   var tokens: MathToken[] = [];
@@ -106,7 +143,17 @@ function parseNode(tokens: MathToken[]): MathNode | null {
     }
     if (token.type === 'word') {
       position++;
-      if (!isOp(peek(), '(')) return null;
+      if (!isOp(peek(), '(')) {
+        if (
+          token.word === 'infinity' ||
+          token.word === 'nan' ||
+          token.word === 'pi' ||
+          token.word === 'e'
+        ) {
+          return { kind: 'word', word: token.word };
+        }
+        return null;
+      }
       position++;
       var args: MathNode[] = [];
       if (!isOp(peek(), ')')) {
@@ -139,133 +186,326 @@ function parseNode(tokens: MathToken[]): MathNode | null {
   return node;
 }
 
-function unitCategory(node: MathNode): string {
-  if (node.kind === 'num') {
-    if (node.unit === '%') return 'percentage';
-    if (node.unit !== '') return 'length';
-    return 'number';
+function canonicalUnit(value: number, rawUnit: string): { value: number; unit: string } {
+  var unit = rawUnit.toLowerCase();
+  if (unit === '' || unit === '%') return { value: value, unit: unit };
+  if (ABSOLUTE_LENGTHS[unit] !== undefined) {
+    return { value: value * ABSOLUTE_LENGTHS[unit]!, unit: 'px' };
   }
-  if (node.kind === 'neg') return unitCategory(node.operand);
-  if (node.kind === 'group') return unitCategory(node.node);
-  return 'other';
+  if (ANGLE_FACTORS[unit] !== undefined) {
+    return { value: value * ANGLE_FACTORS[unit]!, unit: 'deg' };
+  }
+  if (TIME_FACTORS[unit] !== undefined) {
+    return { value: value * TIME_FACTORS[unit]!, unit: 's' };
+  }
+  if (RESOLUTION_FACTORS[unit] !== undefined) {
+    return { value: value * RESOLUTION_FACTORS[unit]!, unit: 'dppx' };
+  }
+  return { value: value, unit: unit };
 }
 
-function canonical(node: MathNode): string | null {
+function unitRank(unit: string): number {
+  if (unit === '') return 0;
+  if (unit === '%') return 1;
+  return 2;
+}
+
+function compareUnits(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function negateNode(node: CNode): CNode {
+  if (node.kind === 'num') return { kind: 'num', value: -node.value, unit: node.unit };
+  if (node.kind === 'sum') {
+    return {
+      kind: 'sum',
+      terms: node.terms.map(function (term) {
+        return { sign: -term.sign, node: term.node };
+      }),
+    };
+  }
+  if (node.kind === 'neg') return node.node;
+  if (node.kind === 'product') {
+    return normalizeProduct([{ kind: 'num', value: -1, unit: '' }, node]);
+  }
+  return { kind: 'neg', node: node };
+}
+
+function applySign(node: CNode, sign: number): CNode {
+  return sign < 0 ? negateNode(node) : node;
+}
+
+function foldSum(rawTerms: SumTerm[]): CNode {
+  var numeric: Array<{ unit: string; total: number; order: number }> = [];
+  var byUnit: Record<string, number> = Object.create(null);
+  var others: SumTerm[] = [];
+  for (var termIndex = 0; termIndex < rawTerms.length; termIndex++) {
+    var term = rawTerms[termIndex]!;
+    if (term.node.kind === 'num') {
+      var unit = term.node.unit;
+      var signed = term.sign * term.node.value;
+      if (byUnit[unit] === undefined) {
+        byUnit[unit] = numeric.length;
+        numeric.push({ unit: unit, total: signed, order: numeric.length });
+      } else {
+        numeric[byUnit[unit]!]!.total += signed;
+      }
+    } else {
+      others.push(term);
+    }
+  }
+  var entries: Array<{
+    sign: number;
+    node: CNode;
+    rank: number;
+    unit: string;
+    order: number;
+  }> = [];
+  for (var numericIndex = 0; numericIndex < numeric.length; numericIndex++) {
+    var entry = numeric[numericIndex]!;
+    var total = entry.total;
+    var sign = 1;
+    if (total < 0) {
+      sign = -1;
+      total = -total;
+    } else if (Object.is(total, -0)) {
+      total = 0;
+    }
+    if (total === 0) sign = 1;
+    entries.push({
+      sign: sign,
+      node: { kind: 'num', value: total, unit: entry.unit },
+      rank: unitRank(entry.unit),
+      unit: entry.unit,
+      order: entry.order,
+    });
+  }
+  entries.sort(function (left, right) {
+    if (left.rank !== right.rank) return left.rank - right.rank;
+    if (left.rank === 2) {
+      var byUnitOrder = compareUnits(left.unit, right.unit);
+      if (byUnitOrder !== 0) return byUnitOrder;
+    }
+    return left.order - right.order;
+  });
+  for (var otherIndex = 0; otherIndex < others.length; otherIndex++) {
+    entries.push({
+      sign: others[otherIndex]!.sign,
+      node: others[otherIndex]!.node,
+      rank: 3,
+      unit: '',
+      order: numeric.length + otherIndex,
+    });
+  }
+  if (entries.length === 1) {
+    return applySign(entries[0]!.node, entries[0]!.sign);
+  }
+  return {
+    kind: 'sum',
+    terms: entries.map(function (item) {
+      return { sign: item.sign, node: item.node };
+    }),
+  };
+}
+
+function flattenSum(node: CNode, sign: number, terms: SumTerm[]): void {
+  if (node.kind === 'sum') {
+    for (var index = 0; index < node.terms.length; index++) {
+      var term = node.terms[index]!;
+      terms.push({ sign: sign * term.sign, node: term.node });
+    }
+    return;
+  }
+  terms.push({ sign: sign, node: node });
+}
+
+function distributeGroup(inner: CNode, factor: number): CNode | null {
+  if (inner.kind === 'num') {
+    return { kind: 'num', value: inner.value * factor, unit: inner.unit };
+  }
+  if (inner.kind === 'sum') {
+    var allNumeric = inner.terms.every(function (term) {
+      return term.node.kind === 'num';
+    });
+    if (!allNumeric) return null;
+    var scaled: SumTerm[] = [];
+    for (var index = 0; index < inner.terms.length; index++) {
+      var term = inner.terms[index]!;
+      var numeric = term.node as { kind: 'num'; value: number; unit: string };
+      var value = numeric.value * factor;
+      var sign = term.sign;
+      if (value < 0) {
+        sign = -sign;
+        value = -value;
+      }
+      scaled.push({ sign: sign, node: { kind: 'num', value: value, unit: numeric.unit } });
+    }
+    return foldSum(scaled);
+  }
+  return null;
+}
+
+function normalizeProduct(inputs: CNode[]): CNode {
+  var flat: CNode[] = [];
+  for (var index = 0; index < inputs.length; index++) {
+    var input = inputs[index]!;
+    if (input.kind === 'product') {
+      for (var innerIndex = 0; innerIndex < input.factors.length; innerIndex++) {
+        flat.push(input.factors[innerIndex]!);
+      }
+    } else {
+      flat.push(input);
+    }
+  }
+  var numeric = 1;
+  var hasNumeric = false;
+  var others: CNode[] = [];
+  for (var factorIndex = 0; factorIndex < flat.length; factorIndex++) {
+    var factor = flat[factorIndex]!;
+    if (factor.kind === 'num' && factor.unit === '') {
+      numeric *= factor.value;
+      hasNumeric = true;
+    } else {
+      others.push(factor);
+    }
+  }
+  if (hasNumeric) {
+    if (others.length === 0) return { kind: 'num', value: numeric, unit: '' };
+    if (others.length === 1 && others[0]!.kind === 'num') {
+      return {
+        kind: 'num',
+        value: others[0]!.value * numeric,
+        unit: others[0]!.unit,
+      };
+    }
+    if (others.length === 1 && others[0]!.kind === 'group') {
+      var distributed = distributeGroup(others[0]!.node, numeric);
+      if (distributed !== null) return distributed;
+    }
+  }
+  var ordered: CNode[] = [];
+  if (hasNumeric) ordered.push({ kind: 'num', value: numeric, unit: '' });
+  for (var literalIndex = 0; literalIndex < others.length; literalIndex++) {
+    if (others[literalIndex]!.kind === 'num') ordered.push(others[literalIndex]!);
+  }
+  for (var restIndex = 0; restIndex < others.length; restIndex++) {
+    if (others[restIndex]!.kind !== 'num') ordered.push(others[restIndex]!);
+  }
+  if (ordered.length === 1) return ordered[0]!;
+  return { kind: 'product', factors: ordered };
+}
+
+function normalize(node: MathNode): CNode {
   if (node.kind === 'num') {
-    if (!isFinite(node.value)) return null;
-    return fmtNum(node.value) + node.unit;
+    var canonical = canonicalUnit(node.value, node.unit);
+    return { kind: 'num', value: canonical.value, unit: canonical.unit };
+  }
+  if (node.kind === 'word') return { kind: 'word', word: node.word };
+  if (node.kind === 'group') {
+    return { kind: 'group', node: normalize(node.node) };
   }
   if (node.kind === 'neg') {
-    var operand = canonical(node.operand);
-    return operand === null ? null : '-' + operand;
-  }
-  if (node.kind === 'group') {
-    var groupInner = canonical(node.node);
-    return groupInner === null ? null : '(' + groupInner + ')';
+    return negateNode(normalize(node.operand));
   }
   if (node.kind === 'call') {
-    var parts: string[] = [];
-    for (var argIndex = 0; argIndex < node.args.length; argIndex++) {
-      var part = canonical(node.args[argIndex]!);
-      if (part === null) return null;
-      parts.push(part);
+    if (node.name === 'calc' && node.args.length === 1) {
+      return normalize(node.args[0]!);
     }
-    return node.name + '(' + parts.join(', ') + ')';
+    return {
+      kind: 'call',
+      name: node.name,
+      args: node.args.map(function (arg) {
+        return normalize(arg);
+      }),
+    };
   }
-  if (node.op === '/') {
-    var leftDiv = canonical(node.left);
-    var rightDiv = canonical(node.right);
-    if (leftDiv === null || rightDiv === null) return null;
-    return leftDiv + ' / ' + rightDiv;
+  if (node.op === '+') {
+    var sumTerms: SumTerm[] = [];
+    var leftSum = normalize(node.left);
+    var rightSum = normalize(node.right);
+    flattenSum(leftSum, 1, sumTerms);
+    flattenSum(rightSum, 1, sumTerms);
+    return foldSum(sumTerms);
+  }
+  if (node.op === '-') {
+    var diffTerms: SumTerm[] = [];
+    var leftDiff = normalize(node.left);
+    var rightDiff = normalize(node.right);
+    flattenSum(leftDiff, 1, diffTerms);
+    flattenSum(rightDiff, -1, diffTerms);
+    return foldSum(diffTerms);
   }
   if (node.op === '*') {
-    var factors: MathNode[] = [];
-    var collect = function (current: MathNode): void {
-      if (current.kind === 'op' && current.op === '*') {
-        collect(current.left);
-        collect(current.right);
-      } else {
-        factors.push(current);
-      }
-    };
-    collect(node);
-    var ordered = factors.map(function (factor) {
-      return { node: factor, text: canonical(factor), category: unitCategory(factor) };
-    });
-    for (var check = 0; check < ordered.length; check++) {
-      if (ordered[check]!.text === null) return null;
-    }
-    var literals = ordered.filter(function (entry) {
-      return entry.node.kind === 'num';
-    });
-    var others = ordered.filter(function (entry) {
-      return entry.node.kind !== 'num';
-    });
-    return literals
-      .concat(others)
-      .map(function (entry) {
-        return entry.text!;
+    return normalizeProduct([normalize(node.left), normalize(node.right)]);
+  }
+  var leftDiv = normalize(node.left);
+  var rightDiv = normalize(node.right);
+  if (rightDiv.kind === 'num') {
+    return normalizeProduct([leftDiv, { kind: 'num', value: 1 / rightDiv.value, unit: '' }]);
+  }
+  return { kind: 'quotient', left: leftDiv, right: rightDiv };
+}
+
+function numText(value: number): string {
+  if (isNaN(value)) return 'NaN';
+  if (value === Infinity) return 'infinity';
+  if (value === -Infinity) return '-infinity';
+  return fmtNum(value);
+}
+
+function wordText(word: string): string {
+  if (word === 'nan') return 'NaN';
+  return word;
+}
+
+function serialize(node: CNode): string {
+  if (node.kind === 'num') return numText(node.value) + node.unit;
+  if (node.kind === 'word') return wordText(node.word);
+  if (node.kind === 'group') return '(' + serialize(node.node) + ')';
+  if (node.kind === 'call') {
+    return (
+      node.name +
+      '(' +
+      node.args
+        .map(function (arg) {
+          return serialize(arg);
+        })
+        .join(', ') +
+      ')'
+    );
+  }
+  if (node.kind === 'neg') {
+    var negated = serialize(node.node);
+    if (node.node.kind === 'sum' || node.node.kind === 'quotient') return '-(' + negated + ')';
+    return '-' + negated;
+  }
+  if (node.kind === 'quotient') {
+    var left = serialize(node.left);
+    var right = serialize(node.right);
+    if (node.left.kind === 'sum' || node.left.kind === 'quotient') left = '(' + left + ')';
+    if (node.right.kind === 'sum' || node.right.kind === 'quotient') right = '(' + right + ')';
+    return left + ' / ' + right;
+  }
+  if (node.kind === 'product') {
+    return node.factors
+      .map(function (factor) {
+        var body = serialize(factor);
+        if (factor.kind === 'sum' || factor.kind === 'quotient') return '(' + body + ')';
+        return body;
       })
       .join(' * ');
   }
-  // A sum: flatten the chain, fold numeric terms of one unit, and put a
-  // percentage term before a length term.
-  var terms: Array<{ sign: number; node: MathNode }> = [];
-  var flatten = function (current: MathNode, sign: number): void {
-    if (current.kind === 'op' && (current.op === '+' || current.op === '-')) {
-      flatten(current.left, sign);
-      flatten(current.right, current.op === '-' ? -sign : sign);
-    } else {
-      terms.push({ sign: sign, node: current });
-    }
-  };
-  flatten(node, 1);
-  var rendered = terms.map(function (term) {
-    return { sign: term.sign, node: term.node, text: canonical(term.node) };
-  });
-  for (var index = 0; index < rendered.length; index++) {
-    if (rendered[index]!.text === null) return null;
-  }
-  var allNumeric = rendered.every(function (term) {
-    return term.node.kind === 'num';
-  });
-  if (allNumeric) {
-    var commonUnit = (rendered[0]!.node as { unit: string }).unit;
-    var sameUnit = rendered.every(function (term) {
-      return (term.node as { unit: string }).unit === commonUnit;
-    });
-    if (sameUnit) {
-      var total = 0;
-      for (var numericIndex = 0; numericIndex < rendered.length; numericIndex++) {
-        var numericNode = rendered[numericIndex]!.node as { value: number };
-        total += rendered[numericIndex]!.sign * numericNode.value;
-      }
-      return fmtNum(total) + commonUnit;
-    }
-  }
-  var hasPercentage = rendered.some(function (term) {
-    return unitCategory(term.node) === 'percentage';
-  });
-  var hasLength = rendered.some(function (term) {
-    return unitCategory(term.node) === 'length';
-  });
-  if (hasPercentage && hasLength) {
-    var percentages = rendered.filter(function (term) {
-      return unitCategory(term.node) === 'percentage';
-    });
-    var rest = rendered.filter(function (term) {
-      return unitCategory(term.node) !== 'percentage';
-    });
-    rendered = percentages.concat(rest);
-  }
   var result = '';
-  for (var outIndex = 0; outIndex < rendered.length; outIndex++) {
-    var entry = rendered[outIndex]!;
-    var negative = entry.sign < 0;
-    if (outIndex === 0) {
-      result = (negative ? '-' : '') + entry.text!;
+  for (var index = 0; index < node.terms.length; index++) {
+    var term = node.terms[index]!;
+    var body = serialize(term.node);
+    if (term.node.kind === 'sum' || term.node.kind === 'quotient') body = '(' + body + ')';
+    if (index === 0) {
+      result = (term.sign < 0 ? '-' : '') + body;
     } else {
-      result += (negative ? ' - ' : ' + ') + entry.text!;
+      result += (term.sign < 0 ? ' - ' : ' + ') + body;
     }
   }
   return result;
@@ -280,6 +520,17 @@ export function canonicalMathFunction(token: string): string | null {
   if (tokens === null || tokens.length === 0) return null;
   var node = parseNode(tokens);
   if (node === null) return null;
-  var inner = canonical(node);
-  return inner === null ? null : 'calc(' + inner + ')';
+  return 'calc(' + serialize(normalize(node)) + ')';
+}
+
+/** Returns the canonical serialization of one math function value, or null. */
+export function canonicalMathValue(token: string): string | null {
+  var trimmed = token.trim();
+  var lower = trimmed.toLowerCase();
+  if (lower.slice(0, 5) === 'calc(') return canonicalMathFunction(trimmed);
+  var tokens = tokenize(trimmed);
+  if (tokens === null || tokens.length === 0) return null;
+  var node = parseNode(tokens);
+  if (node === null) return null;
+  return serialize(normalize(node));
 }

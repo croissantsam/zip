@@ -7,6 +7,7 @@ import { splitValueTokens } from './env';
 import {
   calcExpression,
   fmtNum,
+  isLengthUnit,
   lengthFactor,
   normalizeLength,
   numericToken,
@@ -342,7 +343,7 @@ function expressionType(inner: string): string | null {
         var unit = numeric[2]!.toLowerCase();
         if (unit === '') factorType = 'number';
         else if (unit === '%') factorType = 'percentage';
-        else if (lengthFactor(unit, { fontSize: 16 }) !== null) factorType = 'length';
+        else if (isLengthUnit(unit)) factorType = 'length';
         else factorType = null;
       } else if (/^(?:nan|infinity)$/i.test(factor)) {
         factorType = 'number';
@@ -395,7 +396,7 @@ export function mathType(token: string): string | null {
         var argUnit = numericArg[2]!.toLowerCase();
         if (argUnit === '') argType = 'number';
         else if (argUnit === '%') argType = 'percentage';
-        else if (lengthFactor(argUnit, { fontSize: 16 }) !== null) argType = 'length';
+        else if (isLengthUnit(argUnit)) argType = 'length';
         else argType = null;
       }
       if (common === null) common = argType;

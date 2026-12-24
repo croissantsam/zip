@@ -12,6 +12,56 @@ export function numericToken(text: string): RegExpExecArray | null {
   return /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(text);
 }
 
+var RELATIVE_LENGTH_UNITS: Record<string, boolean> = {
+  em: true,
+  rem: true,
+  ex: true,
+  rex: true,
+  cap: true,
+  rcap: true,
+  ch: true,
+  rch: true,
+  ic: true,
+  ric: true,
+  lh: true,
+  rlh: true,
+  vw: true,
+  vh: true,
+  vi: true,
+  vb: true,
+  vmin: true,
+  vmax: true,
+  svw: true,
+  svh: true,
+  svi: true,
+  svb: true,
+  svmin: true,
+  svmax: true,
+  lvw: true,
+  lvh: true,
+  lvi: true,
+  lvb: true,
+  lvmin: true,
+  lvmax: true,
+  dvw: true,
+  dvh: true,
+  dvi: true,
+  dvb: true,
+  dvmin: true,
+  dvmax: true,
+  cqw: true,
+  cqh: true,
+  cqi: true,
+  cqb: true,
+  cqmin: true,
+  cqmax: true,
+};
+
+export function isLengthUnit(unit: string): boolean {
+  var lower = unit.toLowerCase();
+  return LENGTH_FACTORS[lower] !== undefined || RELATIVE_LENGTH_UNITS[lower] === true;
+}
+
 export function lengthFactor(unit: unknown, ctx: StyleCtx | null | undefined): number | null {
   var lower = String(unit).toLowerCase();
   if (lower === '' || lower === 'px') return 1;
