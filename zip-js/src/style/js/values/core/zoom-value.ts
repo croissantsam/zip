@@ -219,6 +219,42 @@ function evaluate(source: string, ctx: StyleCtx, container: () => number): Quant
   return result;
 }
 
+// Evaluates one `calc()` value to a CSS number, with `sign()` resolved and
+// container query units measured against the nearest sized ancestor.
+export function evaluateCalcNumber(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var text = String(raw).trim().toLowerCase();
+  if (text.slice(0, 5) !== 'calc(' || text.charAt(text.length - 1) !== ')') return null;
+  var container: number | null = null;
+  var result = evaluate(text.slice(5, -1), ctx, function () {
+    if (container === null) container = containerWidthOf(element);
+    return container;
+  });
+  if (result === null || result.kind !== 'number' || !isFinite(result.value)) return null;
+  return result.value;
+}
+
+// Evaluates one `calc()` value to a CSS length in pixels, with `sign()`
+// resolved against the element context.
+export function evaluateCalcLength(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var text = String(raw).trim().toLowerCase();
+  if (text.slice(0, 5) !== 'calc(' || text.charAt(text.length - 1) !== ')') return null;
+  var container: number | null = null;
+  var result = evaluate(text.slice(5, -1), ctx, function () {
+    if (container === null) container = containerWidthOf(element);
+    return container;
+  });
+  if (result === null || result.kind !== 'length' || !isFinite(result.value)) return null;
+  return result.value;
+}
+
 export function computedZoomValue(
   raw: unknown,
   ctx: StyleCtx,

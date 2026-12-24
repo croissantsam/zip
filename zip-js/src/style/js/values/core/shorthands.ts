@@ -11,6 +11,7 @@ import {
   normalizeLength,
   numericToken,
 } from './normalize-length';
+import { canonicalMathFunction } from './math-canonical';
 import type { StyleCtx, SvgDef } from './state';
 import type { StyleItem } from './computed-values';
 import {
@@ -409,7 +410,13 @@ function flexNumber(token: string): string | null {
   var trimmed = token.trim();
   var lower = trimmed.toLowerCase();
   if (/^(?:calc|min|max|clamp)\(/.test(lower)) {
-    return mathType(trimmed) === 'number' ? trimmed : null;
+    if (mathType(trimmed) !== 'number') return null;
+    if (lower.slice(0, 5) === 'calc(') {
+      var canonicalNumberCalc = canonicalMathFunction(trimmed);
+      if (canonicalNumberCalc === null) return null;
+      trimmed = canonicalNumberCalc;
+    }
+    return trimmed;
   }
   var match = numericToken(trimmed);
   if (match === null || match[2] !== '') return null;
@@ -427,6 +434,11 @@ function prepareBasisLength(text: string): string | null {
     if (!balanced(lower)) return null;
     var type = mathType(trimmed);
     if (type !== 'length' && type !== 'percentage' && type !== 'mixed') return null;
+    if (lower.slice(0, 5) === 'calc(') {
+      var canonicalLengthCalc = canonicalMathFunction(trimmed);
+      if (canonicalLengthCalc === null) return null;
+      return canonicalLengthCalc;
+    }
     return trimmed;
   }
   var match = numericToken(trimmed);

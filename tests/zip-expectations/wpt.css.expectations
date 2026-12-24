@@ -1768,8 +1768,6 @@ fail css/css-flexbox/order_value.html @wpt.css not triaged
 fail css/css-flexbox/orthogonal-writing-modes-and-intrinsic-sizing.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-flexbox/overflow-auto-003.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-flexbox/overflow-auto-006.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
-fail css/css-flexbox/parsing/flex-computed.html @wpt.css 41 tests, 0 passed, 41 failed, 0 timed out, 0.4s
-fail css/css-flexbox/parsing/flex-valid.html @wpt.css 43 tests, 6 passed, 37 failed, 0 timed out, 0.4s
 fail css/css-flexbox/percent-height-flex-items-cross-sizes-with-mutations.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.5s
 fail css/css-flexbox/percentage-heights-000.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-flexbox/percentage-heights-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s

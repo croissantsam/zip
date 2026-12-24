@@ -839,3 +839,15 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   focused `css/css-flexbox/getcomputedstyle` run adds 33 more pass files. The
   45 passing files are removed from `wpt.css.expectations`; a full row run and
   the conformance page update stay for the next full baseline.
+
+- Canonical calc() serialization and numeric calc() evaluation (2026-12-24):
+  a new math serialization module canonicalizes `calc()` values for flex
+  numbers and `flex-basis`: pure numeric terms fold, a percentage term moves
+  before a length term, and a literal factor moves before a function factor.
+  The zoom math evaluator is shared to evaluate numeric and length `calc()`
+  values with `sign()` resolved and container units measured against the
+  nearest sized ancestor, so computed `flex-grow`, `flex-shrink` and
+  `flex-basis` values become numbers or pixels. `css/css-flexbox/parsing`
+  now passes its 30 files whole (0 fail), and the focused
+  `css/css-flexbox/getcomputedstyle` run stays at 67 pass and 9 fail. The two
+  last parsing lines are removed from `wpt.css.expectations`.

@@ -65,7 +65,7 @@ import {
   isInheritedProperty,
 } from './computed-keywords';
 import { computedTextLengths, pxValue } from './text-lengths';
-import { computedZoomValue } from './zoom-value';
+import { computedZoomValue, evaluateCalcLength, evaluateCalcNumber } from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   canonicalProperty,
@@ -94,11 +94,16 @@ function computeFlexBasisLength(
     viewport: { width: number; height: number };
     resolvePercent: boolean;
   },
+  element?: Element | null,
 ): string | null {
   var lower = text.toLowerCase();
   if (lower.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
     var value = calcExpression(text.slice(5, -1), true, ctx);
-    if (value === null || !value.length) return null;
+    if (value === null || !value.length) {
+      var lengthValue = evaluateCalcLength(text, ctx, element);
+      if (lengthValue === null) return null;
+      return fmtNum(Math.max(0, lengthValue)) + 'px';
+    }
     var px = value.px!;
     var pct = value.pct!;
     if (px < 0) px = 0;
@@ -115,6 +120,7 @@ function computeFlexBasisLength(
 function normalizeFlexBasisComputed(
   raw: string,
   ctx: { fontSize: number; rootFontSize: number; viewport: { width: number; height: number } },
+  element?: Element | null,
 ): string | null {
   var text = raw.trim();
   var lower = text.toLowerCase();
@@ -139,10 +145,10 @@ function normalizeFlexBasisComputed(
   var fn = /^(fit-content|stretch)\(([\s\S]*)\)$/i.exec(text);
   if (fn !== null) {
     var inner = fn[2]!.trim();
-    var computedInner = computeFlexBasisLength(inner, basisCtx);
+    var computedInner = computeFlexBasisLength(inner, basisCtx, element);
     return computedInner === null ? null : fn[1]!.toLowerCase() + '(' + computedInner + ')';
   }
-  return computeFlexBasisLength(text, basisCtx);
+  return computeFlexBasisLength(text, basisCtx, element);
 }
 
 export function backgroundShorthandColor(raw: unknown): string | null {
@@ -740,14 +746,33 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
   var preRootFontSize = rootElement ? computedFontSizeFor(rootElement) : 16;
   put(items, 'font-size', fmtNum(preFontSize) + 'px', false);
+  var flexCtx = {
+    fontSize: preFontSize,
+    rootFontSize: preRootFontSize,
+    lineHeight: preFontSize * 1.2,
+    rootLineHeight: preRootFontSize * 1.2,
+    viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
+  };
   var flexBasisPosition = find(items, 'flex-basis');
   if (flexBasisPosition !== -1) {
-    var computedFlexBasis = normalizeFlexBasisComputed(String(items[flexBasisPosition]!.value), {
-      fontSize: preFontSize,
-      rootFontSize: preRootFontSize,
-      viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
-    });
+    var computedFlexBasis = normalizeFlexBasisComputed(
+      String(items[flexBasisPosition]!.value),
+      flexCtx,
+      element,
+    );
     if (computedFlexBasis !== null) items[flexBasisPosition]!.value = computedFlexBasis;
+  }
+  var flexNumberNames = ['flex-grow', 'flex-shrink'];
+  for (var flexNumberIndex = 0; flexNumberIndex < flexNumberNames.length; flexNumberIndex++) {
+    var flexNumberName = flexNumberNames[flexNumberIndex]!;
+    var flexNumberPosition = find(items, flexNumberName);
+    if (flexNumberPosition === -1) continue;
+    var flexNumberRaw = String(items[flexNumberPosition]!.value).trim();
+    if (!/^calc\(/i.test(flexNumberRaw)) continue;
+    var flexNumberValue = evaluateCalcNumber(flexNumberRaw, flexCtx, element);
+    if (flexNumberValue !== null) {
+      items[flexNumberPosition]!.value = fmtNum(Math.max(0, flexNumberValue));
+    }
   }
   if (element.namespaceURI === MATHML_NS) {
     var mathTag = String(element.localName || '').toLowerCase();
