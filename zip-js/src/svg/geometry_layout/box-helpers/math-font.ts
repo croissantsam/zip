@@ -163,7 +163,7 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
   // 25.4 mm = 101.6 q), so a length such as 152.4mm gives exactly 576px and
   // not 576.0000000000001.
   var ratio: [number, number] | null = null;
-  var factor;
+  var factor = 1;
   if (unit === '' || unit === 'px') factor = 1;
   else if (unit === 'em') factor = fontSize;
   else if (unit === 'ex') factor = fontSize * 0.5;
