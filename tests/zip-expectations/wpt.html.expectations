@@ -4778,11 +4778,6 @@ fail html/interaction/focus/focus-management/focus-events.html @wpt.html 2 tests
 fail html/interaction/focus/focus-selection.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 2.7s
 skip html/interaction/focus/focused-element-move-documents-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/interaction/focus/focusgroup/tentative/feed-navigation.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/explicit-visual-reordering.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.5s
-fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/flex-visual-order-basic.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.2s
-fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/nested-containers.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 3.2s
-fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/partial-reordering.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 18.0s
-fail html/interaction/focus/focusgroup/tentative/reading-flow-navigation/simple-mixed.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 3.3s
 fail html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-scrollable-container.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/interaction/focus/focusgroup/tentative/sequential-navigation/focusgroupstart-shadow-tabindex.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 18.1s
 fail html/interaction/focus/focusgroup/tentative/top-layer-dynamic-exclusion.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out

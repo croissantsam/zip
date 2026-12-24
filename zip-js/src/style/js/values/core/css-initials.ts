@@ -172,6 +172,7 @@ export var INITIAL_VALUES: Record<string, string> = {
   'offset-rotate': 'auto',
   opacity: '1',
   order: '0',
+  'reading-flow': 'normal',
   orphans: '2',
   'outline-color': 'auto',
   'outline-offset': '0px',

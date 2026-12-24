@@ -1,4 +1,5 @@
 // Directional focus navigation for the focusgroup attribute.
+import { host as zipHost } from 'zip:host';
 import type { Doc } from './core-types';
 import type { El } from './focus-inert';
 import {
@@ -373,6 +374,94 @@ function isFocusgroupItem(element: El): boolean {
   return isProgrammaticallyFocusable(element);
 }
 
+// Flex containers with `reading-flow: flex-visual` order their items by the
+// visual order: CSS `order`, then the flex direction (and `direction` for a
+// row). The order is cached until the document tree or the stylesheets change;
+// focus changes alone keep it valid.
+interface ReadingOrderEntry {
+  epoch: string;
+  signature: string;
+  ordered: El[];
+}
+
+var READING_ORDER = new WeakMap<El, ReadingOrderEntry>();
+
+function currentStyleEpoch(): string {
+  var host = zipHost as unknown as { __zipStyleEpoch?: () => number };
+  return typeof host.__zipStyleEpoch === 'function' ? String(host.__zipStyleEpoch()) : '';
+}
+
+function childSignature(parent: El, children: El[]): string {
+  var parts: string[] = [];
+  if (parent.getAttribute !== undefined) {
+    parts.push(String(parent.getAttribute('class') || ''));
+    parts.push(String(parent.getAttribute('style') || ''));
+  }
+  for (var index = 0; index < children.length; index++) {
+    var child = children[index]!;
+    var id = child.getAttribute !== undefined ? String(child.getAttribute('id') || '') : '';
+    var part = id + ':' + child.localName;
+    if (child.getAttribute !== undefined) {
+      part += ':' + String(child.getAttribute('class') || '');
+      part += ':' + String(child.getAttribute('style') || '');
+    }
+    parts.push(part);
+  }
+  return parts.join('\u0001');
+}
+
+function styleText(element: El, name: string): string {
+  try {
+    if (typeof globalThis.getComputedStyle !== 'function') return '';
+    var style = globalThis.getComputedStyle(element as unknown as Element);
+    if (style === null || style === undefined || typeof style.getPropertyValue !== 'function') {
+      return '';
+    }
+    return String(style.getPropertyValue(name) || '').trim().toLowerCase();
+  } catch (error) {
+    return '';
+  }
+}
+
+function orderedChildren(parent: El): El[] {
+  var children = elementChildren(parent);
+  if (children.length < 2 || parent.nodeType !== 1) return children;
+  var epoch = currentStyleEpoch();
+  var signature = childSignature(parent, children);
+  var cached = READING_ORDER.get(parent);
+  if (cached !== undefined && cached.epoch === epoch && cached.signature === signature) {
+    return cached.ordered;
+  }
+  var flow = styleText(parent, 'reading-flow');
+  var display = styleText(parent, 'display');
+  var ordered = children;
+  if (
+    flow.split(/[\t\n\f\r ]+/).indexOf('flex-visual') !== -1 &&
+    (display === 'flex' || display === 'inline-flex')
+  ) {
+    var row: { child: El; index: number; order: number }[] = [];
+    for (var index = 0; index < children.length; index++) {
+      var child = children[index]!;
+      var order = parseInt(styleText(child, 'order') || '0', 10);
+      if (isNaN(order)) order = 0;
+      row.push({ child: child, index: index, order: order });
+    }
+    row.sort(function (left, right) {
+      if (left.order !== right.order) return left.order - right.order;
+      return left.index - right.index;
+    });
+    var direction = styleText(parent, 'flex-direction') || 'row';
+    var writingDirection = styleText(parent, 'direction') || 'ltr';
+    var reverse = direction.indexOf('-reverse') !== -1 ||
+      (direction.indexOf('row') === 0 && writingDirection === 'rtl');
+    if (reverse) row.reverse();
+    ordered = [];
+    for (var ri = 0; ri < row.length; ri++) ordered.push(row[ri]!.child);
+  }
+  READING_ORDER.set(parent, { epoch: epoch, signature: signature, ordered: ordered });
+  return ordered;
+}
+
 // The items of a focusgroup owner, in tree order. A nested focusgroup is one
 // item (the element itself when it is focusable) and hides its contents; an
 // opt-out (`none`) subtree is skipped whole.
@@ -388,7 +477,7 @@ function isInTopLayer(element: El): boolean {
 }
 
 function collectDescendants(parent: El, items: El[]): void {
-  var children = elementChildren(parent);
+  var children = orderedChildren(parent);
   for (var index = 0; index < children.length; index++) {
     var child = children[index]!;
     var tokens = focusgroupTokens(child);
@@ -560,7 +649,9 @@ function sheetsHaveDirection(document_: unknown): boolean {
     } catch (error) {}
     counts.push(count);
   }
-  var cached = DIRECTION_SHEETS.get(document_ as object);
+  var root = (doc as { documentElement?: unknown }).documentElement;
+  var cacheKey = (root !== null && root !== undefined ? root : document_) as object;
+  var cached = DIRECTION_SHEETS.get(cacheKey);
   if (cached !== undefined) {
     var same = cached.sheets.length === sheetList.length;
     for (var ci = 0; same && ci < sheetList.length; ci++) {
@@ -575,7 +666,7 @@ function sheetsHaveDirection(document_: unknown): boolean {
       if (rulesMentionDirection(sheetRules)) hasDirection = true;
     } catch (error) {}
   }
-  DIRECTION_SHEETS.set(document_ as object, {
+  DIRECTION_SHEETS.set(cacheKey, {
     sheets: sheetList,
     counts: counts,
     hasDirection: hasDirection,
