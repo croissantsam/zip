@@ -765,7 +765,7 @@ fn layout_absolute_styled(
     let mask_luminance = crate::style::mask_luminance(style);
     let content_height = (height - edges_y).max(0.0);
     if is_svg {
-        let shapes = crate::svg::layout_inline_svg(
+        let (shapes, foreign) = crate::svg::layout_inline_svg(
             document,
             node,
             [x + left_width + padding_left, y + top_width + padding_top],
@@ -773,7 +773,21 @@ fn layout_absolute_styled(
             content_height,
             style.map(|style| style.get(PropertyId::Color)),
         );
+        let viewport = flow.viewport;
+        let fonts = flow.fonts;
+        let image_sizes = flow.image_sizes;
+        let start = flow.svg.len();
         flow.svg.extend(shapes);
+        crate::svg::fill_foreign(
+            document,
+            styles,
+            &mut flow.svg[start..],
+            &foreign,
+            viewport,
+            fonts,
+            image_sizes,
+            flow.image_urls,
+        );
     }
     let content_image = if is_image {
         image_source(document, node).and_then(|url| {

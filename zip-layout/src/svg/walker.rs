@@ -8,14 +8,14 @@ mod shapes;
 mod text;
 mod use_chain;
 
-use super::Walker;
 use super::gradient::{Paint, parse_paint};
 use super::length::{Matrix, parse_length, parse_transform_checked};
 use super::rules::style_of;
 use super::values::{
     apply_alpha, intersect_clip, origin_in_box, parse_dashes, parse_opacity, property,
 };
-use crate::types::{LineCap, LineJoin, SvgShape};
+use super::{ForeignRequest, Walker};
+use crate::types::{LineCap, LineJoin, SvgForeign, SvgShape};
 pub(super) use paint::{clip_polygon, normalize_outline};
 use std::collections::HashMap;
 use zip_dom::{Namespace, NodeId};
@@ -145,6 +145,7 @@ impl Walker<'_> {
             "path" => self.path(&style, font, matrix),
             "text" => self.text(node, &style, font, matrix, shadow_root),
             "image" => self.image(&style, font, matrix),
+            "foreignobject" => self.foreign_object(node, &style, font, matrix),
             _ => {}
         }
         let z_index = style
@@ -433,6 +434,7 @@ impl Walker<'_> {
             fill_gradient,
             fill_pattern,
             image: None,
+            foreign: None,
             stroke,
             stroke_width,
             linecap,
@@ -455,6 +457,101 @@ impl Walker<'_> {
                 .map(|data| data.matrices.clone())
                 .unwrap_or_default(),
             filter_linear: filter.as_ref().is_some_and(|data| data.linear),
+        });
+    }
+
+    /// Emits the paint placeholder of one `<foreignObject>` element.
+    ///
+    /// The HTML content is laid out later, by the page flow, and stored in the
+    /// placeholder. The placeholder matrix maps the content pixels to the
+    /// viewport. A background color paints as a plain rectangle behind the
+    /// content, as the element itself paints behind its children.
+    pub(super) fn foreign_object(
+        &mut self,
+        node: NodeId,
+        style: &HashMap<String, String>,
+        font: f32,
+        matrix: Matrix,
+    ) {
+        let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
+        let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
+        let width = property(style, "width", self.view_width, font).unwrap_or(0.0);
+        let height = property(style, "height", self.view_height, font).unwrap_or(0.0);
+        if width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let local = matrix.multiply(&Matrix::translate(x, y));
+        let corners = [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]]
+            .map(|point| local.apply(point));
+        let mut bounds = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        for point in corners {
+            bounds[0] = bounds[0].min(point[0]);
+            bounds[1] = bounds[1].min(point[1]);
+            bounds[2] = bounds[2].max(point[0]);
+            bounds[3] = bounds[3].max(point[1]);
+        }
+        let hidden = style.get("visibility").is_some_and(|value| {
+            let value = value.trim();
+            value.eq_ignore_ascii_case("hidden") || value.eq_ignore_ascii_case("collapse")
+        });
+        if hidden {
+            return;
+        }
+        let overflow_visible = style
+            .get("overflow")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
+        let clip = if overflow_visible {
+            self.clip
+        } else {
+            intersect_clip(self.clip, bounds)
+        };
+        let opacity = style
+            .get("opacity")
+            .and_then(|value| parse_opacity(value))
+            .unwrap_or(1.0);
+        if opacity <= 0.0 {
+            return;
+        }
+        let background = style
+            .get("background-color")
+            .and_then(|value| crate::color::parse(value.trim()))
+            .or_else(|| {
+                style
+                    .get("background")
+                    .and_then(|value| value.split_whitespace().find_map(crate::color::parse))
+            })
+            .filter(|color| color[3] > 0);
+        if let Some(color) = background {
+            let mut points = corners.to_vec();
+            points.push(corners[0]);
+            self.shapes.push(SvgShape {
+                subpaths: vec![points],
+                closed: vec![true],
+                fill: Some(color),
+                clip: self.clip,
+                ..SvgShape::default()
+            });
+        }
+        let shape = self.shapes.len();
+        self.shapes.push(SvgShape {
+            foreign: Some(SvgForeign {
+                matrix: [local.a, local.b, local.c, local.d, local.e, local.f],
+                clip,
+                opacity,
+                ..SvgForeign::default()
+            }),
+            ..SvgShape::default()
+        });
+        self.foreign.push(ForeignRequest {
+            node,
+            shape,
+            width,
+            height,
         });
     }
 }

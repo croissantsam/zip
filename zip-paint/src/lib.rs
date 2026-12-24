@@ -97,7 +97,12 @@ pub fn paint_svg_image(layout: &Layout, viewport: ViewportSize) -> Option<RgbaIm
         urls: layout.image_urls(),
         images: &images,
     };
-    svg::paint(&mut image, layout.svg_shapes(), &assets);
+    svg::paint(
+        &mut image,
+        layout.svg_shapes(),
+        &FontSet::default(),
+        &assets,
+    );
     Some(image)
 }
 

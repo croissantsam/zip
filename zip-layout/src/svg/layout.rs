@@ -4,7 +4,7 @@ use super::length::{Matrix, parse_length, parse_transform};
 use super::rules::style_of;
 use super::values::{clip_bounds, parse_viewbox, transform_origin, viewbox_matrix};
 use super::walker::{clip_polygon, normalize_outline};
-use super::{Rule, Walker};
+use super::{ForeignRequest, Rule, Walker};
 use crate::types::{SvgPattern, SvgShape};
 use std::collections::HashMap;
 use zip_dom::{Document, NodeId};
@@ -131,12 +131,12 @@ pub(super) fn layout_root(
     height: f32,
     origin: [f32; 2],
     image_sizes: &HashMap<String, crate::ImageSize>,
-) -> Vec<SvgShape> {
+) -> (Vec<SvgShape>, Vec<ForeignRequest>) {
     let viewbox = root_style
         .get("viewbox")
         .and_then(|value| parse_viewbox(value));
     if viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
     let mapped = viewbox_matrix(
@@ -210,6 +210,7 @@ pub(super) fn layout_root(
         shapes: Vec::new(),
         behind: Vec::new(),
         ahead: Vec::new(),
+        foreign: Vec::new(),
     };
     walker.walk(root, Some(root_style), 16.0, root_matrix, true, None);
     let mut ordered = Vec::with_capacity(walker.shapes.len() + 1);
@@ -249,5 +250,5 @@ pub(super) fn layout_root(
     for (_, group) in ahead {
         ordered.extend(group);
     }
-    ordered
+    (ordered, walker.foreign)
 }

@@ -13,6 +13,7 @@
 //! not painted yet, so a shape that names them keeps only its plain color or
 //! paints nothing.
 
+mod foreign;
 mod gradient;
 mod layout;
 mod length;
@@ -24,6 +25,7 @@ mod walker;
 
 use crate::ImageSize;
 use crate::types::SvgShape;
+pub(crate) use foreign::{ForeignRequest, fill_foreign};
 use layout::{ancestor_transform, layout_root, transform_shapes};
 use length::{Matrix, parse_length};
 use rules::{collect_rules, style_of};
@@ -121,16 +123,19 @@ pub(crate) fn layout_svg_document(
         .and_then(|value| parse_length(value, viewport_height, 16.0))
         .filter(|value| *value >= 0.0)
         .unwrap_or(viewport_height);
-    Some(layout_root(
-        document,
-        &rules,
-        svg_root,
-        &root_style,
-        width,
-        height,
-        [0.0, 0.0],
-        image_sizes,
-    ))
+    Some(
+        layout_root(
+            document,
+            &rules,
+            svg_root,
+            &root_style,
+            width,
+            height,
+            [0.0, 0.0],
+            image_sizes,
+        )
+        .0,
+    )
 }
 
 /// Lays out an inline `<svg>` element into viewport shapes.
@@ -144,7 +149,7 @@ pub(crate) fn layout_inline_svg(
     width: f32,
     height: f32,
     inherited_color: Option<&str>,
-) -> Vec<SvgShape> {
+) -> (Vec<SvgShape>, Vec<ForeignRequest>) {
     let rules = collect_rules(document);
     let mut style = style_of(document, root, &rules, None, None);
     if !style.contains_key("color")
@@ -152,7 +157,7 @@ pub(crate) fn layout_inline_svg(
     {
         style.insert("color".to_owned(), color.to_owned());
     }
-    let mut shapes = layout_root(
+    let (mut shapes, foreign) = layout_root(
         document,
         &rules,
         root,
@@ -166,7 +171,7 @@ pub(crate) fn layout_inline_svg(
     if ancestor != Matrix::identity() {
         transform_shapes(&mut shapes, &ancestor);
     }
-    shapes
+    (shapes, foreign)
 }
 /// Returns the content size of an inline `<svg>` element.
 ///
@@ -258,4 +263,5 @@ struct Walker<'a> {
     shapes: Vec<SvgShape>,
     behind: Vec<(i32, Vec<SvgShape>)>,
     ahead: Vec<(i32, Vec<SvgShape>)>,
+    foreign: Vec<ForeignRequest>,
 }

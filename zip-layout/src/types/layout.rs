@@ -125,6 +125,35 @@ pub struct SvgImage {
     pub preserve: String,
 }
 
+/// The laid-out HTML subtree of one SVG `<foreignObject>`.
+///
+/// The layout lives in its own pixels, with the origin at the top left of the
+/// foreignObject content box. `matrix` maps those pixels to viewport pixels
+/// with the affine `[a, b, c, d, e, f]`:
+/// `x' = a * x + c * y + e`, `y' = b * x + d * y + f`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgForeign {
+    /// Boxes, text runs and gap rules of the HTML content.
+    pub layout: Box<Layout>,
+    /// Affine map from local pixels to viewport pixels.
+    pub matrix: [f32; 6],
+    /// Clip rectangle in viewport pixels: `left`, `top`, `right`, `bottom`.
+    pub clip: Option<[f32; 4]>,
+    /// Group opacity of the foreignObject element.
+    pub opacity: f32,
+}
+
+impl Default for SvgForeign {
+    fn default() -> Self {
+        Self {
+            layout: Box::new(Layout::default()),
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            clip: None,
+            opacity: 1.0,
+        }
+    }
+}
+
 /// One painted SVG shape, in viewport pixels.
 ///
 /// A shape carries one or more subpaths of straight segments, in paint order,
@@ -144,6 +173,8 @@ pub struct SvgShape {
     pub fill_pattern: Option<SvgPattern>,
     /// Embedded image of an `<image>` element; `None` for shapes.
     pub image: Option<SvgImage>,
+    /// HTML content of a `<foreignObject>` element; `None` for other shapes.
+    pub foreign: Option<SvgForeign>,
     /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.
     pub stroke: Option<[u8; 4]>,
     /// Stroke width in viewport pixels. Zero when the stroke paints nothing.

@@ -8,14 +8,23 @@
 use crate::RgbaImage;
 use crate::asset::{self, Assets};
 use crate::rect::blend;
-use zip_layout::{CornerShape, ImageLayer, SvgGradient, SvgPattern, SvgShape};
+use zip_layout::{CornerShape, FontSet, ImageLayer, SvgForeign, SvgGradient, SvgPattern, SvgShape};
 
 mod stroke;
 use stroke::{StrokeStyle, stroke_path};
 
 /// Paints every SVG shape onto the canvas, in the order given.
-pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape], assets: &Assets<'_>) {
+pub(crate) fn paint(
+    image: &mut RgbaImage,
+    shapes: &[SvgShape],
+    fonts: &FontSet,
+    assets: &Assets<'_>,
+) {
     for shape in shapes {
+        if let Some(foreign) = &shape.foreign {
+            paint_foreign(image, foreign, fonts, assets);
+            continue;
+        }
         if let Some(embedded) = &shape.image {
             paint_image(image, embedded, shape.clip, assets);
             continue;
@@ -32,6 +41,80 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape], assets: &Assets<
             continue;
         };
         composite_layer(image, &filtered, shape);
+    }
+}
+
+/// Paints the laid-out HTML content of one `<foreignObject>` element.
+///
+/// The content paints onto a transparent layer in its own pixels, then every
+/// viewport pixel inside the clip takes the layer pixel its inverse matrix
+/// names. The whole foreignObject paints in SVG element order and makes an
+/// isolated group, because the layer is opaque to the page below it until the
+/// composite.
+fn paint_foreign(
+    image: &mut RgbaImage,
+    foreign: &SvgForeign,
+    fonts: &FontSet,
+    assets: &Assets<'_>,
+) {
+    let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
+        return;
+    };
+    crate::canvas::paint_into(&mut layer, &foreign.layout, fonts, assets);
+    let [a, b, c, d, e, f] = foreign.matrix;
+    let determinant = f64::from(a) * f64::from(d) - f64::from(b) * f64::from(c);
+    if !determinant.is_finite() || determinant.abs() < 1.0e-9 {
+        return;
+    }
+    let [left, top, right, bottom] =
+        foreign
+            .clip
+            .unwrap_or([0.0, 0.0, image.width() as f32, image.height() as f32]);
+    let left = (left.floor() as i64).clamp(0, i64::from(image.width())) as u32;
+    let top = (top.floor() as i64).clamp(0, i64::from(image.height())) as u32;
+    let right = (right.ceil() as i64).clamp(0, i64::from(image.width())) as u32;
+    let bottom = (bottom.ceil() as i64).clamp(0, i64::from(image.height())) as u32;
+    let opacity = foreign.opacity.clamp(0.0, 1.0);
+    for y in top..bottom {
+        for x in left..right {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            if let Some([l, t, r, b]) = foreign.clip
+                && (px < l || px >= r || py < t || py >= b)
+            {
+                continue;
+            }
+            let dx = f64::from(px - e);
+            let dy = f64::from(py - f);
+            let lx = (f64::from(d) * dx - f64::from(c) * dy) / determinant;
+            let ly = (-f64::from(b) * dx + f64::from(a) * dy) / determinant;
+            if !lx.is_finite() || !ly.is_finite() || lx < 0.0 || ly < 0.0 {
+                continue;
+            }
+            let (Ok(sx), Ok(sy)) = (
+                u32::try_from(lx.floor() as i64),
+                u32::try_from(ly.floor() as i64),
+            ) else {
+                continue;
+            };
+            let Some(pixel) = layer.pixel(sx, sy) else {
+                continue;
+            };
+            if pixel[3] == 0 {
+                continue;
+            }
+            let mut source = pixel;
+            if opacity < 1.0 {
+                source[3] = (f32::from(source[3]) * opacity).round() as u8;
+                if source[3] == 0 {
+                    continue;
+                }
+            }
+            let Some(under) = image.pixel(x, y) else {
+                continue;
+            };
+            image.set_pixel(x, y, blend(source, under));
+        }
     }
 }
 

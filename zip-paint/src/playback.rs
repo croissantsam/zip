@@ -147,7 +147,7 @@ pub fn paint_display_list(
                     stroke_width: path.stroke_width,
                     ..SvgShape::default()
                 };
-                svg::paint(&mut image, std::slice::from_ref(&shape), &assets);
+                svg::paint(&mut image, std::slice::from_ref(&shape), fonts, &assets);
             }
             Command::Gradient {
                 rect,

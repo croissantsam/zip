@@ -18,7 +18,18 @@ pub(super) fn paint_with_assets(
     assets: &asset::Assets<'_>,
 ) -> Option<RgbaImage> {
     let mut image = RgbaImage::filled(viewport.width(), viewport.height(), RgbaImage::WHITE)?;
+    paint_into(&mut image, layout, fonts, assets);
+    Some(image)
+}
 
+/// Paints the boxes, text, gap rules and SVG shapes of one layout onto
+/// `image`, which keeps what its canvas already holds.
+pub(crate) fn paint_into(
+    mut image: &mut RgbaImage,
+    layout: &Layout,
+    fonts: &FontSet,
+    assets: &asset::Assets<'_>,
+) {
     let canvas = Rect {
         x: 0,
         y: 0,
@@ -207,8 +218,7 @@ pub(super) fn paint_with_assets(
         }
     }
     gap::paint(&mut image, layout);
-    svg::paint(&mut image, layout.svg_shapes(), assets);
-    Some(image)
+    svg::paint(&mut image, layout.svg_shapes(), fonts, assets);
 }
 
 /// Returns the `clip-path` masks of every ancestor that holds `block`.

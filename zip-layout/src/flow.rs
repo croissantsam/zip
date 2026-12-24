@@ -765,7 +765,7 @@ fn layout_block_body(
     let mask_layer = layers.mask_layer;
     let mask_luminance = layers.mask_luminance;
     if is_svg {
-        let shapes = crate::svg::layout_inline_svg(
+        let (shapes, foreign) = crate::svg::layout_inline_svg(
             document,
             node,
             [content.x, content.y],
@@ -773,7 +773,21 @@ fn layout_block_body(
             content_height,
             style.map(|style| style.get(zip_style::PropertyId::Color)),
         );
+        let viewport = flow.viewport;
+        let fonts = flow.fonts;
+        let image_sizes = flow.image_sizes;
+        let start = flow.svg.len();
         flow.svg.extend(shapes);
+        crate::svg::fill_foreign(
+            document,
+            styles,
+            &mut flow.svg[start..],
+            &foreign,
+            viewport,
+            fonts,
+            image_sizes,
+            flow.image_urls,
+        );
     }
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
