@@ -992,3 +992,8 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `translate-parsing-valid.html` (20/20) pass whole; `translate-parsing-invalid`
   stays green, and the three recorded lines are removed from
   `wpt.css.expectations`.
+
+- Division by zero in `calc()` serialization (2026-12-24):
+  `css/css-values/calc-catch-divide-by-0.html` passes whole (21/21) with the
+  current math folding; its recorded expectation line is removed from
+  `wpt.css.expectations`.
