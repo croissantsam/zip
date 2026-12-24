@@ -27,6 +27,7 @@ import {
 } from './focus-helpers';
 import { labeledControl, submitButton } from './links-activation';
 import { formValidates } from './forms-submit';
+import { POPOVER_OPEN } from './popovers-dialog';
 import { controlValue, isInput, isTextControl } from './form-controls';
 import { directionalityOf } from './select-tables';
 import {
@@ -84,6 +85,7 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
     return matchesFocus(element, active as unknown as El);
   }
   if (pseudo === 'focus-visible') return focusVisibleOf(element);
+  if (pseudo === 'popover-open') return POPOVER_OPEN.has(element);
   if (pseudo === 'valid') return valueMatchesValid(element);
   if (pseudo === 'invalid') return valueMatchesInvalid(element);
   if (pseudo === 'read-only') return selectorReadOnly(element);

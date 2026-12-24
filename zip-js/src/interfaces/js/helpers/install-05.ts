@@ -294,15 +294,19 @@ zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
     if (node.ownerDocument !== null && node.ownerDocument !== undefined) {
       activeOf(node.ownerDocument);
     }
-    if (node.localName === 'dialog' && DIALOG_MODAL.has(node)) {
-      DIALOG_MODAL.delete(node);
-      dialogTopLayerRemove(node as unknown as El);
-    }
-    if (POPOVER_OPEN.has(node)) hidePopoverFor(node as unknown as El);
-    if (typeof node.querySelectorAll === 'function') {
-      var openInside = node.querySelectorAll('[popover]');
-      for (var oi = 0; oi < openInside.length; oi++) {
-        if (POPOVER_OPEN.has(openInside[oi]!)) hidePopoverFor(openInside[oi]! as unknown as El);
+    // A move briefly disconnects its node but keeps the top layer state of an
+    // open dialog or popover.
+    if (zipHost.__zipSuppressConnection !== true) {
+      if (node.localName === 'dialog' && DIALOG_MODAL.has(node)) {
+        DIALOG_MODAL.delete(node);
+        dialogTopLayerRemove(node as unknown as El);
+      }
+      if (POPOVER_OPEN.has(node)) hidePopoverFor(node as unknown as El);
+      if (typeof node.querySelectorAll === 'function') {
+        var openInside = node.querySelectorAll('[popover]');
+        for (var oi = 0; oi < openInside.length; oi++) {
+          if (POPOVER_OPEN.has(openInside[oi]!)) hidePopoverFor(openInside[oi]! as unknown as El);
+        }
       }
     }
   }
