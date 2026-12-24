@@ -159,6 +159,10 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
   var unit = match[2]!.toLowerCase();
   var fontSize = element ? mathFontSize(element) : 16;
   var viewport = viewportRect();
+  // Absolute units use the exact 96 px per inch ratios (1 in = 2.54 cm =
+  // 25.4 mm = 101.6 q), so a length such as 152.4mm gives exactly 576px and
+  // not 576.0000000000001.
+  var ratio: [number, number] | null = null;
   var factor;
   if (unit === '' || unit === 'px') factor = 1;
   else if (unit === 'em') factor = fontSize;
@@ -167,11 +171,11 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
   else if (unit === 'cap') factor = fontSize * 0.7;
   else if (unit === 'ic') factor = fontSize;
   else if (unit === 'rem') factor = 16;
-  else if (unit === 'cm') factor = 96 / 2.54;
-  else if (unit === 'mm') factor = 96 / 25.4;
-  else if (unit === 'q') factor = 96 / 101.6;
+  else if (unit === 'cm') ratio = [4800, 127];
+  else if (unit === 'mm') ratio = [480, 127];
+  else if (unit === 'q') ratio = [120, 127];
   else if (unit === 'in') factor = 96;
-  else if (unit === 'pt') factor = 96 / 72;
+  else if (unit === 'pt') ratio = [4, 3];
   else if (unit === 'pc') factor = 16;
   else if (unit === 'vw' || unit === 'vi') factor = viewport.width / 100;
   else if (unit === 'vh' || unit === 'vb') factor = viewport.height / 100;
@@ -190,6 +194,7 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
       : null;
     factor = lineSize !== null && lineSize > 0 ? lineSize : unit === 'lh' ? fontSize * 1.2 : 19.2;
   } else return null;
+  if (ratio !== null) return (number * ratio[0]) / ratio[1];
   return number * factor;
 }
 export function mathMathLength(
