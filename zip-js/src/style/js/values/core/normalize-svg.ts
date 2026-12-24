@@ -2,7 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
-import { evaluateMathNumberText, formatMathNumber } from './zoom-value';
+import { evaluateAngleDegrees, evaluateMathNumberText, formatMathNumber } from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   normalizeAlpha,
@@ -63,6 +63,36 @@ export function parseTransformList(text: unknown, mode: string): string | null {
         return 'matrix(' + scaleMatrix + ', 0, 0, ' + scaleMatrix + ', 0, 0)';
       }
       return 'scale(calc(' + formatMathNumber(scaleValue) + '))';
+    }
+  }
+  var rotateMath = /^rotate\(\s*([\s\S]*?)\s*\)$/i.exec(source);
+  if (
+    rotateMath !== null &&
+    /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
+      rotateMath[1]!,
+    )
+  ) {
+    var rotateDegrees = evaluateAngleDegrees(rotateMath[1]!, { fontSize: 16 });
+    if (rotateDegrees !== null) {
+      if (mode === 'computed') {
+        if (isNaN(rotateDegrees) || !isFinite(rotateDegrees)) return null;
+        var rotateRadians = (rotateDegrees * Math.PI) / 180;
+        var rotateCos = fmtNum(Math.cos(rotateRadians));
+        var rotateSin = fmtNum(Math.sin(rotateRadians));
+        return (
+          'matrix(' +
+          rotateCos +
+          ', ' +
+          rotateSin +
+          ', -' +
+          rotateSin +
+          ', ' +
+          rotateCos +
+          ', 0, 0)'
+        );
+      }
+      if (isNaN(rotateDegrees)) return 'rotate(calc(NaN * 1deg))';
+      return 'rotate(calc(' + fmtNum(rotateDegrees) + 'deg))';
     }
   }
   var pattern = /([A-Za-z]+)\s*\(([^)]*)\)/g;

@@ -438,8 +438,7 @@ function prepareBasisLength(text: string): string | null {
     if (type !== 'length' && type !== 'percentage' && type !== 'mixed') return null;
     if (lower.slice(0, 5) === 'calc(') {
       var canonicalLengthCalc = canonicalMathFunction(trimmed);
-      if (canonicalLengthCalc === null) return null;
-      return canonicalLengthCalc;
+      return canonicalLengthCalc === null ? trimmed : canonicalLengthCalc;
     }
     return trimmed;
   }

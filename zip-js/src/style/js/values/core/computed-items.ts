@@ -1133,7 +1133,7 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       var scaleNumber = evaluateMathNumberText(scaleRaw, flexCtx, element);
       if (scaleNumber !== null) {
         items[scalePosition]!.value = isNaN(scaleNumber)
-          ? 'calc(NaN)'
+          ? '0'
           : !isFinite(scaleNumber)
             ? scaleNumber > 0
               ? 'calc(infinity)'

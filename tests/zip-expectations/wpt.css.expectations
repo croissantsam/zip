@@ -6148,8 +6148,6 @@ fail css/css-ui/webkit-appearance-parsing.html @wpt.css 3 tests, 0 passed, 3 fai
 fail css/css-ui/webkit-appearance-property.html @wpt.css 15 tests, 2 passed, 13 failed, 0 timed out, 0.2s
 fail css/css-ui/webkit-appearance-serialization.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 skip css/css-values/absolute-length-units-manual.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail css/css-values/acos-asin-atan-atan2-computed.html @wpt.css 52 tests, 0 passed, 52 failed, 0 timed out, 0.2s
-fail css/css-values/acos-asin-atan-atan2-serialize.html @wpt.css 62 tests, 0 passed, 62 failed, 0 timed out, 0.4s
 fail css/css-values/animations/calc-interpolation.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-values/attr-all-types.html @wpt.css 175 tests, 0 passed, 175 failed, 0 timed out, 1.2s
 fail css/css-values/attr-argument-grammar.html @wpt.css 18 tests, 0 passed, 18 failed, 0 timed out, 0.3s
@@ -6350,8 +6348,6 @@ fail css/css-values/round-function.html @wpt.css 219 tests, 0 passed, 219 failed
 fail css/css-values/sign-in-keyframes-with-relative-units.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-values/signed-zero.html @wpt.css 162 tests, 0 passed, 162 failed, 0 timed out, 0.9s
 fail css/css-values/signs-abs-invalid.html @wpt.css not triaged
-fail css/css-values/sin-cos-tan-computed.html @wpt.css 32 tests, 0 passed, 32 failed, 0 timed out, 0.3s
-fail css/css-values/sin-cos-tan-serialize.html @wpt.css 270 tests, 0 passed, 270 failed, 0 timed out, 1.2s
 fail css/css-values/tree-counting/calc-sibling-function-in-shadow-dom.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-values/tree-counting/calc-sibling-function-parsing.html @wpt.css 47 tests, 23 passed, 24 failed, 0 timed out, 0.3s
 fail css/css-values/tree-counting/calc-sibling-function.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s

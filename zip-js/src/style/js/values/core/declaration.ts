@@ -3,7 +3,7 @@ import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
 import { calcExpression, lengthFactor, normalizeLength } from './normalize-length';
 import { canonicalMathFunction } from './math-canonical';
-import { evaluateMathNumberText, formatMathNumber } from './zoom-value';
+import { evaluateMathNumberText, formatMathNumber, simplifyMathNumberText } from './zoom-value';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -438,6 +438,27 @@ function checkLetterSpacing(text: string): string | null {
   return text;
 }
 
+// `scale` takes `none`, one to three numbers or percentages. A math function
+// with constant arguments folds to its numeric value in `calc()`.
+function checkScale(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/i.test(lower)) return text;
+  if (lower === 'none') return lower;
+  if (MATH_FUNCTION.test(lower)) {
+    var closed = text;
+    var openParens = 0;
+    for (var charIndex = 0; charIndex < closed.length; charIndex++) {
+      if (closed.charAt(charIndex) === '(') openParens++;
+      else if (closed.charAt(charIndex) === ')') openParens--;
+    }
+    while (openParens-- > 0) closed += ')';
+    if (!balanced(closed)) return null;
+    return simplifyMathNumberText(closed);
+  }
+  return text;
+}
+
 // `zoom` takes `normal`, a non-negative number or a non-negative percentage.
 // Negative values and other keywords are invalid.
 function checkZoom(text: string): string | null {
@@ -481,6 +502,7 @@ export function prepareDeclaration(
     var mathKeyword = text.toLowerCase();
     return mathKeyword === 'normal' || mathKeyword === 'compact' ? mathKeyword : null;
   }
+  if (name === 'scale') return checkScale(text);
   if (name === 'zoom') return checkZoom(text);
   if (name === 'opacity') return checkOpacity(text);
   if (name === 'tab-size') return checkTabSize(text);

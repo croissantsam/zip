@@ -1,5 +1,6 @@
 //! Build script for zip-js: regenerates the JavaScript bundles from the
-//! TypeScript sources before the crate compiles.
+//! TypeScript sources before the crate compiles. Set `NODE` to point at a
+//! node binary that is not on `PATH`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

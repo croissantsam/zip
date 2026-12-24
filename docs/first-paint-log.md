@@ -906,3 +906,19 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `font-size: 0` is no longer ignored. `css/css-values/signs-abs-computed.html`
   (239/239) and `css/css-values/round-mod-rem-computed.html` (243/243) pass
   whole and their two lines are removed from `wpt.css.expectations`.
+
+- Trigonometric math functions (2026-12-24): the shared math evaluator reads
+  the `pi` and `e` constants and the `sin()`, `cos()`, `tan()`, `asin()`,
+  `acos()`, `atan()` and `atan2()` functions over number, angle, length and
+  time types, and it rejects a unary plus sign. The `scale` property folds a
+  constant math function into `calc(...)` and keeps a context-dependent value
+  written, and `transform: rotate()` serializes angle math as
+  `calc(...deg)` or `calc(NaN * 1deg)`. `flex-basis` keeps an unresolved
+  `calc()` whose canonical form is missing. Focused runs:
+  `css/css-values/sin-cos-tan-computed.html` (32/32),
+  `sin-cos-tan-serialize.html` (270/270),
+  `acos-asin-atan-atan2-computed.html` (52/52) and
+  `acos-asin-atan-atan2-serialize.html` (62/62) pass whole, and their four
+  lines are removed from `wpt.css.expectations`. `signs-abs-computed`,
+  `round-mod-rem-computed`, `round-mod-rem-invalid`, `calc-numbers` and
+  `calc-integer` stay green.

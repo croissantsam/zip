@@ -193,6 +193,7 @@ function evaluate(
     }
     if (token.type === 'op' && (token.op === '(' || token.op === '-' || token.op === '+')) {
       if (token.op !== '(') {
+        if (token.op === '+') return null;
         position++;
         var operand = primary();
         if (operand === null) return null;
@@ -208,10 +209,13 @@ function evaluate(
       position++;
       if (token.word === 'infinity') return { kind: 'number', value: Infinity };
       if (token.word === 'nan') return { kind: 'number', value: NaN };
+      if (token.word === 'pi') return { kind: 'number', value: Math.PI };
+      if (token.word === 'e') return { kind: 'number', value: Math.E };
       if (!isOp(peek(), '(')) return null;
       position++;
       var word = token.word;
       var roundStrategy = 'nearest';
+      var hasRoundStrategy = false;
       if (word === 'round' && peek() !== undefined && peek()!.type === 'word') {
         var strategyWord = (peek() as { type: 'word'; word: string }).word;
         if (
@@ -222,9 +226,10 @@ function evaluate(
         ) {
           roundStrategy = strategyWord;
           position++;
+          hasRoundStrategy = true;
         }
       }
-      if (word === 'round' && isOp(peek(), ',')) position++;
+      if (hasRoundStrategy && isOp(peek(), ',')) position++;
       var args: Quantity[] = [];
       if (!isOp(peek(), ')')) {
         for (;;) {
@@ -254,6 +259,32 @@ function evaluate(
       if (word === 'pow' && args.length === 2) {
         if (args[0]!.kind !== 'number' || args[1]!.kind !== 'number') return null;
         return { kind: 'number', value: Math.pow(args[0]!.value, args[1]!.value) };
+      }
+      if ((word === 'sin' || word === 'cos' || word === 'tan') && args.length === 1) {
+        var trigArg = args[0]!;
+        if (trigArg.kind !== 'number' && trigArg.kind !== 'angle') return null;
+        var trigValue =
+          word === 'sin'
+            ? Math.sin(trigArg.value)
+            : word === 'cos'
+              ? Math.cos(trigArg.value)
+              : Math.tan(trigArg.value);
+        return { kind: 'number', value: trigValue };
+      }
+      if ((word === 'asin' || word === 'acos' || word === 'atan') && args.length === 1) {
+        if (args[0]!.kind !== 'number') return null;
+        var inverseValue = args[0]!.value;
+        var inverseAngle =
+          word === 'asin'
+            ? Math.asin(inverseValue)
+            : word === 'acos'
+              ? Math.acos(inverseValue)
+              : Math.atan(inverseValue);
+        return { kind: 'angle', value: inverseAngle };
+      }
+      if (word === 'atan2' && args.length === 2) {
+        if (args[0]!.kind !== args[1]!.kind) return null;
+        return { kind: 'angle', value: Math.atan2(args[0]!.value, args[1]!.value) };
       }
       if ((word === 'min' || word === 'max') && args.length > 0) {
         var kind = args[0]!.kind;
@@ -408,6 +439,36 @@ export function evaluateLengthText(
   if (result.kind === 'length') return result.value;
   if (result.kind === 'number' && result.value === 0) return 0;
   return null;
+}
+
+var CONSTANT_UNITS: Record<string, boolean> = { deg: true, rad: true, grad: true, turn: true };
+
+// Simplifies a numeric math function for specified serialization, folding
+// constant arguments to one number in a `calc()` wrapper. Context-dependent
+// tokens such as `sibling-index()` and length units stay unresolved.
+export function simplifyMathNumberText(raw: string): string | null {
+  var text = closeParensText(String(raw).trim());
+  var tokens = tokenize(text);
+  if (tokens === null || tokens.length === 0) return null;
+  var result = evaluate(text, { fontSize: 16 }, function () {
+    return 0;
+  });
+  if (result === null || result.kind !== 'number') return null;
+  var constant = true;
+  for (var tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
+    var token = tokens[tokenIndex]!;
+    if (token.type === 'word' && token.word === 'sibling-index') constant = false;
+    if (
+      token.type === 'number' &&
+      token.unit !== '' &&
+      token.unit !== '%' &&
+      CONSTANT_UNITS[token.unit] !== true
+    ) {
+      constant = false;
+    }
+  }
+  if (!constant) return text;
+  return 'calc(' + formatMathNumber(result.value) + ')';
 }
 
 export function evaluateAngleDegrees(
