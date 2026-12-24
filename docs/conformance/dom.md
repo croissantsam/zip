@@ -18,11 +18,11 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 | `dom/crashtests` | 4 | 0 | 0 | 4 |
 | `dom/events` | 175 | 132 | 35 | 8 |
 | `dom/lists` | 5 | 5 | 0 | 0 |
-| `dom/nodes` | 477 | 370 | 35 | 72 |
+| `dom/nodes` | 477 | 372 | 33 | 72 |
 | `dom/observable` | 3 | 1 | 2 | 0 |
-| `dom/ranges` | 74 | 57 | 11 | 6 |
+| `dom/ranges` | 74 | 56 | 12 | 6 |
 | `dom/traversal` | 17 | 17 | 0 | 0 |
-| **Total** | **782** | **604** | **83** | **95** |
+| **Total** | **782** | **605** | **82** | **95** |
 
 693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
 
