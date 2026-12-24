@@ -893,6 +893,16 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
 - Math round(), mod() and rem() serialization (2026-12-24): the shared math
   evaluator accepts `round()` with its strategies, `mod()` and `rem()`, and
   `NaN` as a number type. `opacity` validates and computes these math
-  functions, and `transform: scale()` computes them to a matrix on HTML
+  functions, and   `transform: scale()` computes them to a matrix on HTML
   elements. `css/css-values/round-mod-rem-serialize.html` passes all 24
   tests and its line is removed from `wpt.css.expectations`.
+
+- Math used values across numeric properties (2026-12-24): the shared math
+  evaluator handles time, resolution and flex types, division by zero
+  (infinity and NaN), infinite `round()` steps and default `round()` on every
+  type. Computed values now resolve math and plain values for `margin-left`,
+  `rotate`, `transition-delay`, `image-resolution`, `grid-template-rows`,
+  `scale` and `z-index`, missing parentheses close at end of value, and
+  `font-size: 0` is no longer ignored. `css/css-values/signs-abs-computed.html`
+  (239/239) and `css/css-values/round-mod-rem-computed.html` (243/243) pass
+  whole and their two lines are removed from `wpt.css.expectations`.
