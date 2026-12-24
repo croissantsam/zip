@@ -6183,7 +6183,6 @@ fail css/css-values/calc-linear-radial-conic-gradient-001.html @wpt.css 8 tests,
 fail css/css-values/calc-mix-computed.tentative.html @wpt.css 53 tests, 0 passed, 53 failed, 0 timed out, 0.3s
 fail css/css-values/calc-mix-invalid.tentative.html @wpt.css not triaged
 fail css/css-values/calc-mix-serialize.tentative.html @wpt.css 128 tests, 10 passed, 118 failed, 0 timed out, 0.5s
-fail css/css-values/calc-percentage-in-number-functions.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
 fail css/css-values/calc-percentage-position.html @wpt.css 8 tests, 6 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-values/calc-rgb-percent-001.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-values/calc-rounds-to-integer.html @wpt.css 8 tests, 5 passed, 3 failed, 0 timed out, 0.2s

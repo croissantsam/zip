@@ -1013,3 +1013,10 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   longer produce `--...` and `NaN`. `css/css-values/calc-angle-values.html`
   passes whole (27/27) and its recorded line is removed from
   `wpt.css.expectations`.
+
+- Percentage in number math functions (2026-12-24): division of two values of
+  the same kind now yields a number (`400px / 100px`), so percentages resolve
+  against the containing block width inside `round()`, `sign()`, `mod()` and
+  the other number functions. `css/css-values/calc-percentage-in-number-functions.html`
+  passes whole (21/21) and its recorded line is removed from
+  `wpt.css.expectations`.

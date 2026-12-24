@@ -404,8 +404,13 @@ function evaluate(
       var right = primary();
       if (right === null) return null;
       if (op === '/') {
-        if (right.kind !== 'number') return null;
-        value = { kind: value.kind, value: value.value / right.value };
+        if (right.kind === 'number') {
+          value = { kind: value.kind, value: value.value / right.value };
+        } else if (value.kind === right.kind) {
+          value = { kind: 'number', value: value.value / right.value };
+        } else {
+          return null;
+        }
       } else if (value.kind === 'number') {
         value = { kind: right.kind, value: value.value * right.value };
       } else if (right.kind === 'number') {
