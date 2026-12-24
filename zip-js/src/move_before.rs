@@ -161,6 +161,11 @@ const MOVE: &str = r#"
     if (nonce !== null) {
       node.nonce = nonce;
     }
+    // A parser form association survives the move only when the control and
+    // its form stay together on the same side of the moved subtree.
+    if (typeof zipHost.__zipMoveBeforeFormOwners === 'function') {
+      zipHost.__zipMoveBeforeFormOwners(node);
+    }
 
     // A move keeps the custom elements connected and runs their move
     // callbacks, or the disconnected then connected pair.
