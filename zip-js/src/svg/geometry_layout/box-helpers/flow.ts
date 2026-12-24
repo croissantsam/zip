@@ -542,8 +542,17 @@ export function placeInlineHtml(
         break;
       }
     }
-    if (hasInlineMath && String(child.textContent || '').trim() === '') {
-      contentWidth = 0;
+    if (hasInlineMath) {
+      var outsideText = '';
+      var outsideNodes = child.childNodes;
+      for (var on = 0; outsideNodes && on < outsideNodes.length; on++) {
+        var outsideNode = outsideNodes[on]!;
+        if (outsideNode.nodeType === 3) outsideText += String(outsideNode.textContent || '');
+        else if (outsideNode.nodeType === 1 && !isMathmlElement(outsideNode)) {
+          outsideText += String(outsideNode.textContent || '');
+        }
+      }
+      if (outsideText.trim() === '') contentWidth = 0;
     }
     for (var im = 0; im < inlineMathKids.length; im++) {
       if (!isMathmlElement(inlineMathKids[im]!)) continue;

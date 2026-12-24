@@ -22,6 +22,8 @@ import {
   buildMathTable,
   mathCoreMo,
   mathIsEmbellishedContainerTag,
+  mathOperatorBoolean,
+  mathOperatorSpacing,
 } from './math-row';
 export function buildMathNode(element: TreeNode) {
   var node = buildMathNodeInner(element);
@@ -31,10 +33,8 @@ export function buildMathNode(element: TreeNode) {
       var coreMo = mathCoreMo(element);
       if (coreMo !== null) {
         var coreFont = mathFontSize(coreMo);
-        var coreL = mathLength(coreMo, coreMo.getAttribute('lspace'), coreFont);
-        var coreR = mathLength(coreMo, coreMo.getAttribute('rspace'), coreFont);
-        node.lspace = coreL !== null && coreL > 0 ? coreL : 0;
-        node.rspace = coreR !== null && coreR > 0 ? coreR : 0;
+        node.lspace = mathOperatorSpacing(coreMo, 'lspace', coreFont);
+        node.rspace = mathOperatorSpacing(coreMo, 'rspace', coreFont);
       }
     }
   }
@@ -109,10 +109,26 @@ export function buildMathNodeInner(element: TreeNode) {
     node.descent = fontSize * 0.2;
     node.text = text;
     if (tag === 'mo') {
-      var l = mathLength(element, element.getAttribute('lspace'), fontSize);
-      var r = mathLength(element, element.getAttribute('rspace'), fontSize);
-      node.lspace = l !== null && l > 0 ? l : 0;
-      node.rspace = r !== null && r > 0 ? r : 0;
+      node.lspace = mathOperatorSpacing(element, 'lspace', fontSize);
+      node.rspace = mathOperatorSpacing(element, 'rspace', fontSize);
+      if (
+        mathOperatorBoolean(element, 'largeop') &&
+        styleValue(element, 'math-style').toLowerCase() !== 'compact'
+      ) {
+        var operatorConstants = mathFontConstants(element, fontSize);
+        var minHeight = operatorConstants.displayOperatorMinHeight;
+        if (minHeight > node.ascent + node.descent) {
+          var operatorAxis = operatorConstants.axisHeight;
+          var axisTop = operatorAxis + minHeight / 2;
+          var axisBottom = minHeight / 2 - operatorAxis;
+          if (axisBottom < 0) {
+            axisTop = minHeight;
+            axisBottom = 0;
+          }
+          if (axisTop > node.ascent) node.ascent = axisTop;
+          if (axisBottom > node.descent) node.descent = axisBottom;
+        }
+      }
     }
     return applyMathBox(element, node);
   }

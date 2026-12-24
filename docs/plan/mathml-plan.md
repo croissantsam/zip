@@ -35,11 +35,14 @@ Work is in progress in every phase:
   `mrow`, `mstyle`, `mspace`, `mpadded`, `mphantom`, `merror`, `maction`,
   `semantics`, fractions, scripts, radicals, tables, `mmultiscripts` and
   `mprescripts`, with font metrics from the engine binding.
-- Phase 4 is partly landed: explicit `lspace`/`rspace` spacing, operator
-  spacing suppression in non-`mrow` layout, embellished operator propagation
-  through space-like wrappers, and several stretch/RTL/fallback cases pass.
-  The operator dictionary defaults and the large/stretchy/movablelimits axes
-  remain the main missing subsystem.
+- Phase 4 is partly landed: the MathML Core operator dictionary is embedded
+  as project data and drives form lookup, `lspace`/`rspace` defaults,
+  `stretchy`, `symmetric`, `largeop` and `movablelimits` for all dictionary
+  entries, including multi-character and combining operators. Explicit
+  attributes still win, spacing suppresses in non-`mrow` layout and through
+  space-like wrappers, and stretch/RTL/fallback cases pass. Remaining phase 4
+  work: `minsize`/`maxsize`, horizontal stretching, font-relative length
+  details, scripts/limits parameter tuning and default-font large operators.
 - Phase 5 is partly landed: the realm box model feeds the same boxes into
   `zip-layout`/`zip-paint` for the MathML reftests that the painter can draw.
   The remaining reftest failures are mostly MathML paint coverage (box

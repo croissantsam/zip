@@ -24,7 +24,13 @@ import {
   mathmlAttribute,
   stylesheetItems,
 } from './trees';
-import { mathDepthFor, normalizeMathSize, parentElementOf, resolveAttrFunction } from './mathml';
+import {
+  fontShorthandFamily,
+  mathDepthFor,
+  normalizeMathSize,
+  parentElementOf,
+  resolveAttrFunction,
+} from './mathml';
 
 export function elementRaw(
   element: Element | null | undefined,
@@ -395,6 +401,13 @@ export function mathRootProperty(name: string, raw: unknown, fontSize: number): 
 }
 
 export function mathRootDefaults(items: StyleItem[], fontSize: number): void {
+  if (find(items, 'font-family') === -1) {
+    var shorthandPosition = find(items, 'font');
+    if (shorthandPosition !== -1) {
+      var shorthandFamily = fontShorthandFamily(String(items[shorthandPosition]!.value));
+      if (shorthandFamily !== '') put(items, 'font-family', shorthandFamily, false);
+    }
+  }
   var defaults: Record<string, string> = {
     direction: 'ltr',
     'writing-mode': 'horizontal-tb',

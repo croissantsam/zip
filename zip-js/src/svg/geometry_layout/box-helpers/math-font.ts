@@ -83,6 +83,17 @@ export function mathFontConstants(element: TreeNode, fontSize: number): MathFont
     stackBottomDisplayStyleShiftDown: read('stackBottomDisplayStyleShiftDown', 0),
     stackGapMin: stackGap,
     stackDisplayStyleGapMin: stackDisplayGap,
+    displayOperatorMinHeight: read('displayOperatorMinHeight', 2 * fontSize),
+    subscriptShiftDown: read('subscriptShiftDown', 0),
+    superscriptShiftUp: read('superscriptShiftUp', 0),
+    superscriptShiftUpCramped: read('superscriptShiftUpCramped', 0),
+    subSuperscriptGapMin: read('subSuperscriptGapMin', 0),
+    superscriptBottomMin: read('superscriptBottomMin', 0),
+    subscriptTopMax: read('subscriptTopMax', 0),
+    upperLimitGapMin: read('upperLimitGapMin', 0),
+    upperLimitBaselineRiseMin: read('upperLimitBaselineRiseMin', 0),
+    lowerLimitGapMin: read('lowerLimitGapMin', 0),
+    lowerLimitBaselineDropMin: read('lowerLimitBaselineDropMin', 0),
   };
 }
 export function mathLinethickness(
@@ -104,50 +115,6 @@ export function mathLinethickness(
     if (thickness === null) return constants.fractionRuleThickness;
   }
   return thickness > 0 ? thickness : 0;
-}
-export function mathStretchyOperator(element: TreeNode) {
-  var attr = element.getAttribute('stretchy');
-  if (attr !== null && attr !== undefined) {
-    var value = String(attr).trim().toLowerCase();
-    if (value === 'false') return false;
-    if (value === 'true') return true;
-  }
-  var text = String(element.textContent || '').trim();
-  if (text.length === 0) return false;
-  var code = text.charCodeAt(0);
-  if (code >= 0x2190 && code <= 0x21ff) return true;
-  if (code === 0x2a00 || code === 0x2a0c || code === 0x2a0e) return false;
-  var stretchy = '()[]{}|/\\<>\u27E8\u27E9\u2308\u2309\u230A\u230B\u2016\u222B\u2211\u220F';
-  return stretchy.indexOf(text.charAt(0)) >= 0;
-}
-export function mathStretchRowOperators(node: MathLayoutNode) {
-  for (var index = 0; index < node.children.length; index++) {
-    var entry = node.children[index]!!;
-    var child = entry.node;
-    if (!child || !child.element || child.hidden) continue;
-    var tag = String(child.element.localName || '').toLowerCase();
-    if (tag !== 'mo' || child.width <= 0) continue;
-    if (!mathStretchyOperator(child.element)) continue;
-    var fontSize = mathFontSize(child.element);
-    var constants = mathFontConstants(child.element, fontSize);
-    var axis = constants.axisHeight;
-    var symmetricAttr = child.element.getAttribute('symmetric');
-    var symmetric =
-      symmetricAttr === null ||
-      symmetricAttr === undefined ||
-      String(symmetricAttr).trim().toLowerCase() !== 'false';
-    if (symmetric) {
-      var half = Math.max(node.ascent - axis, node.descent + axis);
-      if (half > 0) {
-        child.ascent = axis + half;
-        child.descent = half - axis;
-        if (child.descent < 0) child.descent = 0;
-      }
-    } else {
-      if (node.ascent > child.ascent) child.ascent = node.ascent;
-      if (node.descent > child.descent) child.descent = node.descent;
-    }
-  }
 }
 export function mathLength(element: TreeNode, raw: unknown, basis: number | undefined) {
   if (raw === null || raw === undefined) return null;

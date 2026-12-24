@@ -109,6 +109,17 @@ export interface MathFontConstants {
   stackBottomDisplayStyleShiftDown: number;
   stackGapMin: number;
   stackDisplayStyleGapMin: number;
+  displayOperatorMinHeight: number;
+  subscriptShiftDown: number;
+  superscriptShiftUp: number;
+  superscriptShiftUpCramped: number;
+  subSuperscriptGapMin: number;
+  superscriptBottomMin: number;
+  subscriptTopMax: number;
+  upperLimitGapMin: number;
+  upperLimitBaselineRiseMin: number;
+  lowerLimitGapMin: number;
+  lowerLimitBaselineDropMin: number;
 }
 export interface MathRow {
   element: TreeNode;

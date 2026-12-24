@@ -94,9 +94,11 @@ export function mathChildDepth(element: Element, parentDepth: number): number {
     } else if (parentTag === 'msub' || parentTag === 'msup' || parentTag === 'msubsup') {
       increment = childElementIndex(parent, element) > 0 ? 1 : 0;
     } else if (parentTag === 'munder') {
-      increment = childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
+      increment =
+        childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
     } else if (parentTag === 'mover') {
-      increment = childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accent') ? 1 : 0;
+      increment =
+        childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accent') ? 1 : 0;
     } else if (parentTag === 'munderover') {
       var overIndex = childElementIndex(parent, element);
       if (overIndex === 1) {
@@ -160,6 +162,25 @@ export function normalizeMathSize(raw: string): string {
   return match[1] + match[2]!.toLowerCase();
 }
 
+// Reads the family part of a `font` shorthand, such as `italic bold 12px/1.5
+// "Ahem"`. The family starts after the size token.
+export function fontShorthandFamily(text: string): string {
+  var tokens = String(text).trim().split(/\s+/);
+  for (var index = 0; index < tokens.length; index++) {
+    var head = tokens[index]!.split('/')[0]!;
+    var sized = /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|pt|pc|cm|mm|in|em|rem|%)$/i.test(head);
+    var keyword = /^(?:xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i.test(
+      head,
+    );
+    if (sized || keyword)
+      return tokens
+        .slice(index + 1)
+        .join(' ')
+        .trim();
+  }
+  return '';
+}
+
 export function inheritedFontFamilyOf(element: Element): string {
   var node: Node | null = element;
   var sawMathml = false;
@@ -168,6 +189,11 @@ export function inheritedFontFamilyOf(element: Element): string {
     if (isMathmlElement(node)) sawMathml = true;
     var found = elementRaw(node as Element, 'font-family', false);
     if (found !== null) return String(found.raw).trim();
+    var shorthand = elementRaw(node as Element, 'font', false);
+    if (shorthand !== null) {
+      var family = fontShorthandFamily(String(shorthand.raw));
+      if (family !== '') return family;
+    }
     node = node.parentNode;
     guard++;
   }

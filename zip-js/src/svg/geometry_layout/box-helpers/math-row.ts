@@ -6,10 +6,13 @@ import { flatElementChildren } from './viewport';
 import {
   isMathmlElement,
   mathDirection,
+  mathFontConstants,
   mathFontSize,
-  mathStretchRowOperators,
+  mathLength,
   mathVisibleChildren,
 } from './math-font';
+import { operatorEntryFor, operatorSpaceUnits } from './math-operator';
+import type { OperatorEntry } from './math-operator';
 import { buildMathNode } from './math-node';
 export function applyMathBox(element: TreeNode, node: MathLayoutNode) {
   var basis = node.width;
@@ -91,6 +94,7 @@ export function mathIsMrowLikeTag(tag: string) {
     tag === 'mphantom' ||
     tag === 'mpadded' ||
     tag === 'merror' ||
+    tag === 'menclose' ||
     tag === 'maction' ||
     tag === 'semantics' ||
     tag === 'a' ||
@@ -212,6 +216,85 @@ export function buildMathRowChildren(
   mathStretchRowOperators(node);
   return node;
 }
+export function mathOperatorText(element: TreeNode) {
+  return String(element.textContent || '').trim();
+}
+export function mathOperatorForm(element: TreeNode) {
+  var attr = element.getAttribute('form');
+  if (attr !== null && attr !== undefined) {
+    var explicit = String(attr).trim().toLowerCase();
+    if (explicit === 'prefix' || explicit === 'infix' || explicit === 'postfix') return explicit;
+  }
+  var parent = element.parentNode;
+  if (!parent || !isMathmlElement(parent)) return 'infix';
+  var kids = mathVisibleChildren(parent);
+  var index = -1;
+  for (var i = 0; i < kids.length; i++) {
+    if (kids[i] === element) {
+      index = i;
+      break;
+    }
+  }
+  if (index === -1) return 'infix';
+  var before = false;
+  var after = false;
+  for (var b = 0; b < index; b++) {
+    if (!mathIsSpaceLikeElement(kids[b]!)) before = true;
+  }
+  for (var a = index + 1; a < kids.length; a++) {
+    if (!mathIsSpaceLikeElement(kids[a]!)) after = true;
+  }
+  if (!before) return 'prefix';
+  if (!after) return 'postfix';
+  return 'infix';
+}
+export function mathOperatorEntry(element: TreeNode): OperatorEntry | null {
+  if (String(element.localName || '').toLowerCase() !== 'mo') return null;
+  var text = mathOperatorText(element);
+  if (text === '') return null;
+  return operatorEntryFor(text, mathOperatorForm(element));
+}
+export function mathOperatorBoolean(element: TreeNode, name: string): boolean {
+  var attr = element.getAttribute(name);
+  if (attr !== null && attr !== undefined) {
+    var value = String(attr).trim().toLowerCase();
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+  }
+  var entry = mathOperatorEntry(element) as Record<string, unknown> | null;
+  return entry !== null && entry[name] === true;
+}
+export function mathOperatorSpacing(element: TreeNode, name: string, fontSize: number) {
+  var attr = mathLength(element, element.getAttribute(name), fontSize);
+  if (attr !== null) return attr > 0 ? attr : 0;
+  var entry = mathOperatorEntry(element);
+  return (operatorSpaceUnits(entry, name === 'rspace' ? 'rspace' : 'lspace') / 18) * fontSize;
+}
+export function mathStretchRowOperators(node: MathLayoutNode) {
+  for (var index = 0; index < node.children.length; index++) {
+    var entry = node.children[index]!;
+    var child = entry.node;
+    if (!child || !child.element || child.hidden) continue;
+    var tag = String(child.element.localName || '').toLowerCase();
+    if (tag !== 'mo' || child.width <= 0) continue;
+    if (!mathOperatorBoolean(child.element, 'stretchy')) continue;
+    var fontSize = mathFontSize(child.element);
+    var constants = mathFontConstants(child.element, fontSize);
+    var axis = constants.axisHeight;
+    var symmetric = mathOperatorBoolean(child.element, 'symmetric');
+    if (symmetric) {
+      var half = Math.max(node.ascent - axis, node.descent + axis);
+      if (half > 0) {
+        child.ascent = axis + half;
+        child.descent = half - axis;
+        if (child.descent < 0) child.descent = 0;
+      }
+    } else {
+      if (node.ascent > child.ascent) child.ascent = node.ascent;
+      if (node.descent > child.descent) child.descent = node.descent;
+    }
+  }
+}
 export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: string) {
   var kids = mathVisibleChildren(element);
   var base: MathLayoutNode =
@@ -226,11 +309,12 @@ export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: st
   var movable = false;
   if (tag === 'munder' || tag === 'mover' || tag === 'munderover') {
     var baseElement: TreeNode | null = kids.length > 0 ? kids[0]! : null;
-    var limits = baseElement
-      ? String(baseElement.getAttribute('movablelimits') || '').toLowerCase()
-      : '';
-    movable =
-      limits === 'true' && styleValue(baseElement!, 'math-style').toLowerCase() !== 'normal';
+    if (baseElement !== null) {
+      var core = mathCoreMo(baseElement) || baseElement;
+      movable =
+        mathOperatorBoolean(core, 'movablelimits') &&
+        styleValue(baseElement, 'math-style').toLowerCase() !== 'normal';
+    }
   }
   if (tag === 'msub' || tag === 'msup' || tag === 'msubsup' || (movable && scripts.length > 0)) {
     var sub = null;
