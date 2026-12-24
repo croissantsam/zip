@@ -1263,6 +1263,11 @@ export function computedCacheKey(element: Element): string {
         ? element.parentNode.childNodes.length
         : 0,
     ),
+    // `:empty` and `:has()` read the children of the element itself, so its
+    // own child count and its edge children are part of the key.
+    String(element.childNodes ? element.childNodes.length : 0),
+    String(nodeKey(element.firstChild)),
+    String(nodeKey(element.lastChild)),
   ];
   if (typeof zipHost.__zipSmilCacheKey === 'function') {
     try {

@@ -178,7 +178,6 @@ fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 5 failed, 0 
 fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-display-lock-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-first-letter-detach.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-iframe-crash.html @dom not run: not a testharness test
