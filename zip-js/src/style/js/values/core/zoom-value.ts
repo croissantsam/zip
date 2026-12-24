@@ -9,7 +9,15 @@
 import { fmtNum } from './normalize-length';
 import type { StyleCtx } from './state';
 
-type Quantity = { kind: 'number' | 'percentage' | 'length' | 'angle'; value: number };
+type Quantity = {
+  kind: 'number' | 'percentage' | 'length' | 'angle' | 'time' | 'resolution' | 'flex';
+  value: number;
+};
+
+type PercentMode = 'keep' | 'number' | 'length';
+
+var TIME_UNITS: Record<string, number> = { s: 1, ms: 0.001 };
+var RESOLUTION_UNITS: Record<string, number> = { dpi: 1, dpcm: 2.54, dppx: 96 };
 
 var LENGTH_UNITS: Record<string, number> = {
   px: 1,
@@ -40,7 +48,7 @@ function containerWidthOf(element: Element | null | undefined): number {
       var width =
         style === null || style === undefined ? '' : String(style.getPropertyValue('width'));
       var match = /^(\d+(?:\.\d+)?)px$/.exec(width.trim());
-      if (match !== null && Number(match[1]) > 0) return Number(match[1]);
+      if (match !== null) return Number(match[1]);
     } catch (error) {}
     node = node.parentNode;
     depth++;
@@ -53,15 +61,30 @@ function unitQuantity(
   number: number,
   ctx: StyleCtx,
   container: number,
+  percentMode: PercentMode,
+  percentBasis: number,
 ): Quantity | null {
   if (unit === '') return { kind: 'number', value: number };
-  if (unit === '%') return { kind: 'percentage', value: number };
+  if (unit === '%') {
+    if (percentMode === 'number') return { kind: 'number', value: number / 100 };
+    if (percentMode === 'length') {
+      return { kind: 'length', value: (number * percentBasis) / 100 };
+    }
+    return { kind: 'percentage', value: number };
+  }
   if (LENGTH_UNITS[unit] !== undefined) {
     return { kind: 'length', value: number * LENGTH_UNITS[unit]! };
   }
   if (ANGLE_UNITS[unit] !== undefined) {
     return { kind: 'angle', value: number * ANGLE_UNITS[unit]! };
   }
+  if (TIME_UNITS[unit] !== undefined) {
+    return { kind: 'time', value: number * TIME_UNITS[unit]! };
+  }
+  if (RESOLUTION_UNITS[unit] !== undefined) {
+    return { kind: 'resolution', value: number * RESOLUTION_UNITS[unit]! };
+  }
+  if (unit === 'fr') return { kind: 'flex', value: number };
   var font = ctx.fontSize ?? 16;
   var rootFont = ctx.rootFontSize ?? 16;
   var line = ctx.lineHeight ?? font * 1.2;
@@ -149,6 +172,8 @@ function evaluate(
   ctx: StyleCtx,
   container: () => number,
   siblingIndex: number = 1,
+  percentMode: PercentMode = 'keep',
+  percentBasis: number = 0,
 ): Quantity | null {
   var tokens = tokenize(source);
   if (tokens === null || tokens.length === 0) return null;
@@ -164,7 +189,7 @@ function evaluate(
     if (token === undefined) return null;
     if (token.type === 'number') {
       position++;
-      return unitQuantity(token.unit, token.number, ctx, container());
+      return unitQuantity(token.unit, token.number, ctx, container(), percentMode, percentBasis);
     }
     if (token.type === 'op' && (token.op === '(' || token.op === '-' || token.op === '+')) {
       if (token.op !== '(') {
@@ -199,6 +224,7 @@ function evaluate(
           position++;
         }
       }
+      if (word === 'round' && isOp(peek(), ',')) position++;
       var args: Quantity[] = [];
       if (!isOp(peek(), ')')) {
         for (;;) {
@@ -245,13 +271,31 @@ function evaluate(
         return { kind: args[0]!.kind, value: clamped };
       }
       if (word === 'round' && (args.length === 1 || args.length === 2)) {
-        if (args[0]!.kind !== 'number') return null;
+        if (args.length === 2 && args[0]!.kind !== args[1]!.kind) return null;
+        var roundKind = args[0]!.kind;
         var roundValue = args[0]!.value;
         var roundStep = args.length === 2 ? args[1]!.value : 1;
-        if (args.length === 2 && args[1]!.kind !== 'number') return null;
         if (roundStep === 0 || isNaN(roundValue) || isNaN(roundStep)) {
-          return { kind: 'number', value: NaN };
+          return { kind: roundKind, value: NaN };
         }
+        if (!isFinite(roundStep)) {
+          if (!isFinite(roundValue)) return { kind: roundKind, value: NaN };
+          if (roundStrategy === 'up') {
+            if (roundValue > 0) return { kind: roundKind, value: Infinity };
+            if (roundValue === 0) return { kind: roundKind, value: roundValue };
+            return { kind: roundKind, value: -0 };
+          }
+          if (roundStrategy === 'down') {
+            if (roundValue < 0) return { kind: roundKind, value: -Infinity };
+            if (roundValue === 0) return { kind: roundKind, value: roundValue };
+            return { kind: roundKind, value: 0 };
+          }
+          return {
+            kind: roundKind,
+            value: roundValue < 0 || Object.is(roundValue, -0) ? -0 : 0,
+          };
+        }
+        if (!isFinite(roundValue)) return { kind: roundKind, value: roundValue };
         var quotient = roundValue / roundStep;
         var roundedQuotient =
           roundStrategy === 'up'
@@ -261,7 +305,7 @@ function evaluate(
               : roundStrategy === 'to-zero'
                 ? Math.trunc(quotient)
                 : Math.round(quotient);
-        return { kind: 'number', value: roundedQuotient * roundStep };
+        return { kind: roundKind, value: roundedQuotient * roundStep };
       }
       if ((word === 'mod' || word === 'rem') && args.length === 2) {
         if (args[0]!.kind !== args[1]!.kind) return null;
@@ -289,7 +333,7 @@ function evaluate(
       var right = primary();
       if (right === null) return null;
       if (op === '/') {
-        if (right.kind !== 'number' || right.value === 0) return null;
+        if (right.kind !== 'number') return null;
         value = { kind: value.kind, value: value.value / right.value };
       } else if (value.kind === 'number') {
         value = { kind: right.kind, value: value.value * right.value };
@@ -321,6 +365,91 @@ function evaluate(
   return result;
 }
 
+function closeParensText(text: string): string {
+  var depth = 0;
+  for (var index = 0; index < text.length; index++) {
+    var ch = text.charAt(index);
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+  }
+  while (depth > 0) {
+    text += ')';
+    depth--;
+  }
+  return text;
+}
+
+function evaluateWithMode(
+  raw: string,
+  ctx: StyleCtx,
+  element: Element | null | undefined,
+  percentMode: PercentMode,
+): Quantity | null {
+  var container = containerWidthOf(element);
+  return evaluate(
+    closeParensText(String(raw).trim()),
+    ctx,
+    function () {
+      return container;
+    },
+    siblingIndexFor(element),
+    percentMode,
+    container,
+  );
+}
+
+export function evaluateLengthText(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var result = evaluateWithMode(raw, ctx, element, 'length');
+  if (result === null) return null;
+  if (result.kind === 'length') return result.value;
+  if (result.kind === 'number' && result.value === 0) return 0;
+  return null;
+}
+
+export function evaluateAngleDegrees(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var result = evaluateWithMode(raw, ctx, element, 'keep');
+  if (result === null || result.kind !== 'angle') return null;
+  return (result.value * 180) / Math.PI;
+}
+
+export function evaluateTimeSeconds(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var result = evaluateWithMode(raw, ctx, element, 'keep');
+  if (result === null || result.kind !== 'time') return null;
+  return result.value;
+}
+
+export function evaluateResolutionDpi(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var result = evaluateWithMode(raw, ctx, element, 'keep');
+  if (result === null || result.kind !== 'resolution') return null;
+  return result.value;
+}
+
+export function evaluateFlexNumber(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var result = evaluateWithMode(raw, ctx, element, 'keep');
+  if (result === null || result.kind !== 'flex') return null;
+  return result.value;
+}
+
 export function formatMathNumber(value: number): string {
   if (isNaN(value)) return 'NaN';
   if (value === Infinity) return 'infinity';
@@ -338,7 +467,7 @@ export function evaluateMathNumberText(
 ): number | null {
   var container: number | null = null;
   var result = evaluate(
-    String(raw).trim(),
+    closeParensText(String(raw).trim()),
     ctx,
     function () {
       if (container === null) container = containerWidthOf(element);

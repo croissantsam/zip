@@ -327,7 +327,7 @@ export function computedFontSizeFor(element: Element): number {
       }
     }
     var value = rawSize === null ? null : fontSizeValue(rawSize, size, parentLine, rootLine);
-    if (value !== null && value > 0) size = value;
+    if (value !== null && value >= 0) size = value;
     if (rawSize === null && mathmlNode) {
       var nodeDepth = mathDepthFor(current!);
       var parentDepth = isMathmlElement(current!.parentNode as Element)

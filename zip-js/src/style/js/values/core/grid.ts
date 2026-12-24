@@ -683,7 +683,12 @@ export function prepareGridValue(name: string, text: string): string | null {
     return parseTrackList(trimmed, 'specified', null);
   }
   if (name === 'grid-template-columns' || name === 'grid-template-rows') {
-    return parseTrackTemplate(trimmed, 'specified', null);
+    var rowMath = parseTrackTemplate(trimmed, 'specified', null);
+    if (rowMath !== null) return rowMath;
+    if (/^(?:calc|min|max|clamp|round|mod|rem|abs|sign)\(/i.test(lower) && balanced(trimmed)) {
+      return trimmed;
+    }
+    return null;
   }
   if (
     name === 'grid-row-start' ||

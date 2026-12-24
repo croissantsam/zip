@@ -203,7 +203,8 @@ var NUMBER_PROPERTIES: Record<string, { integer: boolean; allowAuto: boolean; mi
 
 var NUMBER_SYNTAX = /^[+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
 var INTEGER_SYNTAX = /^[+-]?\d+$/;
-var MATH_FUNCTION = /^(?:calc|min|max|clamp)\(.*\)$/;
+var MATH_FUNCTION =
+  /^(?:calc|min|max|clamp|round|mod|rem|abs|sign|pow|sqrt|hypot|log|exp|sin|cos|tan|asin|acos|atan|atan2)\(.*\)$/;
 
 function checkKeyword(name: string, text: string): string | null | undefined {
   var allowed = KEYWORD_PROPERTIES[name];

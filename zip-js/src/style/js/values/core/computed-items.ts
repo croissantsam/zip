@@ -66,7 +66,17 @@ import {
   isInheritedProperty,
 } from './computed-keywords';
 import { computedTextLengths, pxValue } from './text-lengths';
-import { computedZoomValue, evaluateCalcLength, evaluateCalcNumber } from './zoom-value';
+import {
+  computedZoomValue,
+  evaluateAngleDegrees,
+  evaluateCalcLength,
+  evaluateCalcNumber,
+  evaluateFlexNumber,
+  evaluateLengthText,
+  evaluateMathNumberText,
+  evaluateResolutionDpi,
+  evaluateTimeSeconds,
+} from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   canonicalProperty,
@@ -151,6 +161,14 @@ function normalizeFlexBasisComputed(
   }
   return computeFlexBasisLength(text, basisCtx, element);
 }
+
+var WIDE_COMPUTED_LOWER: Record<string, boolean> = {
+  inherit: true,
+  initial: true,
+  unset: true,
+  revert: true,
+  'revert-layer': true,
+};
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -766,9 +784,9 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var zIndexPosition = find(items, 'z-index');
   if (zIndexPosition !== -1) {
     var zIndexRaw = String(items[zIndexPosition]!.value).trim();
-    if (/^calc\(/i.test(zIndexRaw)) {
-      var zIndexValue = evaluateCalcNumber(zIndexRaw, flexCtx, element);
-      if (zIndexValue !== null) {
+    if (/^[a-z-]+\(/i.test(zIndexRaw) && zIndexRaw.charAt(zIndexRaw.length - 1) === ')') {
+      var zIndexValue = evaluateMathNumberText(zIndexRaw, flexCtx, element);
+      if (zIndexValue !== null && isFinite(zIndexValue)) {
         items[zIndexPosition]!.value = String(Math.round(zIndexValue));
       }
     }
@@ -1065,6 +1083,72 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       markerValue = items[markerStart]!.value;
     }
     put(items, 'marker', markerValue, false);
+  }
+  var marginLeftPosition = find(items, 'margin-left');
+  if (marginLeftPosition !== -1) {
+    var marginLeftRaw = String(items[marginLeftPosition]!.value).trim();
+    var marginLeftLower = marginLeftRaw.toLowerCase();
+    if (marginLeftLower !== 'auto' && WIDE_COMPUTED_LOWER[marginLeftLower] !== true) {
+      var marginLeftValue = evaluateLengthText(marginLeftRaw, flexCtx, element);
+      if (marginLeftValue !== null) {
+        items[marginLeftPosition]!.value = fmtNum(marginLeftValue) + 'px';
+      }
+    }
+  }
+  var rotatePosition = find(items, 'rotate');
+  if (rotatePosition !== -1) {
+    var rotateRaw = String(items[rotatePosition]!.value).trim();
+    var rotateLower = rotateRaw.toLowerCase();
+    if (rotateLower !== 'none' && WIDE_COMPUTED_LOWER[rotateLower] !== true) {
+      var rotateDegrees = evaluateAngleDegrees(rotateRaw, flexCtx, element);
+      if (rotateDegrees !== null) {
+        items[rotatePosition]!.value = fmtNum(rotateDegrees) + 'deg';
+      }
+    }
+  }
+  var delayPosition = find(items, 'transition-delay');
+  if (delayPosition !== -1) {
+    var delayRaw = String(items[delayPosition]!.value).trim();
+    var delayLower = delayRaw.toLowerCase();
+    if (WIDE_COMPUTED_LOWER[delayLower] !== true) {
+      var delaySeconds = evaluateTimeSeconds(delayRaw, flexCtx, element);
+      if (delaySeconds !== null) {
+        items[delayPosition]!.value = fmtNum(delaySeconds) + 's';
+      }
+    }
+  }
+  var resolutionPosition = find(items, 'image-resolution');
+  if (resolutionPosition !== -1) {
+    var resolutionRaw = String(items[resolutionPosition]!.value).trim();
+    var resolutionDpi = evaluateResolutionDpi(resolutionRaw, flexCtx, element);
+    if (resolutionDpi !== null) {
+      items[resolutionPosition]!.value = fmtNum(resolutionDpi) + 'dpi';
+    }
+  }
+  var scalePosition = find(items, 'scale');
+  if (scalePosition !== -1) {
+    var scaleRaw = String(items[scalePosition]!.value).trim();
+    var scaleLower = scaleRaw.toLowerCase();
+    if (scaleLower !== 'none') {
+      var scaleNumber = evaluateMathNumberText(scaleRaw, flexCtx, element);
+      if (scaleNumber !== null) {
+        items[scalePosition]!.value = isNaN(scaleNumber)
+          ? 'calc(NaN)'
+          : !isFinite(scaleNumber)
+            ? scaleNumber > 0
+              ? 'calc(infinity)'
+              : 'calc(-infinity)'
+            : fmtNum(scaleNumber);
+      }
+    }
+  }
+  var gridRowsPosition = find(items, 'grid-template-rows');
+  if (gridRowsPosition !== -1) {
+    var gridRowsRaw = String(items[gridRowsPosition]!.value).trim();
+    var gridRowsFlex = evaluateFlexNumber(gridRowsRaw, flexCtx, element);
+    if (gridRowsFlex !== null) {
+      items[gridRowsPosition]!.value = fmtNum(gridRowsFlex) + 'fr';
+    }
   }
   var transformPosition = find(items, 'transform');
   if (transformPosition !== -1 && element.namespaceURI !== SVG_NS) {

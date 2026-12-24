@@ -134,6 +134,7 @@ export var INITIAL_VALUES: Record<string, string> = {
   height: 'auto',
   hyphens: 'manual',
   'image-rendering': 'auto',
+  'image-resolution': '1dppx',
   'justify-content': 'normal',
   'justify-items': 'normal',
   'justify-self': 'auto',

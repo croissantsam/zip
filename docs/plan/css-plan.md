@@ -67,8 +67,10 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   properties (  `calc-complex-unresolved-serialize` passes whole), and `round()`, `mod()`
   and `rem()` evaluate for `opacity` and `transform: scale()`
   (`round-mod-rem-serialize` passes whole), and percentages keep their own
-  math type (`round-mod-rem-invalid` passes whole). Start the next step from
-  the queue, not from those done.
+  math type (`round-mod-rem-invalid` passes whole), and the evaluator resolves
+  used math for length, angle, time, resolution, flex and number properties
+  (`signs-abs-computed` and `round-mod-rem-computed` pass whole). Start the
+  next step from the queue, not from those done.
 
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in
