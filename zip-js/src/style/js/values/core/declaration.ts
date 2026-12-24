@@ -2,6 +2,7 @@ import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from '
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
 import { calcExpression, lengthFactor, normalizeLength } from './normalize-length';
+import { canonicalMathFunction } from './math-canonical';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -340,7 +341,22 @@ function checkNumber(name: string, text: string): string | null | undefined {
   var lower = text.toLowerCase();
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
-  if (MATH_FUNCTION.test(lower)) return text;
+  if (MATH_FUNCTION.test(lower)) {
+    if (lower.slice(0, 5) === 'calc(') {
+      var closed = text;
+      var openParens = 0;
+      for (var charIndex = 0; charIndex < closed.length; charIndex++) {
+        if (closed.charAt(charIndex) === '(') openParens++;
+        else if (closed.charAt(charIndex) === ')') openParens--;
+      }
+      while (openParens-- > 0) closed += ')';
+      if (!balanced(closed)) return null;
+      var canonicalNumber = canonicalMathFunction(closed);
+      if (canonicalNumber === null) return null;
+      return canonicalNumber;
+    }
+    return text;
+  }
   if (lower === 'auto') return grammar.allowAuto ? lower : null;
   if (grammar.integer) {
     if (!INTEGER_SYNTAX.test(lower)) return null;

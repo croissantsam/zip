@@ -874,3 +874,11 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `css/css-values/signs-abs-serialize.html` (16/16) and
   `css/css-values/calc-letter-spacing.html` (6/6) pass whole and their two
   lines are removed from `wpt.css.expectations`.
+
+- Math pow() and sibling-index() (2026-12-24): the shared math evaluator
+  supports multi-argument calls, `pow()`, `sibling-index()`, `min()`, `max()`
+  and `clamp()`, and signed zero from `sign()`. Number properties close
+  missing parentheses in their `calc()` before canonical serialization, and
+  `column-count`, `orphans` and `widows` compute their `calc()` to a positive
+  integer. `css/css-values/calc-complex-unresolved-serialize.html` passes
+  all 12 tests and its line is removed from `wpt.css.expectations`.

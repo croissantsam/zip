@@ -129,7 +129,27 @@ function tokenize(source: string): Token[] | null {
   return tokens;
 }
 
-function evaluate(source: string, ctx: StyleCtx, container: () => number): Quantity | null {
+function siblingIndexFor(element: Element | null | undefined): number {
+  if (element === null || element === undefined) return 1;
+  var parent = element.parentNode;
+  if (parent === null || parent === undefined) return 1;
+  var count = 0;
+  var children = parent.childNodes;
+  for (var index = 0; index < children.length; index++) {
+    var child = children[index]!;
+    if (child.nodeType !== 1) continue;
+    count++;
+    if (child === element) return count;
+  }
+  return 1;
+}
+
+function evaluate(
+  source: string,
+  ctx: StyleCtx,
+  container: () => number,
+  siblingIndex: number = 1,
+): Quantity | null {
   var tokens = tokenize(source);
   if (tokens === null || tokens.length === 0) return null;
   var position = 0;
@@ -165,17 +185,51 @@ function evaluate(source: string, ctx: StyleCtx, container: () => number): Quant
       if (token.word === 'nan') return { kind: 'number', value: NaN };
       if (!isOp(peek(), '(')) return null;
       position++;
-      var argument = sum();
-      if (argument === null || !isOp(peek(), ')')) return null;
-      position++;
-      if (token.word === 'sign') {
-        if (isNaN(argument.value)) return { kind: 'number', value: NaN };
-        return { kind: 'number', value: argument.value < 0 ? -1 : argument.value > 0 ? 1 : 0 };
+      var args: Quantity[] = [];
+      if (!isOp(peek(), ')')) {
+        for (;;) {
+          var argument = sum();
+          if (argument === null) return null;
+          args.push(argument);
+          if (isOp(peek(), ',')) {
+            position++;
+            continue;
+          }
+          break;
+        }
       }
-      if (token.word === 'calc' || token.word === 'abs') {
-        return token.word === 'abs'
-          ? { kind: argument.kind, value: Math.abs(argument.value) }
-          : argument;
+      if (!isOp(peek(), ')')) return null;
+      position++;
+      var word = token.word;
+      if (word === 'sibling-index') return { kind: 'number', value: siblingIndex };
+      if (word === 'calc') return args.length === 1 ? args[0]! : null;
+      if (word === 'abs' && args.length === 1) {
+        return { kind: args[0]!.kind, value: Math.abs(args[0]!.value) };
+      }
+      if (word === 'sign' && args.length === 1) {
+        var signed = args[0]!.value;
+        if (isNaN(signed)) return { kind: 'number', value: NaN };
+        if (Object.is(signed, -0)) return { kind: 'number', value: -0 };
+        return { kind: 'number', value: signed < 0 ? -1 : signed > 0 ? 1 : 0 };
+      }
+      if (word === 'pow' && args.length === 2) {
+        if (args[0]!.kind !== 'number' || args[1]!.kind !== 'number') return null;
+        return { kind: 'number', value: Math.pow(args[0]!.value, args[1]!.value) };
+      }
+      if ((word === 'min' || word === 'max') && args.length > 0) {
+        var kind = args[0]!.kind;
+        var best = args[0]!.value;
+        for (var argIndex = 0; argIndex < args.length; argIndex++) {
+          if (args[argIndex]!.kind !== kind) return null;
+          if (word === 'min') best = Math.min(best, args[argIndex]!.value);
+          else best = Math.max(best, args[argIndex]!.value);
+        }
+        return { kind: kind, value: best };
+      }
+      if (word === 'clamp' && args.length === 3) {
+        if (args[0]!.kind !== args[1]!.kind || args[0]!.kind !== args[2]!.kind) return null;
+        var clamped = Math.max(args[0]!.value, Math.min(args[1]!.value, args[2]!.value));
+        return { kind: args[0]!.kind, value: clamped };
       }
       return null;
     }
@@ -230,10 +284,15 @@ export function evaluateMathNumberText(
   element?: Element | null,
 ): number | null {
   var container: number | null = null;
-  var result = evaluate(String(raw).trim(), ctx, function () {
-    if (container === null) container = containerWidthOf(element);
-    return container;
-  });
+  var result = evaluate(
+    String(raw).trim(),
+    ctx,
+    function () {
+      if (container === null) container = containerWidthOf(element);
+      return container;
+    },
+    siblingIndexFor(element),
+  );
   if (result === null || result.kind !== 'number') return null;
   return result.value;
 }
@@ -248,10 +307,15 @@ export function evaluateCalcNumber(
   var text = String(raw).trim().toLowerCase();
   if (text.slice(0, 5) !== 'calc(' || text.charAt(text.length - 1) !== ')') return null;
   var container: number | null = null;
-  var result = evaluate(text.slice(5, -1), ctx, function () {
-    if (container === null) container = containerWidthOf(element);
-    return container;
-  });
+  var result = evaluate(
+    text.slice(5, -1),
+    ctx,
+    function () {
+      if (container === null) container = containerWidthOf(element);
+      return container;
+    },
+    siblingIndexFor(element),
+  );
   if (result === null || result.kind !== 'number' || !isFinite(result.value)) return null;
   return result.value;
 }
@@ -266,10 +330,15 @@ export function evaluateCalcLength(
   var text = String(raw).trim().toLowerCase();
   if (text.slice(0, 5) !== 'calc(' || text.charAt(text.length - 1) !== ')') return null;
   var container: number | null = null;
-  var result = evaluate(text.slice(5, -1), ctx, function () {
-    if (container === null) container = containerWidthOf(element);
-    return container;
-  });
+  var result = evaluate(
+    text.slice(5, -1),
+    ctx,
+    function () {
+      if (container === null) container = containerWidthOf(element);
+      return container;
+    },
+    siblingIndexFor(element),
+  );
   if (result === null || result.kind !== 'length' || !isFinite(result.value)) return null;
   return result.value;
 }

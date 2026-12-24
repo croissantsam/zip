@@ -772,6 +772,18 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       }
     }
   }
+  var integerMinOneNames = ['column-count', 'orphans', 'widows'];
+  for (var integerIndex = 0; integerIndex < integerMinOneNames.length; integerIndex++) {
+    var integerName = integerMinOneNames[integerIndex]!;
+    var integerPosition = find(items, integerName);
+    if (integerPosition === -1) continue;
+    var integerRaw = String(items[integerPosition]!.value).trim();
+    if (!/^calc\(/i.test(integerRaw)) continue;
+    var integerValue = evaluateCalcNumber(integerRaw, flexCtx, element);
+    if (integerValue !== null) {
+      items[integerPosition]!.value = String(Math.max(1, Math.round(integerValue)));
+    }
+  }
   var flexNumberNames = ['flex-grow', 'flex-shrink'];
   for (var flexNumberIndex = 0; flexNumberIndex < flexNumberNames.length; flexNumberIndex++) {
     var flexNumberName = flexNumberNames[flexNumberIndex]!;
