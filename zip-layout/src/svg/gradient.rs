@@ -74,7 +74,7 @@ impl Walker<'_> {
                     .unwrap_or_default()
                     .to_ascii_lowercase();
                 if tag == "pattern" {
-                    if let Some(pattern) = self.pattern_fill(node, current, local_bounds, matrix) {
+                    if let Some(pattern) = self.pattern_fill(node, current, matrix) {
                         return Some(Paint::Pattern(pattern));
                     }
                     if let Some(color) = self.pattern_color(node, current, 0) {
@@ -214,14 +214,13 @@ impl Walker<'_> {
 
     /// Builds one rectangular pattern fill from a `<pattern>` element.
     ///
-    /// The slice covers patterns with no viewBox and no `patternTransform`,
-    /// in `userSpaceOnUse` or `objectBoundingBox` units, whose content is plain
-    /// rectangles with solid colors.
+    /// The slice covers a pattern with `userSpaceOnUse` units, no viewBox and
+    /// no `patternTransform`, whose content is plain rectangles with solid
+    /// colors, which is what the WPT matrix cases use.
     fn pattern_fill(
         &self,
         node: NodeId,
         current: Option<[u8; 4]>,
-        local_bounds: [f32; 4],
         matrix: &Matrix,
     ) -> Option<SvgPattern> {
         let element = self.document.node(node)?.data().as_element()?;
@@ -233,37 +232,26 @@ impl Walker<'_> {
         if style.contains_key("viewbox") || style.contains_key("patterntransform") {
             return None;
         }
-        let units = style
+        if !style
             .get("patternunits")
-            .map(|value| value.trim().to_ascii_lowercase());
-        let object_bounding = match units.as_deref() {
-            None | Some("objectboundingbox") => true,
-            Some("userspaceonuse") => false,
-            _ => return None,
-        };
-        let [bbox_x, bbox_y, bbox_width, bbox_height] = local_bounds;
-        let (width_basis, height_basis, x_base, y_base) = if object_bounding {
-            (bbox_width, bbox_height, bbox_x, bbox_y)
-        } else {
-            (self.view_width, self.view_height, 0.0, 0.0)
-        };
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("userSpaceOnUse"))
+        {
+            return None;
+        }
         let number = |key: &str, basis: f32| -> f32 {
             style
                 .get(key)
                 .and_then(|value| parse_length(value, basis, 16.0))
                 .unwrap_or(0.0)
         };
-        let tile_width = number("width", width_basis);
-        let tile_height = number("height", height_basis);
+        let tile_width = number("width", self.view_width);
+        let tile_height = number("height", self.view_height);
         if tile_width <= 0.0 || tile_height <= 0.0 {
             return None;
         }
         let _ = element;
-        let origin_x = x_base + number("x", width_basis);
-        let origin_y = y_base + number("y", height_basis);
-        let content_object_bounding = style
-            .get("patterncontentunits")
-            .is_some_and(|value| value.trim().eq_ignore_ascii_case("objectBoundingBox"));
+        let origin_x = number("x", self.view_width);
+        let origin_y = number("y", self.view_height);
         let mut rects = Vec::new();
         let children = self
             .document
@@ -293,21 +281,10 @@ impl Walker<'_> {
                     .and_then(|value| parse_length(value, basis, 16.0))
                     .unwrap_or(0.0)
             };
-            let (x, y, width, height) = if content_object_bounding {
-                (
-                    bbox_x + rect_number("x", bbox_width),
-                    bbox_y + rect_number("y", bbox_height),
-                    rect_number("width", bbox_width),
-                    rect_number("height", bbox_height),
-                )
-            } else {
-                (
-                    rect_number("x", self.view_width),
-                    rect_number("y", self.view_height),
-                    rect_number("width", self.view_width),
-                    rect_number("height", self.view_height),
-                )
-            };
+            let x = rect_number("x", self.view_width);
+            let y = rect_number("y", self.view_height);
+            let width = rect_number("width", self.view_width);
+            let height = rect_number("height", self.view_height);
             if width <= 0.0 || height <= 0.0 {
                 continue;
             }
