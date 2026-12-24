@@ -12,6 +12,28 @@ thread_local! {
     pub(crate) static DOCUMENT_RESOLVING: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Holds the named-property interceptors of forms and documents off.
+///
+/// The receiver guard walks the own properties of a new wrapper with
+/// `Object.getOwnPropertyDescriptor`; without this, each own property of a
+/// document triggers a full named-element scan through the interceptor.
+pub(crate) struct NamedHooksSuspended;
+
+impl NamedHooksSuspended {
+    pub(crate) fn new() -> Self {
+        FORM_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+        DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+        Self
+    }
+}
+
+impl Drop for NamedHooksSuspended {
+    fn drop(&mut self) {
+        FORM_RESOLVING.with(|flag| flag.set(flag.get().saturating_sub(1)));
+        DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get().saturating_sub(1)));
+    }
+}
+
 /// Decrements the form resolving count when the hook returns, on every path.
 pub(crate) struct FormResolving;
 

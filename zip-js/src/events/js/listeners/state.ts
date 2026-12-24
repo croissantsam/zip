@@ -636,7 +636,15 @@ export function reportException(error: unknown, target: unknown) {
 
 export function windowEventIsOurs() {
   var descriptor = Object.getOwnPropertyDescriptor(globalThis, 'event');
-  return descriptor !== undefined && eventAccessor !== null && descriptor.get === eventAccessor.get;
+  if (descriptor === undefined || eventAccessor === null) return false;
+  // The Window receiver guard wraps the accessors of the global; the marker
+  // under the wrapped getter names the getter this module defined.
+  var getter: unknown = descriptor.get;
+  if (getter !== null && (typeof getter === 'object' || typeof getter === 'function')) {
+    var target = (getter as Record<symbol, unknown>)[Symbol.for('zip.guardTarget')];
+    if (target !== undefined) getter = target;
+  }
+  return getter === eventAccessor.get;
 }
 
 // A listener sees the event through the `event` property of its own realm,

@@ -260,7 +260,11 @@ zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
   if (node === null || typeof node !== 'object') return;
   var inputs = [];
   if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
-  if (typeof node.querySelectorAll === 'function') {
+  // A leaf element holds no input, so the query can be skipped.
+  if (
+    (node.nodeType !== 1 || node.firstElementChild !== null) &&
+    typeof node.querySelectorAll === 'function'
+  ) {
     var found = node.querySelectorAll('input');
     for (var index = 0; index < found.length; index += 1) inputs.push(found[index]);
   }
@@ -296,7 +300,10 @@ zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
   }
   var inputs = [];
   if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
-  if (typeof node.querySelectorAll === 'function') {
+  if (
+    (node.nodeType !== 1 || node.firstElementChild !== null) &&
+    typeof node.querySelectorAll === 'function'
+  ) {
     var found = node.querySelectorAll('input');
     for (var index = 0; index < found.length; index += 1) inputs.push(found[index]);
   }

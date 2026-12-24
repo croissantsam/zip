@@ -7,8 +7,8 @@
 
 import { host as zipHost } from 'zip:host';
 import { installReportHook, installWindowEventHooks } from './state';
-import './dispatch';
-import './file-reader';
+import { EventTarget } from './dispatch';
+import { FileReader } from './file-reader';
 import './event';
 import './input-device-capabilities';
 import './ui-events';
@@ -16,6 +16,13 @@ import './event-classes';
 import './node-target';
 import './handlers';
 import './sources';
+
+// The bundle may place `file-reader` before `dispatch`, which replaces
+// `EventTarget.prototype` with an immutable-prototype object. Rebind the
+// FileReader prototype once every module has run.
+if (Object.getPrototypeOf(FileReader.prototype) !== EventTarget.prototype) {
+  Object.setPrototypeOf(FileReader.prototype, EventTarget.prototype);
+}
 
 installReportHook();
 installWindowEventHooks();

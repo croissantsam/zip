@@ -92,7 +92,6 @@ fail dom/events/scrolling/scrollend-event-fires-to-iframe-window.html @dom 0 tes
 fail dom/events/scrolling/scrollend-event-for-user-scroll.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-handler-content-attributes.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
-fail dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
 fail dom/events/scrolling/scrollend-fires-to-text-input.html @dom 0 of 5 tests pass: 0 failed, 5 timed out, harness status 1
 fail dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/visibility-hidden-scrolls.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
@@ -169,7 +168,6 @@ skip dom/nodes/crashtests/multiple-append-mutated-in-unload-document.https.html 
 skip dom/nodes/crashtests/multiple-append-mutated-in-unload.https.html @dom not run: needs HTTPS or server templating
 skip dom/nodes/crashtests/replaceChild-host-including-ancestor-crash.html @dom not run: not a testharness test
 skip dom/nodes/crashtests/replaceWith-blur-cross-document-crash.html @dom not run: not a testharness test
-fail dom/nodes/getElementsByClassName-14.htm @dom 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
 skip dom/nodes/insertBefore-iframe-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/chrome-338071841-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/chrome-433696404-crash.html @dom not run: not a testharness test
@@ -191,13 +189,11 @@ skip dom/nodes/moveBefore/focus-preserve-render.html @dom not run: not a testhar
 fail dom/nodes/moveBefore/focus-preserve.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/form-owner-after-move.html @dom 4 of 28 tests pass: 24 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/fullscreen-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/modal-dialog.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-custom-element-registry.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-display-lock-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-first-letter-detach.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-iframe-crash.html @dom not run: not a testharness test
@@ -209,7 +205,6 @@ skip dom/nodes/moveBefore/moveBefore-input-list-target-removed-crash.html @dom n
 skip dom/nodes/moveBefore/moveBefore-legend-input-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-optgroup-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-out-of-flow-sibling-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/moveBefore-parent-slot-changed-detach.html @dom 2 of 3 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-range-iframe-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-select-hr-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-shadow-inside.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -222,7 +217,6 @@ skip dom/nodes/moveBefore/moveBefore-subframe-count-crash.html @dom not run: not
 fail dom/nodes/moveBefore/pointer-events.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/popover-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/relevant-mutations.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
-fail dom/nodes/moveBefore/role-updates-after-move.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/select-option-optgroup.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/selection-preserve.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
@@ -274,7 +268,6 @@ fail dom/nodes/ParentNode-querySelectorAll-scope-change.html @dom 1 tests, 0 pas
 skip dom/nodes/getElementsByClassNameFrame.htm @dom 0 tests, 0 passed, 0 failed, 0 timed out
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
 fail dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom 4 tests, 1 passed, 3 failed, 0 timed out
-fail dom/nodes/moveBefore/moveBefore-scroll-offset-preserve.html @dom 2 tests, 0 passed, 2 failed, 0 timed out
 fail dom/nodes/moveBefore/nonce.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
 fail dom/nodes/moveBefore/preserve-render-blocking-script.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
 fail dom/observable/tentative/observable-takeUntil.any.js @dom 12 tests, 10 passed, 2 failed, 0 timed out

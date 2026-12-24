@@ -183,8 +183,9 @@ fn target_fragment(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<String>
     .flatten()?;
     // A frame document notes the address of its own frame on its window, and
     // the URL property of that document may still answer about:blank.
-    let global = scope.get_current_context().global(scope);
-    if let Some(value) = crate::js_modules::lookup(scope, "__zipTargetFragment")
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = string(scope, "__zipTargetFragment")
+        && let Some(value) = host.get(scope, key.into())
         && value.is_string()
     {
         let fragment = value.to_rust_string_lossy(scope);
@@ -192,6 +193,14 @@ fn target_fragment(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<String>
             return Some(fragment);
         }
     }
+    let is_page = with_session(|session| session.page == root).unwrap_or(false);
+    if is_page {
+        let url = crate::document_url();
+        if !url.is_empty() {
+            return fragment_of(&url);
+        }
+    }
+    let global = scope.get_current_context().global(scope);
     if let Some(key) = string(scope, "__zipRealmDocumentUrl")
         && let Some(value) = global.get(scope, key.into())
         && value.is_string()

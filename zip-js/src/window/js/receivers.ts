@@ -78,9 +78,6 @@ const OPERATIONS = [
   'blur',
   'stop',
   'postMessage',
-  'addEventListener',
-  'removeEventListener',
-  'dispatchEvent',
   'getComputedStyle',
   'matchMedia',
   'scroll',
@@ -112,25 +109,34 @@ function guardedReceiver(receiver: unknown, name: string): object {
   return target as object;
 }
 
+// The original function behind a guard wrapper, so a module that defined an
+// accessor can still recognize its own getter after the guard pass wrapped it.
+const GUARD_TARGET = Symbol.for('zip.guardTarget');
 function guardGetter(name: string, read: (this: unknown) => unknown) {
-  return function (this: unknown): unknown {
+  const wrapped = function (this: unknown): unknown {
     const target = guardedReceiver(this, name);
     return read.call(target);
   };
+  Object.defineProperty(wrapped, GUARD_TARGET, { value: read });
+  return wrapped;
 }
 
 function guardSetter(name: string, write: (this: unknown, value: unknown) => void) {
-  return function (this: unknown, value: unknown): void {
+  const wrapped = function (this: unknown, value: unknown): void {
     const target = guardedReceiver(this, name);
     write.call(target, value);
   };
+  Object.defineProperty(wrapped, GUARD_TARGET, { value: write });
+  return wrapped;
 }
 
 function guardOperation(name: string, operation: (this: unknown, ...args: unknown[]) => unknown) {
-  return function (this: unknown, ...args: unknown[]): unknown {
+  const wrapped = function (this: unknown, ...args: unknown[]): unknown {
     const target = guardedReceiver(this, name);
     return operation.apply(target, args);
   };
+  Object.defineProperty(wrapped, GUARD_TARGET, { value: operation });
+  return wrapped;
 }
 
 function wrapAccessor(name: string): void {

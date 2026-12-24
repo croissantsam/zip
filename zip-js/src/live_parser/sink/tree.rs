@@ -47,6 +47,10 @@ impl TreeSink for LiveHtmlSink {
         self.document.create_doctype(doctype)
     }
 
+    fn set_quirks(&mut self, quirks: bool) {
+        self.document.set_quirks_mode(quirks);
+    }
+
     fn create_processing_instruction(&mut self, target: &str, data: &str) -> Self::Node {
         self.document.create_processing_instruction(target, data)
     }

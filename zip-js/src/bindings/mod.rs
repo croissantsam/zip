@@ -60,6 +60,7 @@ pub(crate) fn guard_dom_object(scope: &mut PinScope<'_, '_>, object: Local<'_, O
         return;
     }
     let global = scope.get_current_context().global(scope);
+    let _suspended = wrapper::NamedHooksSuspended::new();
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
     let _ = hook

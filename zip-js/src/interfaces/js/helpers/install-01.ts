@@ -379,8 +379,16 @@ zipHost.__zipClickFinish = function (
   }
   if (token.kind === 'checkable' && canceled) {
     // The element stopped being checkable during the dispatch; a canceled
-    // click still puts its checkedness back.
+    // click still puts its checkedness back, and puts back the radio of its
+    // group that the pre-activation step unchecked.
     setChecked(target, token.before, true);
+    if (
+      token.previousChecked !== null &&
+      token.previousChecked !== undefined &&
+      token.previousChecked !== target
+    ) {
+      setChecked(token.previousChecked, true, true);
+    }
     return;
   }
   if (kind === 'follow') {

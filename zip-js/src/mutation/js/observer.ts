@@ -281,11 +281,22 @@ import { windowState } from '../../shared/window-state';
       var pendingSlots = typeof takeSlots === 'function' ? takeSlots() : null;
       // Only the observers with records at the start of this microtask run. A
       // record queued by a callback waits for the next microtask.
-      var snapshot: Array<{ observer: MutationObserverLike; records: MutationRecordState[] }> = [];
+      var snapshot: Array<{
+        observer: MutationObserverLike;
+        records: MutationRecordState[];
+        notify: boolean;
+      }> = [];
       for (var listed = 0; listed < observers.length; listed++) {
         var waiting = observers[listed]!;
-        if (waiting.__records.length === 0) continue;
-        snapshot.push({ observer: waiting, records: waiting.__records });
+        var temporary = waiting.__observations.some(function (observation) {
+          return observation.transient === true;
+        });
+        if (waiting.__records.length === 0 && !temporary) continue;
+        snapshot.push({
+          observer: waiting,
+          records: waiting.__records,
+          notify: waiting.__records.length > 0,
+        });
         waiting.__records = [];
       }
       for (var index = 0; index < snapshot.length; index++) {
@@ -295,6 +306,9 @@ import { windowState } from '../../shared/window-state';
         observer.__observations = observer.__observations.filter(function (observation) {
           return observation.transient !== true;
         });
+        // A removal that queued no record still drops its temporary
+        // registrations, without calling the callback.
+        if (!snapshot[index]!.notify) continue;
         var pending = snapshot[index]!.records;
         try {
           observer.__callback(pending, observer);

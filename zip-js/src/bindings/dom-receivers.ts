@@ -9,11 +9,18 @@ import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
+  // Every node wrapper the guard has seen. A brand check of a genuine
+  // wrapper is then one WeakSet lookup with no host call.
+  const NODE_WRAPPERS = new WeakSet<object>();
+
   function isNode(receiver: unknown): boolean {
+    if (typeof receiver !== 'object' || receiver === null) return false;
+    if (NODE_WRAPPERS.has(receiver)) return true;
     if (
       (zipHost as unknown as { __zipIsNode: (value: unknown) => boolean }).__zipIsNode(receiver) ===
       true
     ) {
+      NODE_WRAPPERS.add(receiver);
       return true;
     }
     // An attribute is a node outside the tree: its wrapper is a script object
@@ -69,9 +76,10 @@ import { host as zipHost } from 'zip:host';
 
   function eventTargetCheck(label: string): (receiver: unknown) => void {
     return function (receiver: unknown): void {
-      if (receiver === null || receiver === undefined || typeof receiver !== 'object') {
-        throwIllegal(receiver, label);
-      }
+      // Window inherits the EventTarget methods, and WebIDL names the window
+      // of the realm for a nullish receiver of a global operation.
+      if (receiver === null || receiver === undefined) return;
+      if (typeof receiver !== 'object') throwIllegal(receiver, label);
       if (isProxy(receiver) && receiver !== globalThis) throwIllegal(receiver, label);
     };
   }
@@ -245,6 +253,13 @@ import { host as zipHost } from 'zip:host';
   host.__zipGuardDomObject = function (object: object): void {
     if (object === null || typeof object !== 'object' || guarded.has(object)) return;
     guarded.add(object);
+    const isNode = Object.prototype.hasOwnProperty.call(object, '__node');
+    if (isNode) NODE_WRAPPERS.add(object);
+    // The accessors of a node wrapper live on its template and stay there; a
+    // per-wrapper pass would read (and call) each of the template getters on
+    // every new node, which makes wrapper creation quadratic. The document
+    // object keeps its own guard.
+    if (isNode && (object as { nodeType?: unknown }).nodeType !== 9) return;
     guardObject(object, nodeCheck('node'));
     if ((object as { nodeType?: unknown }).nodeType === 9) {
       guardDocumentMember(object, 'head');

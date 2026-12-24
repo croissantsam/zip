@@ -83,15 +83,21 @@ pub(crate) fn doctype_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> 
 pub(crate) fn document_get_location(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let global = scope.get_current_context().global(scope);
-    if let Some(key) = string(scope, "location")
-        && let Some(value) = global.get(scope, key.into())
-    {
-        return_value.set(value);
-        return;
+    // A document that is not the active document of its realm (one made by
+    // `new Document()`, `createHTMLDocument` or `DOMParser`) has no Location.
+    let root = root_of_receiver(scope, arguments.holder());
+    let active = root.is_some_and(|root| crate::realm::realm_root_of_document(root) == Some(root));
+    if active {
+        let global = scope.get_current_context().global(scope);
+        if let Some(key) = string(scope, "location")
+            && let Some(value) = global.get(scope, key.into())
+        {
+            return_value.set(value);
+            return;
+        }
     }
     return_value.set(v8::null(scope).into());
 }
@@ -124,8 +130,22 @@ pub(crate) fn document_get_compat_mode(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let noted = noted_string(scope, arguments.holder(), "__zipCompatMode")
-        .unwrap_or_else(|| String::from("CSS1Compat"));
+    // A page document has no noted mode: its parse gives quirks mode when the
+    // HTML parser read no standards doctype. Every other document (created by
+    // a script, or parsed as XML) stays in standards mode.
+    let holder = arguments.holder();
+    let noted = noted_string(scope, holder, "__zipCompatMode").unwrap_or_else(|| {
+        let is_page = crate::bindings::node_from_object(scope, holder)
+            .and_then(|node| crate::with_session(|session| node == session.page))
+            .unwrap_or(false);
+        let quirks = is_page
+            && crate::with_session(|session| session.document.quirks_mode()).unwrap_or(false);
+        if quirks {
+            String::from("BackCompat")
+        } else {
+            String::from("CSS1Compat")
+        }
+    });
     if let Some(value) = string(scope, &noted) {
         return_value.set(value.into());
     }

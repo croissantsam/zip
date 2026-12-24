@@ -38,6 +38,7 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     let root = sink.document.root();
     crate::with_session_mut(|session| {
         session.document = std::mem::replace(&mut sink.document, Document::new());
+        session.page = root;
     });
     sync_parser_forms(scope, &mut sink);
     flush_pending(scope, &mut sink.pending);

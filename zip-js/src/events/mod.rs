@@ -143,12 +143,14 @@ fn realm_global_of(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     // GetFunctionRealm follows bound functions and proxies to their target.
+    // A revoked proxy has no target to follow; its own creation context names
+    // its realm.
     let mut value = arguments.get(0);
-    while let Ok(proxy) = Local::<v8::Proxy>::try_from(value) {
-        if proxy.is_revoked() {
-            return;
+    loop {
+        match Local::<v8::Proxy>::try_from(value) {
+            Ok(proxy) if !proxy.is_revoked() => value = proxy.get_target(scope),
+            _ => break,
         }
-        value = proxy.get_target(scope);
     }
     if let Some(global) = crate::bindings::realm_global_of_value(scope, value) {
         return_value.set(global);

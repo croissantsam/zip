@@ -167,12 +167,21 @@ export function matchesNamespace(element: CollectionNode, namespace: unknown): b
   return actual === String(namespace);
 }
 
-export function matchesClasses(element: CollectionNode, tokens: string[]): boolean {
+export function matchesClasses(
+  element: CollectionNode,
+  tokens: string[],
+  fold: boolean = false,
+): boolean {
   var attribute = element.getAttribute('class');
   if (attribute === null) {
     return false;
   }
   var parts = String(attribute).split(/[\t\n\f\r ]+/);
+  if (fold === true) {
+    for (var part = 0; part < parts.length; part++) {
+      parts[part] = asciiLowercase(parts[part]!);
+    }
+  }
   for (var index = 0; index < tokens.length; index++) {
     if (parts.indexOf(tokens[index]!) === -1) {
       return false;
@@ -234,13 +243,21 @@ export var queries = {
       .filter(function (token: string) {
         return token !== '';
       });
-    return cachedCollection(root, 'class:' + tokens.join(' '), function () {
-      if (tokens.length === 0) {
+    // In quirks mode a class match folds ASCII case; only ASCII folds.
+    var document = (
+      intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')
+    ) as CollectionNode | null;
+    var fold =
+      document !== null && document !== undefined && document.compatMode === 'BackCompat';
+    var wanted = fold ? tokens.map(asciiLowercase) : tokens;
+    var key = 'class:' + (fold ? 'quirks:' : '') + wanted.join(' ');
+    return cachedCollection(root, key, function () {
+      if (wanted.length === 0) {
         return [];
       }
-      return cachedDescendants(root, 'class:' + tokens.join(' '), function () {
+      return cachedDescendants(root, key, function () {
         return descendants(root, function (element) {
-          return matchesClasses(element, tokens);
+          return matchesClasses(element, wanted, fold);
         });
       });
     });

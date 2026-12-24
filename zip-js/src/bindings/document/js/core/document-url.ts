@@ -3,6 +3,12 @@ import type { BaseElementLike, DocumentHostLike } from './types';
 
 export var XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
+var CLONED_BASE_URL = new WeakMap<object, string>();
+
+export function setClonedBaseURL(document: object, base: string): void {
+  CLONED_BASE_URL.set(document, base);
+}
+
 export function documentHref(document: DocumentHostLike): string | null {
   if (typeof document.getElementsByTagName !== 'function') {
     return null;
@@ -32,23 +38,15 @@ export function resolveHref(href: string, base: string): string | null {
   }
 }
 
-interface BaseURLCache {
-  revision: number;
-  value: string;
-}
-
-var BASE_URL_CACHE = new WeakMap<object, BaseURLCache>();
-
 export function documentBaseURL(document: DocumentHostLike): string {
-  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
-    .__zipDocumentRevision;
-  var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
-  var cached = revision !== -1 ? BASE_URL_CACHE.get(document as object) : undefined;
-  if (cached !== undefined && cached.revision === revision) return cached.value;
+  var fallbackNote = document.__zipFallbackBaseURL;
   var fallback = (
-    typeof document.__zipFallbackBaseURL === 'string' ? document.__zipFallbackBaseURL : document.URL
+    typeof fallbackNote === 'string' ? fallbackNote : document.URL
   ) as string;
-  var copied = document.__zipBaseURL;
+  var copied: unknown = CLONED_BASE_URL.get(document as object);
+  if (copied === undefined) {
+    copied = document.__zipBaseURL;
+  }
   var baseFallback = typeof copied === 'string' ? copied : fallback;
   var result = baseFallback;
   if (typeof document.getElementsByTagName === 'function') {
@@ -83,7 +81,5 @@ export function documentBaseURL(document: DocumentHostLike): string {
       break;
     }
   }
-  if (revision !== -1)
-    BASE_URL_CACHE.set(document as object, { revision: revision, value: result });
   return result;
 }

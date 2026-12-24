@@ -1,7 +1,7 @@
 import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 import type { DocumentHostLike } from './types';
-import { documentBaseURL } from './document-url';
+import { documentBaseURL, setClonedBaseURL } from './document-url';
 
 export function installDocumentView(): void {
   // The page document is the document of the window. A document a script makes
@@ -101,7 +101,9 @@ export function installDocumentView(): void {
         if (typeof url === 'string') {
           copy.__zipDocumentURL = url;
         }
-        copy.__zipBaseURL = documentBaseURL(this);
+        var clonedBase = documentBaseURL(this);
+        copy.__zipBaseURL = clonedBase;
+        setClonedBaseURL(copy, clonedBase);
         if (typeof this.__zipFallbackBaseURL === 'string') {
           copy.__zipFallbackBaseURL = this.__zipFallbackBaseURL;
         }

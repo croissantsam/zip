@@ -329,6 +329,19 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   state.freshTrust = false;
   var target = this === null || this === undefined ? globalThis : this;
   if (keyOf(target) === null) return true;
+  // A canceled event whose target is its own retargeted related target
+  // returns false with no listener and clears its target state.
+  var earlyRelated = state.relatedTarget;
+  if (
+    state.canceled &&
+    target === retarget(earlyRelated, target) &&
+    target !== earlyRelated
+  ) {
+    state.target = null;
+    if (earlyRelated !== undefined) state.relatedTarget = null;
+    state.path = [];
+    return false;
+  }
   forwardUsePointerEvent(target, state);
   // Build the event path as the DOM standard says: each item names its
   // invocation target, the shadow-adjusted target of the tree it belongs to
@@ -341,7 +354,11 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   var originalTouches = Array.isArray(state.touchTargetList) ? state.touchTargetList : [];
   var relatedAtTarget = retarget(originalRelated, target);
   var items: EventPathItem[] = [];
-  var clearTargets = false;
+  var clearTargets =
+    (isNode(target) && isShadowRoot(treeRoot(target))) ||
+    (isShadowRoot(originalRelated) &&
+      isNode(target) &&
+      treeRoot(target) === documentTarget);
   // A source-bearing event starts its path at the target even when the
   // source retargets to the target: a button in a shadow tree can target its
   // own host (commandfor, HTML standard). Only the walk outwards stops at the
@@ -404,6 +421,17 @@ export function dispatchEvent(this: unknown, event: EventLike) {
         }
       }
     }
+  } else {
+    // A target that retargets its related target to itself still gets its own
+    // path item, and the path stops at the shadow boundary (DOM standard).
+    appendEventPathItem(
+      items,
+      target,
+      target,
+      relatedAtTarget,
+      retargetTouchTargets(originalTouches, target),
+      false,
+    );
   }
   var path = items.map(function (item) {
     return item.invocationTarget;

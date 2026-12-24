@@ -415,8 +415,18 @@ export function formNamedImages(form: FormNode): FormNode[] {
   return found;
 }
 
+// A member of the form or of its prototype chain wins over a named control,
+// and the interceptor fires on each read of those members.
+function existingFormMember(form: FormNode, name: unknown): boolean {
+  if (typeof name !== 'string') return false;
+  var proto = Object.getPrototypeOf(form) as object | null;
+  if (proto !== null && name in proto) return true;
+  return Object.prototype.hasOwnProperty.call(form, name);
+}
+
 export function formNamedValue(form: FormNode, name: unknown): unknown {
   if (typeof name !== 'string' || name === '') return undefined;
+  if (existingFormMember(form, name)) return undefined;
   var list = formItems(form);
   recordPastNames(form, list);
   for (var index = 0; index < list.length; index++) {

@@ -113,26 +113,73 @@ export function isNamedElementWith(element: CollectionNode, name: unknown): bool
   }
   return false;
 }
-export function documentNamedElements(doc: CollectionNode, name: unknown): CollectionNode[] {
-  return descendants(doc, function (element) {
-    return isNamedElementWith(element, name);
-  });
+interface NamedIndex {
+  revision: number;
+  byName: Map<string, CollectionNode[]>;
+  names: string[];
 }
-export function documentNamedNames(doc: CollectionNode): string[] {
+
+var DOCUMENT_NAMED_INDEX = new WeakMap<object, NamedIndex>();
+
+function namedRevision(): number {
+  var hook = (zipHost as unknown as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
+  return typeof hook === 'function' ? hook() : -1;
+}
+
+// One walk of the document gives every named element for the current
+// revision. The interceptor calls this on each unknown property of the
+// document, so a fresh walk per lookup is quadratic on large documents.
+function namedIndexFor(doc: CollectionNode): NamedIndex {
+  var revision = namedRevision();
+  if (revision !== -1) {
+    var existing = DOCUMENT_NAMED_INDEX.get(doc as object);
+    if (existing !== undefined && existing.revision === revision) {
+      return existing;
+    }
+  }
+  var byName = new Map<string, CollectionNode[]>();
   var names: string[] = [];
+  function add(candidate: string | null | undefined, element: CollectionNode): void {
+    if (typeof candidate !== 'string' || candidate === '') return;
+    if (!isNamedElementWith(element, candidate)) return;
+    var list = byName.get(candidate);
+    if (list === undefined) {
+      list = [];
+      byName.set(candidate, list);
+      names.push(candidate);
+    }
+    if (list[list.length - 1] !== element) list.push(element);
+  }
   var elements = descendants(doc, isNamedElementType);
   for (var index = 0; index < elements.length; index++) {
     var element = elements[index]!;
-    var id = element.getAttribute('id');
-    if (id && isNamedElementWith(element, id) && names.indexOf(id) === -1) {
-      names.push(id);
-    }
-    var name = element.getAttribute('name');
-    if (name && isNamedElementWith(element, name) && names.indexOf(name) === -1) {
-      names.push(name);
-    }
+    add(element.getAttribute('id'), element);
+    add(element.getAttribute('name'), element);
   }
-  return names;
+  var built: NamedIndex = { revision: revision, byName: byName, names: names };
+  if (revision !== -1) {
+    DOCUMENT_NAMED_INDEX.set(doc as object, built);
+  }
+  return built;
+}
+
+// A member of the document or of its prototype chain wins over a named
+// element, and the interceptor fires on each read of those members.
+export function existingMember(object: object, name: unknown): boolean {
+  if (typeof name !== 'string') return false;
+  var proto = Object.getPrototypeOf(object) as object | null;
+  if (proto !== null && name in proto) return true;
+  return Object.prototype.hasOwnProperty.call(object, name);
+}
+
+export function documentNamedElements(doc: CollectionNode, name: unknown): CollectionNode[] {
+  if (typeof name !== 'string' || name === '') return [];
+  if (existingMember(doc as object, name)) return [];
+  var list = namedIndexFor(doc).byName.get(name);
+  return list === undefined ? [] : list;
+}
+export function documentNamedNames(doc: CollectionNode): string[] {
+  return namedIndexFor(doc).names.slice();
 }
 export function documentNamedCollection(doc: CollectionNode, name: string): object {
   var perDocument = DOCUMENT_NAMED_COLLECTIONS.get(doc);
