@@ -307,8 +307,13 @@ export function invoke(
         zipHost.__zipClickInProgress !== null && zipHost.__zipClickInProgress !== undefined;
       // A click finishes its activation behavior after the dispatch, so its
       // microtasks wait until the checkedness of the control is final.
+      var nestedAbort = typeof zipHost.__zipAbortDepth === 'number' && zipHost.__zipAbortDepth > 1;
+      var reportingError =
+        typeof zipHost.__zipReportInProgress === 'number' && zipHost.__zipReportInProgress > 0;
       if (
         !clickInProgress &&
+        !nestedAbort &&
+        !reportingError &&
         state.type !== 'click' &&
         typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function'
       ) {

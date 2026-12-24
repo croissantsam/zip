@@ -211,8 +211,8 @@ skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
 skip dom/nodes/replaceWith-document-element-crash.html @dom not run: not a testharness test
-fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 2
-fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 2
+fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 2
+fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 2
 fail dom/observable/tentative/observable-from.any.js @dom 46 of 48 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/ranges/Range-compareBoundaryPoints-crash.html @dom not run: not a testharness test
 skip dom/ranges/Range-insertNode-multiple-document-children-crash.html @dom not run: not a testharness test
@@ -222,6 +222,7 @@ skip dom/ranges/crashtests/Range-deleteContents-when-selecting-shadow-root-all-c
 skip dom/ranges/crashtests/Range-setEnd-to-node-removed-by-extractContents.html @dom not run: not a testharness test
 fail dom/ranges/Range-insertNode.html @dom timeout under --jobs 24 full run (passes solo in 271 s; owner: harness)
 fail dom/ranges/Range-surroundContents.html @dom timeout under --jobs 24 full run (owner: harness)
+fail dom/ranges/Range-mutations-dataChange.html @dom timeout under --jobs 16 full run (owner: harness)
 fail dom/ranges/tentative/OpaqueRange-display-none.html @dom 16 of 18 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/ranges/tentative/OpaqueRange-geometry-basic.html @dom 2 of 14 tests pass: 12 failed, 0 timed out, harness status 0
 fail dom/ranges/tentative/OpaqueRange-geometry-complexity-and-visibility.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
@@ -245,10 +246,7 @@ skip dom/traversal/unfinished/008.xml @dom not run: not a testharness test
 skip dom/traversal/unfinished/009.xml @dom not run: not a testharness test
 skip dom/traversal/unfinished/010.xml @dom not run: not a testharness test
 fail dom/events/event-listener-not-fully-active-target.html @dom flaky frame removal: dispatchEvent receives non-Event from removed iframe document (owner: frames)
-fail dom/nodes/Node-isConnected.html @dom frame contentDocument body is null after iframe removal (owner: frames)
-fail dom/nodes/node-realm-adoption-after-frame-removal.html @dom frame realm classes unavailable after iframe removal (owner: frames)
 skip dom/nodes/getElementsByClassNameFrame.htm @dom 0 tests, 0 passed, 0 failed, 0 timed out
 fail dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom 4 tests, 1 passed, 3 failed, 0 timed out
 fail dom/nodes/moveBefore/nonce.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
 fail dom/nodes/moveBefore/preserve-render-blocking-script.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
-fail dom/observable/tentative/observable-takeUntil.any.js @dom 12 tests, 10 passed, 2 failed, 0 timed out

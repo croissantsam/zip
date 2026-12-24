@@ -105,26 +105,36 @@ const ABORT: &str = r#"
   }
 
   function fireAbort(signals) {
-    for (var index = 0; index < signals.length; index += 1) {
-      var signal = signals[index];
-      var state = stateOf(signal);
-      // The algorithms of the signal run first, then its abort event.
-      var algorithms = state.algorithms;
-      state.algorithms = [];
-      for (var step = 0; step < algorithms.length; step += 1) {
-        if (algorithms[step].removed) continue;
-        // An exception thrown by an abort algorithm reaches the caller of
-        // `abort()`; the suite checks that an iterator whose `return()` fails.
-        algorithms[step].run();
+    // An abort can start another abort from an algorithm or from an event
+    // listener. The event dispatch layer reads this depth and skips its
+    // microtask checkpoint while an abort runs inside another abort: the
+    // stack is not empty, so no checkpoint may run before the teardowns of
+    // the outer subscription.
+    zipHost.__zipAbortDepth = (zipHost.__zipAbortDepth || 0) + 1;
+    try {
+      for (var index = 0; index < signals.length; index += 1) {
+        var signal = signals[index];
+        var state = stateOf(signal);
+        // The algorithms of the signal run first, then its abort event.
+        var algorithms = state.algorithms;
+        state.algorithms = [];
+        for (var step = 0; step < algorithms.length; step += 1) {
+          if (algorithms[step].removed) continue;
+          // An exception thrown by an abort algorithm reaches the caller of
+          // `abort()`; the suite checks that an iterator whose `return()` fails.
+          algorithms[step].run();
+        }
+        if (state.aborted === false) continue;
+        var event = new (zipHost.__zipEventClass || globalThis.Event)('abort');
+        // The agent aborts a signal, so its event is trusted.
+        var window_state = globalThis[Symbol.for('zip.window.state')];
+        if (window_state !== undefined && window_state !== null && typeof window_state.trustEvent === 'function') {
+          window_state.trustEvent(event);
+        }
+        signal.dispatchEvent(event);
       }
-      if (state.aborted === false) continue;
-      var event = new (zipHost.__zipEventClass || globalThis.Event)('abort');
-      // The agent aborts a signal, so its event is trusted.
-      var window_state = globalThis[Symbol.for('zip.window.state')];
-      if (window_state !== undefined && window_state !== null && typeof window_state.trustEvent === 'function') {
-        window_state.trustEvent(event);
-      }
-      signal.dispatchEvent(event);
+    } finally {
+      zipHost.__zipAbortDepth = (zipHost.__zipAbortDepth || 1) - 1;
     }
   }
 
