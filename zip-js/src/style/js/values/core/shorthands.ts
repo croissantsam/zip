@@ -310,15 +310,40 @@ function splitTopLevel(text: string, operators: string): string[] {
     var ch = text.charAt(index);
     if (ch === '(') depth++;
     else if (ch === ')' && depth > 0) depth--;
-    if (depth === 0 && operators.indexOf(ch) !== -1 && current !== '') {
-      parts.push(current);
-      current = ch === ',' ? '' : ch;
-      continue;
+    if (depth === 0 && operators.indexOf(ch) !== -1) {
+      var trimmedCurrent = current.trim();
+      var unarySign = false;
+      if (ch === '+' || ch === '-') {
+        var previous = index - 1;
+        while (previous >= 0 && /\s/.test(text.charAt(previous))) previous--;
+        if (previous < 0 || '+-*/(,'.indexOf(text.charAt(previous)) !== -1) {
+          unarySign = true;
+        }
+      }
+      if (trimmedCurrent !== '' && !unarySign) {
+        parts.push(current);
+        current = ch === ',' ? '' : ch;
+        continue;
+      }
     }
     current += ch;
   }
   if (current !== '') parts.push(current);
   return parts;
+}
+
+var ANGLE_UNITS = /^(?:deg|rad|grad|turn)$/;
+var TIME_UNITS = /^(?:s|ms)$/;
+var RESOLUTION_UNITS = /^(?:x|dppx|dpi|dpcm)$/;
+
+function dimensionType(unit: string): string | null {
+  if (unit === '') return 'number';
+  if (unit === '%') return 'percentage';
+  if (isLengthUnit(unit)) return 'length';
+  if (ANGLE_UNITS.test(unit)) return 'angle';
+  if (TIME_UNITS.test(unit)) return 'time';
+  if (RESOLUTION_UNITS.test(unit)) return 'resolution';
+  return null;
 }
 
 function expressionType(inner: string): string | null {
@@ -337,14 +362,13 @@ function expressionType(inner: string): string | null {
       while (factor.charAt(0) === '*' || factor.charAt(0) === '/') {
         factor = factor.slice(1).trim();
       }
+      while (factor.charAt(0) === '+' || factor.charAt(0) === '-') {
+        factor = factor.slice(1).trim();
+      }
       var factorType: string | null;
       var numeric = numericToken(factor);
       if (numeric !== null) {
-        var unit = numeric[2]!.toLowerCase();
-        if (unit === '') factorType = 'number';
-        else if (unit === '%') factorType = 'percentage';
-        else if (isLengthUnit(unit)) factorType = 'length';
-        else factorType = null;
+        factorType = dimensionType(numeric[2]!.toLowerCase());
       } else if (/^(?:nan|infinity)$/i.test(factor)) {
         factorType = 'number';
       } else if (factor.charAt(0) === '(' && factor.charAt(factor.length - 1) === ')') {
@@ -390,15 +414,7 @@ export function mathType(token: string): string | null {
     var common: string | null = null;
     for (var argIndex = 0; argIndex < args.length; argIndex++) {
       var arg = args[argIndex]!.trim();
-      var argType = numericToken(arg) === null ? mathType(arg) : 'length';
-      var numericArg = numericToken(arg);
-      if (numericArg !== null) {
-        var argUnit = numericArg[2]!.toLowerCase();
-        if (argUnit === '') argType = 'number';
-        else if (argUnit === '%') argType = 'percentage';
-        else if (isLengthUnit(argUnit)) argType = 'length';
-        else argType = null;
-      }
+      var argType = expressionType(arg);
       if (common === null) common = argType;
       else common = combineSum(common, argType);
       if (common === null) return null;

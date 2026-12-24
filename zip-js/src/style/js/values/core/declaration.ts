@@ -492,6 +492,88 @@ function checkOutlineOffset(text: string): string | null {
 
 // `scale` takes `none`, one to three numbers or percentages. A math function
 // with constant arguments folds to its numeric value in `calc()`.
+// Time properties accept a time or a math function of time. Only a math value
+// is normalized here; other values keep the previous pass-through behavior.
+function checkTimeMath(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (!/(?:calc|min|max|clamp)\(/i.test(text)) return text;
+  if (!balanced(text) || text.charAt(text.length - 1) !== ')') return null;
+  if (mathType(text) !== 'time') return null;
+  return canonicalMathValue(text);
+}
+
+function rewriteResolutionMath(text: string): string | null {
+  var out = '';
+  var index = 0;
+  while (index < text.length) {
+    var ch = text.charAt(index);
+    if (ch === '"' || ch === "'") {
+      var end = index + 1;
+      while (end < text.length && text.charAt(end) !== ch) {
+        if (text.charAt(end) === '\\') end++;
+        end++;
+      }
+      if (end < text.length) end++;
+      out += text.slice(index, end);
+      index = end;
+      continue;
+    }
+    if (/[a-z-]/i.test(ch) && (index === 0 || !/[a-z0-9-]/i.test(text.charAt(index - 1)))) {
+      var nameMatch = /^[a-z][a-z0-9-]*/i.exec(text.slice(index));
+      if (nameMatch !== null && text.charAt(index + nameMatch[0].length) === '(') {
+        var lowerName = nameMatch[0].toLowerCase();
+        if (
+          lowerName === 'calc' ||
+          lowerName === 'min' ||
+          lowerName === 'max' ||
+          lowerName === 'clamp'
+        ) {
+          var depth = 0;
+          var close = index + nameMatch[0].length;
+          for (; close < text.length; close++) {
+            var symbol = text.charAt(close);
+            if (symbol === '(') depth++;
+            else if (symbol === ')') {
+              depth--;
+              if (depth === 0) break;
+            }
+          }
+          if (close < text.length) {
+            var token = text.slice(index, close + 1);
+            if (balanced(token) && mathType(token) === 'resolution') {
+              var canonical = canonicalMathValue(token);
+              if (canonical === null) return null;
+              out += canonical;
+              index = close + 1;
+              continue;
+            }
+          }
+        }
+      }
+      if (nameMatch === null) {
+        out += ch;
+        index++;
+      } else {
+        out += nameMatch[0];
+        index += nameMatch[0].length;
+      }
+      continue;
+    }
+    out += ch;
+    index++;
+  }
+  return out;
+}
+
+// `background-image` keeps its written value, but a resolution math function
+// inside `image-set()` serializes in canonical form.
+function prepareBackgroundImage(text: string): string | null {
+  if (!/(?:calc|min|max|clamp)\(/i.test(text)) return text;
+  return rewriteResolutionMath(text);
+}
+
 function checkScale(text: string): string | null {
   var lower = text.toLowerCase();
   if (WIDE_KEYWORDS[lower] === true) return lower;
@@ -554,6 +636,15 @@ export function prepareDeclaration(
     var mathKeyword = text.toLowerCase();
     return mathKeyword === 'normal' || mathKeyword === 'compact' ? mathKeyword : null;
   }
+  if (
+    name === 'animation-duration' ||
+    name === 'animation-delay' ||
+    name === 'transition-duration' ||
+    name === 'transition-delay'
+  ) {
+    return checkTimeMath(text);
+  }
+  if (name === 'background-image') return prepareBackgroundImage(text);
   if (name === 'outline-offset') return checkOutlineOffset(text);
   if (name === 'scale') return checkScale(text);
   if (name === 'zoom') return checkZoom(text);

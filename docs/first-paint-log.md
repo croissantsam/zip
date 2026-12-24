@@ -953,3 +953,27 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `calc-invalid-parsing`, `signs-abs-serialize`, `signs-abs-computed`,
   `round-mod-rem-serialize`, `round-mod-rem-computed` and
   `calc-complex-unresolved-serialize` stay green.
+
+- Infinity and NaN in math values (2026-12-24): the math serializer folds
+  `NaN` and `infinity` through products, sums, division, `min()`, `max()` and
+  `clamp()`, and serializes a non-finite dimension as `NaN * 1px` or
+  `infinity * 1deg` in canonical units (`px`, `deg`, `s`, `dppx`, with `x`
+  mapped to `dppx`). `mathType()` classifies time, angle and resolution
+  units, splits unary signs correctly and types `min()`/`max()` arguments by
+  expression. `animation-duration` and the other time properties validate and
+  serialize time math, `background-image` canonicalizes resolution math inside
+  `image-set()`, and `rotate()` serializes infinite angles in canonical form
+  and accepts `min()`, `max()` and `clamp()`. Focused runs:
+  `css/css-values/calc-infinity-nan-serialize-angle.html` (30/30),
+  `calc-infinity-nan-serialize-length.html` (41/41),
+  `calc-infinity-nan-serialize-number.html` (31/31),
+  `calc-infinity-nan-serialize-resolution.html` (29/29),
+  `calc-infinity-nan-serialize-time.html` (29/29) and
+  `minmax-angle-serialize.html` (38/38) pass whole, and their six recorded
+  lines are removed from `wpt.css.expectations`. `calc-serialization*`,
+  `calc-dimension-serialization-order`, `calc-numbers`, `calc-integer`,
+  `calc-invalid-parsing`, `calc-complex-unresolved-serialize`,
+  `signs-abs-serialize`, `signs-abs-computed`, `round-mod-rem-serialize`,
+  `round-mod-rem-computed`, `acos-asin-atan-atan2-serialize`,
+  `sin-cos-tan-serialize`, `sin-cos-tan-invalid`, `minmax-angle-invalid` and
+  `css/css-flexbox/parsing` stay green.

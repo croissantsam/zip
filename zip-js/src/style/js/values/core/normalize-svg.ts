@@ -73,7 +73,7 @@ export function parseTransformList(text: unknown, mode: string): string | null {
   var rotateMath = /^rotate\(\s*([\s\S]*?)\s*\)$/i.exec(source);
   if (
     rotateMath !== null &&
-    /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
+    /(?:^|[(\s,])(?:calc|min|max|clamp|abs|sign|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
       rotateMath[1]!,
     )
   ) {
@@ -97,6 +97,11 @@ export function parseTransformList(text: unknown, mode: string): string | null {
         );
       }
       if (isNaN(rotateDegrees)) return 'rotate(calc(NaN * 1deg))';
+      if (!isFinite(rotateDegrees)) {
+        return rotateDegrees > 0
+          ? 'rotate(calc(infinity * 1deg))'
+          : 'rotate(calc(-infinity * 1deg))';
+      }
       return 'rotate(calc(' + fmtNum(rotateDegrees) + 'deg))';
     }
   }

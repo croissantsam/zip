@@ -6184,11 +6184,6 @@ fail css/css-values/calc-in-color-001.html @wpt.css 1 tests, 0 passed, 1 failed,
 fail css/css-values/calc-in-font-feature-settings.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-values/calc-in-media-queries-with-mixed-units.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.6s
 fail css/css-values/calc-infinity-nan-computed.html @wpt.css 73 tests, 0 passed, 73 failed, 0 timed out, 0.4s
-fail css/css-values/calc-infinity-nan-serialize-angle.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
-fail css/css-values/calc-infinity-nan-serialize-length.html @wpt.css 41 tests, 0 passed, 41 failed, 0 timed out, 0.3s
-fail css/css-values/calc-infinity-nan-serialize-number.html @wpt.css 31 tests, 3 passed, 28 failed, 0 timed out, 0.3s
-fail css/css-values/calc-infinity-nan-serialize-resolution.html @wpt.css 29 tests, 0 passed, 29 failed, 0 timed out, 0.4s
-fail css/css-values/calc-infinity-nan-serialize-time.html @wpt.css 29 tests, 0 passed, 29 failed, 0 timed out, 0.3s
 fail css/css-values/calc-linear-radial-conic-gradient-001.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-values/calc-mix-computed.tentative.html @wpt.css 53 tests, 0 passed, 53 failed, 0 timed out, 0.3s
 fail css/css-values/calc-mix-invalid.tentative.html @wpt.css not triaged
@@ -6286,7 +6281,6 @@ fail css/css-values/lh-unit-004.html @wpt.css 1 tests, 0 passed, 1 failed, 0 tim
 fail css/css-values/lh-unit-005.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail css/css-values/line-break-ch-unit.html @wpt.css 194 tests, 0 passed, 194 failed, 0 timed out, 24.1s
 fail css/css-values/minmax-angle-computed.html @wpt.css 32 tests, 0 passed, 32 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-angle-serialize.html @wpt.css 38 tests, 0 passed, 38 failed, 0 timed out, 0.3s
 fail css/css-values/minmax-integer-computed.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-values/minmax-length-computed.html @wpt.css 80 tests, 0 passed, 80 failed, 0 timed out, 0.4s
 fail css/css-values/minmax-length-invalid.html @wpt.css not triaged
