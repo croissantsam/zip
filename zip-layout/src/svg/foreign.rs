@@ -76,7 +76,7 @@ pub(crate) fn fill_foreign(
             height: Some(request.height),
             owner: crate::ContainingBlock::Viewport,
         };
-        layout_children(
+        let children_height = layout_children(
             document,
             request.node,
             styles,
@@ -85,6 +85,25 @@ pub(crate) fn fill_foreign(
             containing,
             &mut flow,
         );
+        let empty = crate::float::Floats::new();
+        crate::text::layout_inline_in(
+            crate::text::InlineContent {
+                document,
+                styles,
+                node: request.node,
+                x: 0.0,
+                y: children_height,
+                width: request.width,
+                fonts,
+                images: Some(image_sizes),
+            },
+            containing,
+            &empty,
+            &empty,
+            None,
+            &mut flow,
+        );
+        foreign.blend_mode = crate::style::blend_mode(styles.get(request.node));
         foreign.layout = Box::new(Layout {
             children: boxes,
             text: runs,

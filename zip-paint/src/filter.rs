@@ -352,7 +352,7 @@ fn hue_rotate(color: [f32; 3], degrees: f32) -> [f32; 3] {
 }
 
 /// Blends source over backdrop with one blend mode, straight alpha.
-fn blend_color(mode: BlendMode, source: [u8; 4], backdrop: [u8; 4]) -> [u8; 4] {
+pub(crate) fn blend_color(mode: BlendMode, source: [u8; 4], backdrop: [u8; 4]) -> [u8; 4] {
     if mode == BlendMode::Normal || source[3] == 0 {
         return source;
     }

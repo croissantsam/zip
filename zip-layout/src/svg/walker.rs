@@ -107,7 +107,7 @@ impl Walker<'_> {
         };
         let matrix = parent_matrix.multiply(&local);
         let saved_clip = self.clip;
-        if let Some(bounds) = self.clip_path_bounds(&style, &matrix, font) {
+        if let Some(bounds) = self.clip_path_bounds(&tag, &style, &matrix, font) {
             self.clip = intersect_clip(self.clip, bounds);
         }
         let saved_outline = self.clip_outline.clone();

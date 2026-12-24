@@ -113,7 +113,12 @@ fn paint_foreign(
             let Some(under) = image.pixel(x, y) else {
                 continue;
             };
-            image.set_pixel(x, y, blend(source, under));
+            let composed = if foreign.blend_mode == zip_layout::BlendMode::Normal {
+                blend(source, under)
+            } else {
+                crate::filter::blend_color(foreign.blend_mode, source, under)
+            };
+            image.set_pixel(x, y, composed);
         }
     }
 }

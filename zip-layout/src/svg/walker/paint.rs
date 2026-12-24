@@ -77,7 +77,7 @@ impl Walker<'_> {
         let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
         let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
         match tag {
-            "rect" => {
+            "rect" | "foreignobject" => {
                 let width = property(style, "width", self.view_width, font).unwrap_or(0.0);
                 let height = property(style, "height", self.view_height, font).unwrap_or(0.0);
                 [x, y, width, height]
@@ -137,6 +137,7 @@ impl Walker<'_> {
     /// Returns the world bounds of a rectangular `clip-path` reference, if any.
     pub(super) fn clip_path_bounds(
         &self,
+        tag: &str,
         style: &HashMap<String, String>,
         matrix: &Matrix,
         font: f32,
@@ -152,12 +153,20 @@ impl Walker<'_> {
             return None;
         }
         let clip_style = style_of(self.document, node, self.rules, None, None);
-        if clip_style
+        let object_box = clip_style
             .get("clippathunits")
-            .is_some_and(|units| units.trim().eq_ignore_ascii_case("objectBoundingBox"))
-        {
-            return None;
-        }
+            .is_some_and(|units| units.trim().eq_ignore_ascii_case("objectBoundingBox"));
+        let bounding = if object_box {
+            if !matches!(
+                tag,
+                "rect" | "foreignobject" | "circle" | "ellipse" | "line" | "polyline" | "polygon"
+            ) {
+                return None;
+            }
+            self.element_box(tag, style, font)
+        } else {
+            [0.0, 0.0, 0.0, 0.0]
+        };
         let children = self
             .document
             .node(node)
@@ -181,10 +190,16 @@ impl Walker<'_> {
             if rect_style.contains_key("clip-path") {
                 continue;
             }
-            let x = property(&rect_style, "x", self.view_width, font).unwrap_or(0.0);
-            let y = property(&rect_style, "y", self.view_height, font).unwrap_or(0.0);
-            let width = property(&rect_style, "width", self.view_width, font).unwrap_or(0.0);
-            let height = property(&rect_style, "height", self.view_height, font).unwrap_or(0.0);
+            let mut x = property(&rect_style, "x", self.view_width, font).unwrap_or(0.0);
+            let mut y = property(&rect_style, "y", self.view_height, font).unwrap_or(0.0);
+            let mut width = property(&rect_style, "width", self.view_width, font).unwrap_or(0.0);
+            let mut height = property(&rect_style, "height", self.view_height, font).unwrap_or(0.0);
+            if object_box {
+                x = bounding[0] + x * bounding[2];
+                y = bounding[1] + y * bounding[3];
+                width *= bounding[2];
+                height *= bounding[3];
+            }
             if width <= 0.0 || height <= 0.0 {
                 continue;
             }

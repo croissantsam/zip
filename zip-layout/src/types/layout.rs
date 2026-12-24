@@ -1,6 +1,6 @@
 //! The page layout record and the SVG shape types.
 
-use super::box_model::{BlockBox, Rule};
+use super::box_model::{BlendMode, BlockBox, Rule};
 use super::text::TextRun;
 
 /// The boxes of one page.
@@ -141,6 +141,8 @@ pub struct SvgForeign {
     pub clip: Option<[f32; 4]>,
     /// Group opacity of the foreignObject element.
     pub opacity: f32,
+    /// `mix-blend-mode` of the foreignObject group.
+    pub blend_mode: BlendMode,
 }
 
 impl Default for SvgForeign {
@@ -150,6 +152,7 @@ impl Default for SvgForeign {
             matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             clip: None,
             opacity: 1.0,
+            blend_mode: BlendMode::Normal,
         }
     }
 }
