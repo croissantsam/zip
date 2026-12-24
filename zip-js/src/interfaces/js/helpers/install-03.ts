@@ -10,7 +10,7 @@ import {
   indexError,
 } from './form-state';
 import type { El } from './focus-inert';
-import { define } from './interfaces-core';
+import { define, htmlInterface } from './interfaces-core';
 import { getter, setter } from './focus-helpers';
 import { optionTextOf } from './form-controls';
 import { childElementsOf, isHtmlTag, optionSelected, tableCollection } from './select-tables';
@@ -28,8 +28,11 @@ import {
 } from './select-output';
 
 // `HTMLTitleElement.text` is the text of the direct text children only, so
-// a comment or an element child does not add to it.
-getter(Element.prototype, 'text', function () {
+// a comment or an element child does not add to it. It lives on the HTML
+// title prototype, not on `Element.prototype`, so SVG elements do not get a
+// `text` member.
+var titlePrototype = htmlInterface('HTMLTitleElement').prototype;
+getter(titlePrototype, 'text', function () {
   if (!isHtmlTag(this, 'title')) return undefined;
   var text = '';
   var children = this.childNodes;
@@ -42,7 +45,7 @@ getter(Element.prototype, 'text', function () {
   return text;
 });
 
-setter(Element.prototype, 'text', function (value) {
+setter(titlePrototype, 'text', function (value) {
   if (!isHtmlTag(this, 'title')) return;
   while (this.firstChild !== null && this.firstChild !== undefined) {
     this.removeChild(this.firstChild);

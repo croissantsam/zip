@@ -277,7 +277,12 @@ export var ACTIVE_KEY = Symbol.for('zip.dom.focus.active');
 
 export function defaultActive(document: Doc) {
   if (document === null || document === undefined) return undefined;
-  return document.body !== null && document.body !== undefined ? document.body : null;
+  if (document.body !== null && document.body !== undefined) return document.body;
+  // An XML document such as an SVG root has no body; the document element is
+  // the fallback active element.
+  return document.documentElement !== null && document.documentElement !== undefined
+    ? document.documentElement
+    : null;
 }
 
 export var FOCUS_SCROLL_SUPPRESS = 0;

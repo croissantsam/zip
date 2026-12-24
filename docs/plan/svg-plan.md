@@ -7,6 +7,8 @@ agents. Each step changes one behavior, runs the cases that cover it, and
 updates the record. The rules of [`07-testing.md`](../07-testing.md) (§16) apply:
 the suite is the test, no case is edited, and the numbers come from a run.
 For a faster loop, see [`svg-speed-plan.md`](svg-speed-plan.md).
+For the remaining work to 100 % of the scored files, see
+[`svg-100-plan.md`](svg-100-plan.md).
 
 ## Where SVG stands
 

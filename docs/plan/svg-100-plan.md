@@ -1,0 +1,199 @@
+# The svg 100 % continuation plan
+
+[`svg-plan.md`](svg-plan.md) and [`svg-speed-plan.md`](svg-speed-plan.md) built
+the SVG interfaces, the SMIL timeline, the CSS properties, the root `.svg`
+layout and paint slice, and the reftest runner. This plan carries the remaining
+`svg/` work to 100 % of its scored files. The test rules stay in §16
+([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
+changes, every count comes from a run, and reftests run only in CI.
+
+## Status
+
+Recorded on 2026-12-22 at pin `3d7a5a5`
+(`docs/conformance/svg.md`, `tests/zip-expectations/wpt.svg.expectations`,
+`tests/zip-expectations/wpt.svg-reftest.expectations`):
+
+- `svg/`: **1,587 scored test files: 1,326 pass, 105 fail, 156 skip,
+  0 not run.** 261 files remain (16.4 % of the area).
+- Harness (`zip-wpt-harness -- svg`): 844 scored files — 828 pass, 14 fail,
+  2 skip. The 15th `fail` line, `svg/idlharness.window.js`, is a `.js` file
+  and is outside the test-file score.
+- Reftests (`zip-wpt-reftest --filter svg`): 743 scored files — 498 pass,
+  91 fail, 154 skip.
+- The 513 `svg/import/*-manual.svg` files and the other manual or support
+  files are outside the score. They stay skips with a reason.
+
+Take every number from a new run before using it. Do not trust this page
+after the first commit.
+
+## What 100 % means
+
+- Every scored `svg/` test file passes whole: 1,587 pass, 0 fail, 0 skip.
+- A reftest skip with a reason (`both pages paint the same color`, `a page
+  runs a script`, `a page holds an element the engine cannot paint: <iframe>`)
+  is not a pass. Each skip becomes either a rendered comparison that passes or
+  a written limit in `docs/conformance/gaps.md` for something no engine can
+  render (for example a manual-only file). The 89 blank/blank skips must be
+  triaged into honest blanks versus missing paint.
+- No file is made to pass by editing the case or by weakening the comparison.
+
+## Ownership
+
+| Cluster | Crate / tool |
+|---|---|
+| Hit testing and geometry | `zip-js/src/svg/geometry*.ts` |
+| Reftest comparison, resource inlining, skip reasons | `tests/tools/wpt-reftest` |
+| Reftest server templates (`{{hosts[alt][]}}`, `https`) | `tests/tools/wpt-reftest` |
+| XML / SVG document parsing | `zip-dom`, `third-party/dom-tree` |
+| SVG layout, walker, text, filters | `zip-layout/src/svg/` |
+| SVG paint, masks, clipping, blending, gradients, patterns | `zip-paint/src/svg*.rs`, `zip-paint/src/filter/svg.rs` |
+| Image resources inside SVG (`<image>`, `<img>`, data URLs) | `zip-engine/src/svg_image.rs`, `zip-engine/src/svg_resources.rs` |
+| Scripted SVG reftests, load events | `zip-js`, `zip-engine`, `tests/tools/wpt-reftest` |
+
+No `zip-ffi`, `zip-shell` or other brick work is planned. A brick change goes
+in the brick, suite first.
+
+## Phase 0 — baseline and triage (do first)
+
+Goal: turn the 261 remaining files into named causes, one line per file.
+
+1. Settle the tree on a branch. Run the full `svg/` harness with the default
+   worker count; run the full `svg/` reftest in CI (`gh workflow run`). Store
+   both results files and take the counts from them.
+2. Name the 2 scored harness skips and the 2 harness files that fail on
+   timing under load (`stroke-dasharray-composition`,
+   `correct-events-for-short-animations-with-syncbases` if they appear again).
+   Keep a timing-sensitive file out of the work list; it is rerun alone.
+3. Triage the 154 reftest skips, grouped by reason:
+   - 89 `both pages paint the same color`: render a sample with
+     `--fail-causes` and split them into honest blanks (zero size, zero
+     radius, `display:none`) and missing-paint cases. Write the feature each
+     missing-paint case needs.
+   - 24 `a page runs a script`: read the first error or the pending promise of
+     each file. Most need one SVG interface or a resource `load` event.
+   - 11 `<iframe>`, 8 `<image>`, 4 `<object>`, 2 `<embed>`, 2 `<canvas>`,
+     8 `url()`, 5 templated HTTPS resources, 1 missing reference.
+4. Append the triage table to this plan. A skip without a named cause is not
+   a plan item.
+5. Update `docs/conformance/svg.md`, the global row in
+   `docs/conformance/README.md` and the expectation files only if the run
+   differs from the record.
+
+Gate: the 261 remaining files each have either a cluster id below or an
+honest blank reason.
+
+## Phase 1 — harness failures (14 files, no layout needed)
+
+These live in `zip-js` and close without the paint work. Work file by file,
+one branch per group.
+
+1. **Hit testing (10 files)**: `non-scaling-stroke-ancestor-transform-change-hittest`,
+   `svg-pointer-events-bbox`, `svg-root-border-radius`, `svg-small-big-path`,
+   `text-hittest-001/002/003`, `disabled-shapes-not-hit`,
+   `shapes-clip-path`, `stroke-dashes-hit-at-high-scale`.
+   Shared cause expected in `zip-js/src/svg/geometry_hit_stroke.ts` and
+   `geometry_clip.ts`: non-scaling stroke under an ancestor transform, hit
+   boxes, dashed strokes at high scale, CSS `clip-path` and root
+   `border-radius`.
+2. **Never-rendered descendants** (`render/never-rendered-element-descendants`):
+   `render` inheritance and `display:none` in referenced content.
+3. **`historical.html`**: the remaining attribute or interface checks (1 of 68
+   at the last note).
+4. **`autofocus-attribute.svg`** and
+   **`range-getboundingclientrect-scaled.html`**: focus on load and scaled
+   client rects.
+5. **`idlharness.window.js`**: keep green; it is a checklist even though it is
+   outside the score.
+6. The 2 scored harness skips: fix the reason or record it.
+
+Gate: harness `svg/` scored files 842 of 844 pass, 0 skip; the last failures
+have a written gap.
+
+## Phase 2 — reftest failures (91 files), by shared cause
+
+Take one cluster per branch. Run the directory on the server harness and the
+filtered reftest in CI, then the whole-area reftest at the end of the phase.
+
+| Order | Cluster | Files | First cause to check |
+|---|---|---:|---|
+| 1 | `extensibility/foreignObject` | 13 | HTML layout and paint inside `foreignObject`: margin collapsing, positioning, stacking context, `isolation`, `will-change`, masks and clip paths |
+| 2 | `render/reftests` blending and stacking | 10 | `mix-blend-mode`, stacking context for positioned and `z-index` descendants, masks on the outer SVG, `visibility:hidden` with mask/clip |
+| 3 | `painting` masks, clipping, shadows | 11 | `clip-path` and mask transforms, `text-shadow`, `svg-with-outline`, inline SVG resize with viewport-dependent mask, dynamic `clip-path` through `use`, `color-mix` repaint |
+| 4 | `painting/reftests` stroke and paint order | 9 | `non-scaling-stroke-009/010`, `paint-order-002`, `paint-context-006/007`, `text-shadow-01..03`, `mask-print` |
+| 5 | `pservers/reftests` | 6 | gradient `color-interpolation`, gradient transform inheritance, nested pattern scales, pattern target bbox change, visited `currentColor` |
+| 6 | `embedded` and SVG-as-image | 16 | `<img>` and `<image>` with SVG sources: `preserveAspectRatio`, root `viewBox` handling, shared document, animated viewBox, nested data URL, fractional sprite size, img viewBox in coordinate systems |
+| 7 | `styling` | 12 | CSS `url()` parameters to SVG (5 fails of 7), `use`-element transitions and DOM mutation (4), `:nth-child(... of class)` invalidation (2), filter render in `srcdoc` frame |
+| 8 | `struct` and `linking` | 10 | conditional processing, `currentScale`, `requiredextensions` on XHTML, `use` with `foreignObject`, `use` inheritance, `use` with `template` and keyframes, descendant combinator, media fragment spatial viewBox, URL-processing fetch properties |
+| 9 | geometry leftovers | 10 | out-of-flow SVG root, outer SVG transform and individual transform properties, `view-transform` with viewBox, `path/property/mpath`, `shapes/pathlength-002`, `text/textpath-shape-001`, `layout` intrinsic size invalidation and min-size |
+
+Rule: a cluster moves at least 5 net files, or its cause is written as a gap
+in `docs/conformance/gaps.md` and the next cluster starts. Update
+`wpt.svg-reftest.expectations` and `docs/conformance/svg.md` in the same
+change, and the global table only when the whole score moves.
+
+## Phase 3 — unlock the 154 reftest skips
+
+Each item moves skipped files into measured cases. A newly measured failure
+is progress; record it.
+
+1. **Scripted pages (24)**: 19 non-text, 5 in `svg/text/reftests`. Fix the
+   missing interface, resource `load` event, or wait condition. The reftest
+   runner already parses XML SVG and runs scripts; the remaining skips come
+   from the page never releasing `reftest-wait` or throwing early.
+2. **Nested documents (19)**: 11 `<iframe>`, 4 `<object>`, 2 `<embed>`,
+   2 `<canvas>`. Paint the nested document into its box in the reftest path,
+   and add canvas rasterization only if the two cases need it.
+3. **Resources (13)**: 8 `url()` and 5 templated HTTPS resources
+   (`svg/styling/support/svg-filter-render-*`). Inline local `url()` target
+   documents as the runner already does for stylesheets, and teach the
+   reftest server the `{{hosts[alt][]}}` / `{{ports[https][0]}}` templates.
+4. **`<image>` (8)**: route the engine image loader through the reftest paint
+   path so SVG `<image>` no longer skips.
+5. **Honest blanks (from the Phase 0 split of 89)**: implement the named
+   missing paint features; keep a skip with the explicit reason for a page
+   that truly paints nothing.
+6. **Missing reference (1)**: confirm the upstream reference file is absent at
+   the pin and record it as a gap, not a work item.
+7. The 5 `both pages paint the same color` skips inside `svg/text/reftests`
+   are Ahem text cases whose glyphs are white-on-white or transparent; split
+   them the same way.
+
+Gate: measured reftest files rise from 743 to at least 900, and every remaining
+skip has a written reason.
+
+## Phase 4 — close the record
+
+1. Full harness run of `svg/`, full reftest run in CI, compare both with
+   `--complete`.
+2. Run `--verify-passes` with `--chromium` on one sample per directory that
+   moved, so passes are confirmed against a real browser paint, not only the
+   engine against itself.
+3. Regenerate the pages with `tests/tools/conformance-pages.py`; update
+   `docs/conformance/svg.md`, `docs/conformance/gaps.md`, the global table in
+   `docs/conformance/README.md`, and both expectation files from the run.
+4. Run the workspace checks: `cargo fmt --all -- --check`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo test --workspace`, plus the brick checks for any brick touched.
+5. Commit and push. Use one commit per cluster, with the behavior it changes
+   in the message.
+
+## Order of work
+
+1. Phase 0 triage.
+2. Phase 1 hit testing (10 files) and the four harness one-offs.
+3. Phase 2 rows 1–3 (foreignObject, blending/stacking, masks/clipping).
+4. Phase 3 items 1–3 (scripts, nested documents, resources).
+5. Phase 2 rows 4–6 (stroke/paint order, paint servers, SVG-as-image).
+6. Phase 2 rows 7–9 (styling, struct/linking, geometry leftovers).
+7. Phase 3 items 4–7 (images, blanks, missing reference).
+8. Phase 4 record and workspace checks.
+
+## Risks
+
+- **CI-only reftests**: each reftest cluster needs a branch push and a CI
+  job. Batch small fixes per cluster so the CI round trips stay low.
+- **Timing-sensitive harness files**: do not count them as work; rerun alone
+  on a quiet machine.
+- **Blank/blank skips can hide work**: a skip that becomes a rendered failure
+  lowers the pass count for one run. That is a gain in measured coverage.
+- **Counts move**: take them from the run and state the run date and pin.
