@@ -8,6 +8,15 @@ client of `zip-net`, beside HSTS; the page, engine and shell only pass the
 request context the client reads. No `zip-ffi` or `zip-shell` change is needed,
 and no brick under `third-party/` is involved.
 
+## Status
+
+Done on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
+`https-upgrades/` is **6 pass, 0 fail, 0 skip, 0 remaining**. The rule and its
+fallback live in `zip-net/src/http/https_upgrade.rs` and the redirect loop of
+`zip-net/src/http/send.rs`. `fallback.sub.html` now takes about 10 s because
+the failed TLS attempt against the plain HTTP listener waits for the server to
+close the connection; it still passes under the 20 s per-file limit.
+
 ## Where https-upgrades stands
 
 From the last full run (`target/wpt.https-upgrades.results`, 2026-12-23, WPT

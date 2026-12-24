@@ -244,6 +244,16 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
+- HTTPS upgrades rewrite a main-frame `http:` navigation (`destination`
+  `document`, `GET` or `HEAD`) to `https:` on the same port and retry the
+  original `http:` URL once when the secure request fails with a transport
+  error. Subresource requests, `fetch()`, XHR, workers, `POST` navigations and
+  child-frame navigations are not upgraded by this rule, and there is no
+  preload list, no persisted state and no opt-out switch. A failed upgrade
+  falls back only on `Tls` or `Io` errors; an HTTP error response never
+  triggers a fallback. The `https-upgrades/` cases cover only `GET` top-level
+  navigations.
+
 - WebHID (`webhid/`) has the IDL surface and the `hid` permissions policy, but
   no HID device source, no permission prompt and no `connect`, `disconnect` or
   input-report events. `navigator.hid` is one `HID` instance per realm in

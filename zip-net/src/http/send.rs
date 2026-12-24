@@ -17,6 +17,9 @@ impl Client {
             return Err(HttpError::Cancelled);
         }
         self.upgrade_hsts(&mut request);
+        // A main-frame `http:` navigation becomes `https:` on the same port.
+        // The original URL is kept so a transport failure can fall back to it.
+        let mut upgrade_fallback = upgrade_navigation(&mut request);
         let mut current = referrer.map(str::to_owned);
         let page_origin = page.map(|page| {
             Url::parse(page)
@@ -233,34 +236,55 @@ impl Client {
                     }
                 }
             }
-            let with_cookies = credentials_allowed(&request, page_origin.as_deref());
-            let sent = match progress.as_mut() {
-                Some(sink) => self.send_once_with_progress(
-                    &request,
-                    page_origin.as_deref(),
-                    cors_mode,
-                    stale,
-                    ResponseChain {
-                        redirected,
-                        urls: &urls,
-                    },
-                    &mut **sink,
-                    cancel,
-                ),
-                None => self.send_once(&request, with_cookies, cancel),
-            };
-            let response = match sent {
-                Ok(response) => response,
-                Err(error) => {
-                    if cors_mode {
-                        if let Some(page) = page_origin.as_deref() {
-                            if cors_applies(&request, page) {
-                                let origin = request_origin(&request, page);
-                                self.clear_preflight(&request, &origin);
+            // An HTTPS-upgraded hop that fails before a response retries its
+            // original `http:` URL once, then continues its chain from there.
+            let mut fallback = upgrade_fallback.take();
+            let mut attempts = 0;
+            let response = loop {
+                let with_cookies = credentials_allowed(&request, page_origin.as_deref());
+                let sent = match progress.as_mut() {
+                    Some(sink) => self.send_once_with_progress(
+                        &request,
+                        page_origin.as_deref(),
+                        cors_mode,
+                        stale,
+                        ResponseChain {
+                            redirected,
+                            urls: &urls,
+                        },
+                        &mut **sink,
+                        cancel,
+                    ),
+                    None => self.send_once(&request, with_cookies, cancel),
+                };
+                match sent {
+                    Ok(response) => break response,
+                    Err(error) => {
+                        if attempts == 0
+                            && let Some(original) = fallback.take()
+                            && is_transport_failure(&error)
+                            && !cancel.is_some_and(CancelToken::is_cancelled)
+                        {
+                            attempts += 1;
+                            request.set_url(original);
+                            request.redirect_metadata();
+                            apply_referrer(&mut request, &mut current, referrer_policy);
+                            apply_origin(&mut request, page_origin.as_deref(), tainted, hops > 0);
+                            if let Some(last) = urls.last_mut() {
+                                *last = request.url().as_str().to_owned();
+                            }
+                            continue;
+                        }
+                        if cors_mode {
+                            if let Some(page) = page_origin.as_deref() {
+                                if cors_applies(&request, page) {
+                                    let origin = request_origin(&request, page);
+                                    self.clear_preflight(&request, &origin);
+                                }
                             }
                         }
+                        return Err(error);
                     }
-                    return Err(error);
                 }
             };
             check_corp(&request, &response, page_origin.as_deref())?;
@@ -281,6 +305,9 @@ impl Client {
                 break response;
             };
             self.upgrade_hsts(&mut next);
+            // Each `http:` navigation target of the chain is upgraded too, and
+            // keeps its original URL for its own fallback.
+            upgrade_fallback = upgrade_navigation(&mut next);
             check_mixed_redirect(&request, &next, page_origin.as_deref())?;
             // A CORS redirect may only name a URL with user information when
             // the hop before and the page share its origin; any other hop to
