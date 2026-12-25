@@ -98,6 +98,10 @@ cargo run -p zip-conformance -- check
 Plus the suite runner(s) for the area you touched, before and after — see
 `AGENTS.md` for the full list. Clippy must stay warning-free.
 
+For a quick local gate before a push, run `tests/tools/pre-push.sh SCOPE...`
+(for example `tests/tools/pre-push.sh html/semantics css/css-grid`). It runs
+format, clippy and each touched scope. Reftests stay skipped locally.
+
 ## Pull requests
 
 - One coherent change per pull request; link the issue or discussion it

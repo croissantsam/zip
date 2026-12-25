@@ -510,8 +510,9 @@ def render_index(areas):
         "`wpt.html.expectations`, `wpt.css.expectations`, "
         "`wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run "
         "compares against the file owned by its runner with `--scope SCOPE "
-        "--complete`. CI runs one shard per subfolder scope and never merges "
-        "them into a full area run. The format is "
+        "--complete`. CI runs each subfolder scope as its own comparison, in "
+        "its own job or in a small batch job, and never merges them into a "
+        "full area run. The format is "
         "in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md)."
     )
     out.append("")

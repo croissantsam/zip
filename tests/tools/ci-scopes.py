@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Plans the WPT subfolder scopes for CI.
 
-Usage: tests/tools/ci-scopes.py [--input SCOPES] [--chunks N] [--ref REF]
+Usage: tests/tools/ci-scopes.py [--input SCOPES] [--ref REF]
 
-Prints one `cN=JSON` line per matrix chunk, ready for `$GITHUB_OUTPUT`.
-With `--input` empty, the run is complete and only allowed on main
-(`refs/heads/main`). With `--input`, the value is a space- or comma-separated
-list of WPT subfolder scopes, such as `html/semantics css/css-grid`.
+Prints one `include=JSON` line for the GitHub Actions matrix, ready for
+`$GITHUB_OUTPUT`. With `--input` empty, the run is complete and only allowed on
+main (`refs/heads/main`). With `--input`, the value is a space- or
+comma-separated list of WPT subfolder scopes, such as
+`html/semantics css/css-grid`.
+
+A small selection keeps one job per scope. A large selection groups small
+scopes into balanced jobs to cut the number of runner starts and builds; every
+scope still runs `run-subdir.sh SCOPE` alone and compares alone.
 """
 
 import argparse
@@ -21,6 +26,16 @@ WPT = os.path.join(ROOT, "tests/wpt")
 TOOLS = os.path.join(ROOT, "tests/tools")
 LONGTAIL_FILE = os.path.join(TOOLS, "longtail-areas.txt")
 SCOPES_SCRIPT = os.path.join(TOOLS, "wpt-scopes.py")
+EXTENSIONS = (".html", ".htm", ".xhtml", ".xht", ".svg", ".xml", ".js")
+
+# Keep a manual selection up to this size as one parallel job per scope.
+SINGLE_SCOPE_LIMIT = 16
+# A scope with more files than this keeps its own job.
+SMALL_SCOPE_FILES = 100
+# Small scopes are packed into at most this many batches.
+MAX_SMALL_BATCHES = 40
+# The complete run must fit one matrix (GitHub limit is 256 jobs).
+MAX_MATRIX_JOBS = 240
 
 # Areas with a dedicated runner or expectation file. The rest of the top-level
 # areas are listed in longtail-areas.txt.
@@ -85,14 +100,49 @@ def selected_scopes(text):
     return scopes
 
 
+def scope_weight(scope):
+    root = os.path.join(WPT, scope.rstrip("/"))
+    total = 0
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in ("resources", "tools")]
+        total += sum(1 for name in files if name.endswith(EXTENSIONS))
+    return total
+
+
+def make_units(scopes):
+    """Returns a list of scope lists; each list is one CI job."""
+    if len(scopes) <= SINGLE_SCOPE_LIMIT:
+        return [[scope] for scope in scopes]
+
+    weighted = sorted(
+        ((scope_weight(scope), scope) for scope in scopes),
+        key=lambda item: (-item[0], item[1]),
+    )
+    large = [[scope] for weight, scope in weighted if weight > SMALL_SCOPE_FILES]
+    small = [(weight, scope) for weight, scope in weighted if weight <= SMALL_SCOPE_FILES]
+
+    slots = max(1, min(MAX_SMALL_BATCHES, MAX_MATRIX_JOBS - len(large)))
+    batches = [[] for _ in range(min(slots, len(small)))] if small else []
+    loads = [0] * len(batches)
+    for weight, scope in small:
+        index = min(range(len(batches)), key=lambda i: (loads[i], i))
+        batches[index].append(scope)
+        loads[index] += weight
+
+    units = large + [batch for batch in batches if batch]
+    units.sort(key=lambda unit: -sum(scope_weight(scope) for scope in unit))
+    if len(units) > MAX_MATRIX_JOBS:
+        raise SystemExit(
+            f"ci-scopes: {len(units)} jobs exceed one matrix; lower SMALL_SCOPE_FILES"
+        )
+    return units
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", default="")
-    parser.add_argument("--chunks", type=int, default=5)
     parser.add_argument("--ref", default=os.environ.get("GITHUB_REF", ""))
     args = parser.parse_args()
-    if args.chunks < 1:
-        raise SystemExit("ci-scopes: --chunks must be at least 1")
     if args.input.strip():
         scopes = selected_scopes(args.input)
     else:
@@ -102,12 +152,21 @@ def main():
                 "pass a space- or comma-separated list of scopes"
             )
         scopes = all_scopes()
-    count = len(scopes)
-    per_chunk = max(1, (count + args.chunks - 1) // args.chunks)
-    for index in range(args.chunks):
-        chunk = scopes[index * per_chunk : (index + 1) * per_chunk]
-        print(f"c{index}={json.dumps(chunk)}")
-    print(f"count={count}")
+    units = make_units(scopes)
+    include = []
+    for index, unit in enumerate(units, start=1):
+        label = unit[0] if len(unit) == 1 else f"batch {index} ({len(unit)} scopes)"
+        include.append(
+            {
+                "index": index,
+                "label": label,
+                "count": len(unit),
+                "batch": " ".join(unit),
+            }
+        )
+    print(f"include={json.dumps(include)}")
+    print(f"count={len(scopes)}")
+    print(f"jobs={len(include)}")
     return 0
 
 

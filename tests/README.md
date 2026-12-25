@@ -16,7 +16,8 @@ tests/
   tools/wpt-reftest/            Native runner for the css reftests
   tools/run-subdir.sh           Runs one WPT subfolder scope and compares it alone
   tools/wpt-scopes.py           Lists the scopes of one zone as JSON for CI
-  tools/ci-scopes.py            Plans the CI scope matrices from a scope list or all scopes
+  tools/ci-scopes.py            Plans the CI scope matrix from a scope list or all scopes
+  tools/pre-push.sh             Local check before a push: fmt, clippy, then scopes
   tools/conformance-pages.py    Generates the stats pages (--refresh, --check)
   tools/conformance-record.tsv  The recorded totals of every WPT root directory
   tools/conformance-subfolders.json  The per-subfolder tables of the pages
@@ -50,10 +51,15 @@ cargo run -p zip-conformance -- compare \
 `run-subdir.sh` runs the validator and the url cases when they own cases in
 the scope, and it skips the reftest locally: reftests run only in CI. Each
 scope compares its own result alone; there is no whole-area merge. In CI,
-`tests/tools/ci-scopes.py` plans one shard per subfolder scope: on `main` it
-selects every scope, and a manual run takes a space- or comma-separated list
-of scopes in its `scopes` input. Each shard runs `run-subdir.sh SCOPE`, which
-compares its own scope with `--scope --complete`.
+`tests/tools/ci-scopes.py` plans the matrix: on `main` it selects every scope,
+and a manual run takes a space- or comma-separated list of scopes in its
+`scopes` input. A small manual selection keeps one job per scope. A complete
+run keeps large scopes alone and groups small scopes into balanced batch jobs;
+every scope still runs `run-subdir.sh SCOPE` and compares its own scope with
+`--scope --complete`.
+
+Before a push, run `tests/tools/pre-push.sh SCOPE...`: it runs format, clippy,
+then each touched scope. Reftests stay skipped locally.
 
 The WPT suite is a shallow submodule pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of

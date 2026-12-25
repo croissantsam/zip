@@ -62,11 +62,14 @@ WPT directory.
 - `zip-wpt-harness --list ZONE` prints the same scopes and `--direct` runs the
   files directly in a directory.
 - CI runs WPT by subfolder scope. `tests/tools/ci-scopes.py` plans the
-  matrices from the `scopes` input of a manual run, or from every scope on
-  `main` (dedicated areas plus `tests/tools/longtail-areas.txt`), split into
-  five chunks. Each shard runs `run-subdir.sh SCOPE`, which compares its own
-  scope alone with `--scope --complete`. CI does not merge the shards or
-  compare a whole area.
+  matrix from the `scopes` input of a manual run, or from every scope on
+  `main` (dedicated areas plus `tests/tools/longtail-areas.txt`). A small
+  manual selection keeps one job per scope. A complete run keeps large scopes
+  alone and groups small scopes into balanced batch jobs; every scope in a
+  batch still runs `run-subdir.sh SCOPE` and compares its own scope alone with
+  `--scope --complete`. CI does not merge scopes or compare a whole area.
+- Before a push, `tests/tools/pre-push.sh SCOPE...` runs `fmt`, `clippy` and
+  each touched scope. Reftests stay skipped locally.
 
 ### Conformance status
 

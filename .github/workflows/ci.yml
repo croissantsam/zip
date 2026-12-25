@@ -28,14 +28,17 @@ env:
   RUSTC_WRAPPER: sccache
   CARGO_INCREMENTAL: "0"
 
-# Stage 1: fast checks (lint, types, expectations, C ABI), in parallel.
-# Stage 2: WPT scopes, only after stage 1 succeeds. On main a complete run
-# includes every subfolder scope; on other branches a manual run passes the
-# scopes it wants. `tests/tools/ci-scopes.py` splits the scope list into five
-# matrices because one matrix holds at most 256 jobs.
+# Stage 1: fast checks (format and clippy, types, expectations, C ABI), in
+# parallel. `rust-tests` runs the workspace tests in parallel and does not
+# block the WPT stage. Stage 2: WPT scopes, only after the fast checks pass.
+# On main a complete run covers every subfolder scope; on other branches a
+# manual run passes the scopes it wants. `tests/tools/ci-scopes.py` keeps a
+# small selection as one job per scope and groups small scopes into balanced
+# batch jobs for a complete run. Every scope in a batch still runs and compares
+# alone with `run-subdir.sh SCOPE`.
 jobs:
-  rust:
-    name: Rust lint and tests
+  lint:
+    name: Rust format and clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +54,18 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rust-tests:
+    name: Rust workspace tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Test
         run: cargo test --workspace
 
@@ -123,14 +138,10 @@ jobs:
   wpt-plan:
     if: ${{ github.event_name != 'pull_request' }}
     name: WPT scope plan
-    needs: [rust, typescript, conformance, c-abi]
+    needs: [lint, typescript, conformance, c-abi]
     runs-on: ubuntu-latest
     outputs:
-      c0: ${{ steps.scopes.outputs.c0 }}
-      c1: ${{ steps.scopes.outputs.c1 }}
-      c2: ${{ steps.scopes.outputs.c2 }}
-      c3: ${{ steps.scopes.outputs.c3 }}
-      c4: ${{ steps.scopes.outputs.c4 }}
+      include: ${{ steps.scopes.outputs.include }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -139,18 +150,18 @@ jobs:
         id: scopes
         env:
           SCOPES: ${{ inputs.scopes }}
-        run: python3 tests/tools/ci-scopes.py --chunks 5 --input "$SCOPES" >> "$GITHUB_OUTPUT"
+        run: python3 tests/tools/ci-scopes.py --input "$SCOPES" >> "$GITHUB_OUTPUT"
 
-  wpt-0:
-    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c0 != '[]' }}
-    name: WPT (${{ matrix.scope }})
+  wpt:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.include != '[]' }}
+    name: WPT (${{ matrix.label }})
     needs: wpt-plan
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(needs.wpt-plan.outputs.c0) }}
+        include: ${{ fromJSON(needs.wpt-plan.outputs.include) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -159,112 +170,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the WPT scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  wpt-1:
-    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c1 != '[]' }}
-    name: WPT (${{ matrix.scope }})
-    needs: wpt-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.wpt-plan.outputs.c1) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the WPT scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  wpt-2:
-    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c2 != '[]' }}
-    name: WPT (${{ matrix.scope }})
-    needs: wpt-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.wpt-plan.outputs.c2) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the WPT scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  wpt-3:
-    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c3 != '[]' }}
-    name: WPT (${{ matrix.scope }})
-    needs: wpt-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.wpt-plan.outputs.c3) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the WPT scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  wpt-4:
-    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c4 != '[]' }}
-    name: WPT (${{ matrix.scope }})
-    needs: wpt-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.wpt-plan.outputs.c4) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the WPT scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Run the WPT scopes in this job
+        env:
+          BATCH: ${{ matrix.batch }}
+        run: |
+          status=0
+          for scope in $BATCH; do
+            echo "::group::WPT ${scope}"
+            tests/tools/run-subdir.sh "$scope" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   wpt-parser:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scopes == '')) }}
     name: WPT HTML parser
-    needs: [rust, typescript, conformance, c-abi]
+    needs: [lint, typescript, conformance, c-abi]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -285,7 +206,7 @@ jobs:
   benchmark:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scopes == '')) }}
     name: WPT benchmark
-    needs: [rust, typescript, conformance, c-abi]
+    needs: [lint, typescript, conformance, c-abi]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

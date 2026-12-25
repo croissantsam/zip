@@ -196,13 +196,14 @@ See `docs/07-testing.md` (§16) for the full rules.
 
 ## CI
 
-The workflow has two stages. Stage 1 runs the fast checks in parallel: `rust`
-(format, clippy, workspace tests), `typescript`, `conformance` and `c-abi`.
-Stage 2 runs WPT scopes in shards, only after stage 1 passes.
+The workflow has two stages. Stage 1 runs the fast checks in parallel: `lint`
+(format and clippy), `rust-tests` (workspace tests, in parallel and not a gate
+for WPT), `typescript`, `conformance` and `c-abi`. Stage 2 runs WPT scopes,
+only after the fast checks pass.
 
 - On `main` (push and nightly), CI runs stage 1, then a complete WPT run:
-one matrix shard per subfolder scope, plus the html5lib parser suite and the
-benchmark. Complete runs happen only on `main`.
+all subfolder scopes, plus the html5lib parser suite and the benchmark.
+Complete runs happen only on `main`.
 - On pull requests, CI runs stage 1 only.
 - On any branch, `workflow_dispatch` runs stage 1 and the scopes in its
 `scopes` input, separated by spaces or commas. On a branch other than `main`
@@ -219,12 +220,14 @@ gh run list --branch agent/mon-sujet --limit 5
 gh run watch <run-id>
 ```
 
-`tests/tools/ci-scopes.py` builds the matrices from the selected scopes, or
+`tests/tools/ci-scopes.py` builds the matrix from the selected scopes, or
 from the dedicated areas and `tests/tools/longtail-areas.txt` when the input
-is empty. It splits the list into five chunks because one matrix holds at most
-256 jobs. Each shard runs `tests/tools/run-subdir.sh SCOPE` and compares only
-that scope with `--scope --complete`; CI never merges scopes into a full-area
-run. The workflow cancels an older run on the same branch and scope list.
+is empty. A small manual selection keeps one job per scope. A complete run
+keeps large scopes as their own jobs and groups small scopes into balanced
+batch jobs, so it uses about 205 jobs instead of 853. Inside a batch job, every
+scope still runs `tests/tools/run-subdir.sh SCOPE` alone and compares alone
+with `--scope --complete`; CI never merges scopes into a full-area run. The
+workflow cancels an older run on the same branch and scope list.
 
 ## Conformance status
 
@@ -326,8 +329,10 @@ discard work that belongs to another agent.
 After a logical task:
 
 1. Review the complete diff.
-2. Run the relevant tests.
-3. Check formatting and linting where applicable.
+2. Run the small local control before a push: `tests/tools/pre-push.sh
+   SCOPE...`. It runs format, clippy, then each touched scope. Reftests stay
+   skipped locally.
+3. Run the remaining relevant tests.
 4. Verify that no unrelated change was introduced. Stage only the files of the
    change.
 5. Create a meaningful commit with a Conventional Commits message.

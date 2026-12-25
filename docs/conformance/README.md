@@ -62,4 +62,4 @@ One page per root WPT directory, with its totals and its per-subfolder table:
 
 ## The expectation files
 
-`tests/zip-expectations/` holds one file per suite runner (for example `wpt.html.expectations`, `wpt.css.expectations`, `wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run compares against the file owned by its runner with `--scope SCOPE --complete`. CI runs one shard per subfolder scope and never merges them into a full area run. The format is in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md).
+`tests/zip-expectations/` holds one file per suite runner (for example `wpt.html.expectations`, `wpt.css.expectations`, `wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run compares against the file owned by its runner with `--scope SCOPE --complete`. CI runs each subfolder scope as its own comparison, in its own job or in a small batch job, and never merges them into a full area run. The format is in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md).

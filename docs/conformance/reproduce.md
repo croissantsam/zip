@@ -26,16 +26,21 @@ cargo run -p zip-conformance -- compare \
   --scope html/semantics --complete
 ```
 
-CI runs WPT as one shard per subfolder scope. `tests/tools/ci-scopes.py`
-plans the matrices: on `main` it selects every scope (dedicated areas plus
+CI runs WPT by subfolder scope. `tests/tools/ci-scopes.py` plans the matrix:
+on `main` it selects every scope (dedicated areas plus
 `tests/tools/longtail-areas.txt`), and a manual run takes a space- or
-comma-separated list in its `scopes` input. Each shard runs
+comma-separated list in its `scopes` input. A small manual selection keeps
+one job per scope. A complete run keeps large scopes alone and groups small
+scopes into balanced batch jobs. Every scope still runs
 `tests/tools/run-subdir.sh SCOPE`, which compares its own scope alone with
 `--scope --complete`.
 
 ```sh
 # Run chosen scopes on a branch in CI.
 gh workflow run ci.yml --ref <branch> -f scopes="html/semantics css/css-grid"
+
+# Small local control before a push: format, clippy, then each scope.
+tests/tools/pre-push.sh html/semantics css/css-grid
 ```
 
 ## Fast suites and scope checks
