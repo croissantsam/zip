@@ -127,8 +127,9 @@ you can use them without Zip:
 | `whatwg-url-parser` | WHATWG URL parser with relative resolution | [GitHub](https://github.com/croissantsam/whatwg-url-parser) · [crates.io](https://crates.io/crates/whatwg-url-parser) |
 | `dom-tree` | Arena DOM tree and `TreeSink` for an HTML parser | [GitHub](https://github.com/croissantsam/dom-tree) · [crates.io](https://crates.io/crates/dom-tree) |
 
-A fourth brick, `markup-validator`, checks markup over `dom-tree` under
-`third-party/raiton-engine/third-party/markup-validator`. The chain of bricks is planned in
+A fourth brick, `markup-validator`, checks markup over `dom-tree`. It lives in
+its own repository, [`croissantsam/markup-validator`](https://github.com/croissantsam/markup-validator),
+used by path under `third-party/raiton-engine/third-party/markup-validator`. The chain of bricks is planned in
 [`third-party/raiton-engine/docs/plan/brick-chain-plan.md`](third-party/raiton-engine/docs/plan/brick-chain-plan.md); the next candidate,
 once a suite can test it whole, is the selector matcher against
 WPT `css/selectors/`.

@@ -28,7 +28,7 @@ test to pass.
 
 - Run the relevant suite **before** your change and **again after** it. The
   runners live in `third-party/raiton-engine/tests/tools/`; commands for every area are in
-  [`AGENTS.md`](AGENTS.md).
+  [`third-party/raiton-engine/AGENTS.md`](third-party/raiton-engine/AGENTS.md).
 - Never edit an upstream test. `third-party/raiton-engine/tests/wpt/` is a pinned, read-only checkout.
 - A known failure is recorded in `third-party/raiton-engine/tests/zip-expectations/` with a reason and
   an owner — that entry, not an edited test, is how we carry a gap.
