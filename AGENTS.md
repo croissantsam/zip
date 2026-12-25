@@ -208,8 +208,9 @@ Complete runs happen only on `main`.
 base branch chooses the scopes. A docs-only change skips the WPT stage.
 - On any branch, `workflow_dispatch` runs stage 1 and the scopes in its
 `scopes` input. The input is a space- or comma-separated list, or `auto` to
-use the diff with `main`. On a branch other than `main` the input must not be
-empty. On `main`, an empty input runs every scope.
+use the diff with `main`. A manual `auto` run can also set `base` to another
+ref or commit. On a branch other than `main` the input must not be empty. On
+`main`, an empty input runs every scope.
 
 The branch must contain the current workflow file; rebase on `main` first
 when it does not.

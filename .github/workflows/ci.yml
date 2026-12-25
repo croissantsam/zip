@@ -14,6 +14,10 @@ on:
         description: "Subfolder scopes separated by spaces or commas (for example html/semantics css/css-grid). Empty runs every scope on main."
         type: string
         default: ""
+      base:
+        description: "Base ref or commit for scopes=auto (empty uses main)."
+        type: string
+        default: ""
   # Complete runs also happen nightly on main.
   schedule:
     - cron: "0 4 * * *"
@@ -154,11 +158,19 @@ jobs:
         env:
           SCOPES: ${{ github.event_name == 'pull_request' && 'auto' || inputs.scopes }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ inputs.base }}
         run: |
-          if [ "$SCOPES" = auto ] && [ -z "$BASE_SHA" ]; then
-            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          BASE="${BASE_SHA:-$BASE_REF}"
+          if [ "$SCOPES" = auto ]; then
+            if [ -z "$BASE" ]; then
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+              BASE=origin/main
+            elif ! git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
+              git fetch --no-tags origin "$BASE"
+              BASE=FETCH_HEAD
+            fi
           fi
-          python3 tests/tools/ci-scopes.py --input "$SCOPES" --base "$BASE_SHA" >> "$GITHUB_OUTPUT"
+          python3 tests/tools/ci-scopes.py --input "$SCOPES" --base "$BASE" >> "$GITHUB_OUTPUT"
 
   wpt:
     if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.include != '[]' }}
