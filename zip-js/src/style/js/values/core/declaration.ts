@@ -9,13 +9,8 @@ import {
   normalizeLength,
   numericToken,
 } from './normalize-length';
-import { canonicalMathFunction, canonicalMathValue, mathValueKind } from './math-canonical';
-import {
-  evaluateMathNumberText,
-  formatMathNumber,
-  isValidLengthMath,
-  simplifyMathNumberText,
-} from './zoom-value';
+import { canonicalMathValue, mathValueKind } from './math-canonical';
+import { isValidLengthMath, simplifyMathNumberText } from './zoom-value';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -151,6 +146,7 @@ var KEYWORD_PROPERTIES: Record<string, string> = {
 // colors for the border sides, and `caret` also takes the two-value form
 // `<color> [auto | <color>]?` plus a lone `auto`.
 var COLOR_PROPERTIES: Record<string, string> = {
+  color: 'single',
   'background-color': 'single',
   'border-bottom-color': 'list',
   'border-color': 'list',
@@ -161,7 +157,7 @@ var COLOR_PROPERTIES: Record<string, string> = {
   'column-rule-color': 'single',
 };
 
-var MODERN_COLOR_FUNCTION = /^(?:lab|lch|oklab|oklch|color-mix|light-dark|device-cmyk)\(/i;
+var MODERN_COLOR_FUNCTION = /^(?:lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)\(/i;
 
 // Size properties. Each accepts a non-negative length, percentage, calc() or
 // a content keyword. `allowAuto` adds `auto`, `allowNone` adds `none`,
@@ -220,7 +216,27 @@ var NUMBER_PROPERTIES: Record<string, { integer: boolean; allowAuto: boolean; mi
 var NUMBER_SYNTAX = /^[+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
 var INTEGER_SYNTAX = /^[+-]?\d+$/;
 var MATH_FUNCTION =
-  /^(?:calc|min|max|clamp|round|mod|rem|abs|sign|pow|sqrt|hypot|log|exp|sin|cos|tan|asin|acos|atan|atan2)\(.*\)$/;
+  /^(?:calc|min|max|clamp|progress|round|mod|rem|abs|sign|pow|sqrt|hypot|log|exp|sin|cos|tan|asin|acos|atan|atan2)\(.*\)$/;
+
+// Length properties that accept a math function in their value. The table
+// records whether a percentage is allowed and leaves non-math values to the
+// later passes.
+var LENGTH_MATH_PROPERTIES: Record<string, { allowPercent: boolean }> = {
+  'margin-top': { allowPercent: true },
+  'margin-right': { allowPercent: true },
+  'margin-bottom': { allowPercent: true },
+  'margin-left': { allowPercent: true },
+  'padding-top': { allowPercent: true },
+  'padding-right': { allowPercent: true },
+  'padding-bottom': { allowPercent: true },
+  'padding-left': { allowPercent: true },
+  'border-top-width': { allowPercent: false },
+  'border-right-width': { allowPercent: false },
+  'border-bottom-width': { allowPercent: false },
+  'border-left-width': { allowPercent: false },
+  'text-indent': { allowPercent: true },
+  'word-spacing': { allowPercent: true },
+};
 
 function checkKeyword(name: string, text: string): string | null | undefined {
   var allowed = KEYWORD_PROPERTIES[name];
@@ -273,7 +289,19 @@ function checkColorToken(token: string): string | null {
   if (!balanced(token)) return null;
   var normalized = normalizeColor(token);
   if (normalized !== null) return normalized;
+  if (/^(?:rgba?|hsla?)\(/i.test(token)) {
+    if (/^(?:rgba?|hsla?)\(\s*from\b/i.test(token)) return token;
+    return null;
+  }
   if (MODERN_COLOR_FUNCTION.test(token)) return token;
+  if (/^contrast-color\(/i.test(token)) {
+    return /^contrast-color\(\s*(?!(?:max|min)\b)(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+(?:\([^()]*\))?)\s*\)$/.test(
+      token,
+    )
+      ? token
+      : null;
+  }
+  if (/^[a-z-]+\(/i.test(token)) return token;
   return null;
 }
 
@@ -325,9 +353,9 @@ function checkSizeToken(
     var normalizedInner = normalizeLength(SIZE_LENGTH, inner, 'specified');
     return normalizedInner === null ? null : 'fit-content(' + normalizedInner + ')';
   }
-  if (/^(?:calc|min|max|clamp)\(/i.test(token)) {
+  if (/^(?:calc|min|max|clamp|progress)\(/i.test(token)) {
     if (!balanced(token) || token.charAt(token.length - 1) !== ')') return null;
-    var mathKind = mathType(token);
+    var mathKind = mathValueKind(token);
     if (mathKind !== 'length' && mathKind !== 'percentage' && mathKind !== 'mixed') return null;
     return canonicalMathValue(token);
   }
@@ -366,20 +394,17 @@ function checkNumber(name: string, text: string): string | null | undefined {
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
   if (MATH_FUNCTION.test(lower)) {
-    if (lower.slice(0, 5) === 'calc(') {
-      var closed = text;
-      var openParens = 0;
-      for (var charIndex = 0; charIndex < closed.length; charIndex++) {
-        if (closed.charAt(charIndex) === '(') openParens++;
-        else if (closed.charAt(charIndex) === ')') openParens--;
-      }
-      while (openParens-- > 0) closed += ')';
-      if (!balanced(closed)) return null;
-      var canonicalNumber = canonicalMathFunction(closed);
-      if (canonicalNumber === null) return null;
-      return canonicalNumber;
+    var closed = text;
+    var openParens = 0;
+    for (var charIndex = 0; charIndex < closed.length; charIndex++) {
+      if (closed.charAt(charIndex) === '(') openParens++;
+      else if (closed.charAt(charIndex) === ')') openParens--;
     }
-    return text;
+    while (openParens-- > 0) closed += ')';
+    if (!balanced(closed)) return null;
+    var numberKind = mathValueKind(closed);
+    if (numberKind !== 'number') return null;
+    return canonicalMathValue(closed);
   }
   if (lower === 'auto') return grammar.allowAuto ? lower : null;
   if (grammar.integer) {
@@ -398,13 +423,6 @@ function checkOpacity(text: string): string | null {
   var lower = text.toLowerCase();
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
-  if (
-    /^(?:round|mod|rem)\(/i.test(lower) ||
-    (lower.slice(0, 5) === 'calc(' && /(?:round|mod|rem)\(/i.test(lower))
-  ) {
-    var opacityMath = evaluateMathNumberText(text, { fontSize: 16 });
-    return opacityMath === null ? null : 'calc(' + formatMathNumber(opacityMath) + ')';
-  }
   if (MATH_FUNCTION.test(lower)) {
     var closed = text;
     var openParens = 0;
@@ -414,13 +432,11 @@ function checkOpacity(text: string): string | null {
     }
     while (openParens-- > 0) closed += ')';
     if (!balanced(closed)) return null;
-    var type = mathType(closed);
-    if (type === 'number') {
-      return simplifyMathNumberText(closed);
-    }
-    return type === 'percentage' ? closed : null;
+    var opacityKind = mathValueKind(closed);
+    if (opacityKind !== 'number' && opacityKind !== 'percentage') return null;
+    return canonicalMathValue(closed);
   }
-  if (!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(lower)) return null;
+  if (!/^[+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(lower)) return null;
   return text;
 }
 
@@ -456,19 +472,30 @@ function checkLetterSpacing(text: string): string | null {
   if (lower === 'normal') return lower;
   if (lower.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
     if (!balanced(lower)) return null;
+    if (/(?:min|max|clamp|progress|abs|sign|round|mod|rem|pow|sqrt|hypot|log|exp|sin|cos|tan)\(/i.test(lower)) {
+      var calcSpacingKind = mathValueKind(text);
+      if (
+        calcSpacingKind !== 'length' &&
+        calcSpacingKind !== 'percentage' &&
+        calcSpacingKind !== 'mixed'
+      ) {
+        return null;
+      }
+      return canonicalMathValue(text);
+    }
     var spacingExpr = calcExpression(text.slice(5, -1), true, { fontSize: 16 });
     if (spacingExpr === null || !spacingExpr.length) return null;
     return text;
   }
   if (MATH_FUNCTION.test(lower)) {
     if (!balanced(text)) return null;
-    var spacingType = mathType(text);
+    var spacingType = mathValueKind(text);
     if (spacingType === 'length' || spacingType === 'percentage' || spacingType === 'mixed') {
-      return text;
+      return canonicalMathValue(text);
     }
     return null;
   }
-  var spacingMatch = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
+  var spacingMatch = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
   if (spacingMatch === null) return null;
   var spacingNumber = Number(spacingMatch[1]);
   if (!isFinite(spacingNumber)) return null;
@@ -551,9 +578,9 @@ function checkInsetOffset(text: string): string | null {
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
   if (lower === 'auto') return 'auto';
-  if (/^(?:calc|min|max|clamp)\(/i.test(text)) {
+  if (/^(?:calc|min|max|clamp|progress)\(/i.test(text)) {
     if (!balanced(text) || text.charAt(text.length - 1) !== ')') return null;
-    var kind = mathType(text);
+    var kind = mathValueKind(text);
     if (kind !== 'length' && kind !== 'percentage' && kind !== 'mixed') return null;
     return canonicalMathValue(text);
   }
@@ -582,7 +609,7 @@ function checkTimeMath(text: string): string | null {
     if (openParens < 0) return null;
   }
   while (openParens-- > 0) closed += ')';
-  if (mathType(closed) !== 'time') return null;
+  if (mathValueKind(closed) !== 'time') return null;
   return canonicalMathValue(closed);
 }
 
@@ -698,7 +725,9 @@ export function prepareDeclaration(
   raw: unknown,
   element: Element | null,
 ): string | null {
-  var text = String(raw).trim();
+  var text = String(raw)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .trim();
   if (text === '') return text;
   name = canonicalProperty(name);
   if (/var\(|env\(|attr\(/i.test(text)) return text;
@@ -763,6 +792,18 @@ export function prepareDeclaration(
   if (name === 'opacity') return checkOpacity(text);
   if (name === 'tab-size') return checkTabSize(text);
   if (name === 'letter-spacing') return checkLetterSpacing(text);
+  if (LENGTH_MATH_PROPERTIES[name] !== undefined && MATH_FUNCTION.test(text.toLowerCase())) {
+    if (!balanced(text)) return null;
+    var lengthKind = mathValueKind(text);
+    var lengthRule = LENGTH_MATH_PROPERTIES[name]!;
+    if (
+      lengthKind !== 'length' &&
+      !(lengthRule.allowPercent && (lengthKind === 'percentage' || lengthKind === 'mixed'))
+    ) {
+      return null;
+    }
+    return canonicalMathValue(text);
+  }
   if (name === 'math-depth') {
     var depthText = text.toLowerCase();
     if (depthText === 'auto-add') return depthText;

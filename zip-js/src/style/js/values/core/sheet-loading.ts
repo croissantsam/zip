@@ -221,12 +221,26 @@ export function loadCssSheet(
       }
     } catch (error) {}
   }
+  var started = Date.now();
   try {
     return fetcher(url, init)
       .then(function (response) {
         if (!response || response.ok === false) return null;
         var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
         var finalUrl = typeof response.url === 'string' && response.url !== '' ? response.url : url;
+        // A loaded sheet is one resource timing entry, named by the URL that
+        // answered. A move that keeps the sheet reports nothing new.
+        var reportTiming = windowState(globalThis)['reportResourceTiming'] as
+          | ((name: string, initiatorType: string, duration: number) => void)
+          | undefined;
+        if (typeof reportTiming === 'function') {
+          var duration = Date.now() - started;
+          if (!(duration >= 0)) duration = 0;
+          var initiator = element !== undefined && element !== null ? 'link' : 'css';
+          try {
+            reportTiming(finalUrl, initiator, duration);
+          } catch (error) {}
+        }
         var contentType =
           response.headers && typeof response.headers.get === 'function'
             ? response.headers.get('content-type')
@@ -260,6 +274,7 @@ export function loadCssSheetSync(
 ): { text: string; url: string; policy: string } | null {
   if (typeof zipHost.__zipFetchSync !== 'function') return null;
   var current = url;
+  var started = Date.now();
   // A link with a `crossorigin` attribute asks through the CORS protocol.
   var cors = false;
   try {
@@ -333,6 +348,17 @@ export function loadCssSheetSync(
       }
     }
     if (!cssMimeAllowed(referrer, current, syncContentType, syncNosniff)) return null;
+    var syncTiming = windowState(globalThis)['reportResourceTiming'] as
+      | ((name: string, initiatorType: string, duration: number) => void)
+      | undefined;
+    if (typeof syncTiming === 'function') {
+      var syncDuration = Date.now() - started;
+      if (!(syncDuration >= 0)) syncDuration = 0;
+      var syncInitiator = element !== undefined && element !== null ? 'link' : 'css';
+      try {
+        syncTiming(current, syncInitiator, syncDuration);
+      } catch (error) {}
+    }
     return {
       text: String(answerRow[4] || ''),
       url: current,

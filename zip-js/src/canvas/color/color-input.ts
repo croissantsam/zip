@@ -15,6 +15,8 @@ import {
 } from './color-modern';
 import type { ZipColor } from './color-modern';
 import { SYSTEM_COLORS, hslToRgb, splitTopLevelWords } from './color-parse';
+import { mathValueKind } from '../../style/js/values/core/math-canonical';
+import { evaluateMathNumberText } from '../../style/js/values/core/zoom-value';
 
 export function zipParseColorFunction(inner: string, element: unknown): ZipColor | null {
   var words = splitTopLevelWords(zipSlashSpaced(zipTrimCss(inner)));
@@ -79,7 +81,22 @@ export function zipParseRelativeRgb(origin: ZipColor, rest: string[]): ZipColor 
     if (token === 'r') values.push(channels.r);
     else if (token === 'g') values.push(channels.g);
     else if (token === 'b') values.push(channels.b);
-    else {
+    else if (token.indexOf('(') !== -1) {
+      var substituted = token.replace(/\b([rgb])\b/gi, function (match, name: string) {
+        var key = name.toLowerCase();
+        if (key === 'r') return String(channels.r);
+        if (key === 'g') return String(channels.g);
+        return String(channels.b);
+      });
+      var mathKind = mathValueKind(substituted);
+      if (mathKind !== 'number' && mathKind !== 'percentage' && mathKind !== 'mixed') {
+        return null;
+      }
+      var mathValue = evaluateMathNumberText(substituted, { fontSize: 16 });
+      if (mathValue === null || !isFinite(mathValue)) return null;
+      if (mathKind === 'percentage' || mathKind === 'mixed') mathValue *= 2.55;
+      values.push(mathValue);
+    } else {
       var value = zipRgbTokenValue(token);
       if (value === null) return null;
       values.push(value);
@@ -99,10 +116,21 @@ export function zipParseRelativeRgb(origin: ZipColor, rest: string[]): ZipColor 
   };
 }
 
+function hasTopLevelComma(text: string): boolean {
+  var depth = 0;
+  for (var index = 0; index < text.length; index++) {
+    var ch = text.charAt(index);
+    if (ch === '(') depth++;
+    else if (ch === ')' && depth > 0) depth--;
+    else if (ch === ',' && depth === 0) return true;
+  }
+  return false;
+}
+
 export function zipParseRgbFunction(inner: string, element: unknown): ZipColor | null {
   var text = zipTrimCss(inner);
   if (text === '') return null;
-  if (text.indexOf(',') >= 0) {
+  if (hasTopLevelComma(text)) {
     if (text.indexOf('/') >= 0) return null;
     if (/^from\b/i.test(text)) return null;
     var pieces = text.split(',');
@@ -164,7 +192,7 @@ export function zipParseHslFunction(inner: string, element: unknown): ZipColor |
   if (/^from\b/i.test(text)) return null;
   var hueToken: string, saturationToken: string, lightnessToken: string;
   var alphaToken: string | null = null;
-  if (text.indexOf(',') >= 0) {
+  if (hasTopLevelComma(text)) {
     if (text.indexOf('/') >= 0) return null;
     var pieces = text.split(',');
     if (pieces.length !== 3 && pieces.length !== 4) return null;

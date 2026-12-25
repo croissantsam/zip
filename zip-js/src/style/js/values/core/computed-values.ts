@@ -15,6 +15,7 @@ import {
   normalizeAlpha,
   normalizeColor,
   normalizeDasharray,
+  parseRelativeRgbColor,
 } from './normalize-color';
 import { normalizeSvgSpecified, parseTransformList } from './normalize-svg';
 import { evaluateLengthText, evaluateMathNumberText } from './zoom-value';
@@ -195,6 +196,10 @@ export function computedColorOf(element: Element | null | undefined, depth: numb
       lower === 'currentcolor'
     ) {
       return computedColorOf(element.parentNode as Element | null, depth + 1);
+    }
+    if (/\bfrom\b/i.test(String(found.raw))) {
+      var inlineRelative = parseRelativeRgbColor(String(found.raw));
+      if (inlineRelative !== null) return inlineRelative;
     }
     if (
       typeof zipHost.__zipParseColorValue === 'function' &&

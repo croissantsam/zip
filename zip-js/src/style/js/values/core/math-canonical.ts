@@ -8,7 +8,7 @@
 // factor distributes over a parenthesized sum of numeric values. Groups stay
 // for the other cases, as in the computed style of a flex or flex-basis value.
 
-import { fmtNum, isLengthUnit } from './normalize-length';
+import { fmtNum, isLengthUnit, lengthFactor } from './normalize-length';
 
 type MathToken =
   | { type: 'number'; number: number; unit: string }
@@ -153,13 +153,27 @@ function parseNode(tokens: MathToken[]): MathNode | null {
           token.word === 'infinity' ||
           token.word === 'nan' ||
           token.word === 'pi' ||
-          token.word === 'e'
+          token.word === 'e' ||
+          token.word === 'none' ||
+          token.word === 'no-clamp'
         ) {
           return { kind: 'word', word: token.word };
         }
         return null;
       }
       position++;
+      var callName = token.word;
+      if (callName === 'progress') {
+        var noClampToken = peek();
+        if (
+          noClampToken !== undefined &&
+          noClampToken.type === 'word' &&
+          noClampToken.word === 'no-clamp'
+        ) {
+          position++;
+          callName = 'progress-no-clamp';
+        }
+      }
       var args: MathNode[] = [];
       if (!isOp(peek(), ')')) {
         for (;;) {
@@ -175,7 +189,7 @@ function parseNode(tokens: MathToken[]): MathNode | null {
       }
       if (!isOp(peek(), ')')) return null;
       position++;
-      return { kind: 'call', name: token.word, args: args };
+      return { kind: 'call', name: callName, args: args };
     }
     if (isOp(token, '(')) {
       position++;
@@ -191,7 +205,13 @@ function parseNode(tokens: MathToken[]): MathNode | null {
   return node;
 }
 
-function canonicalUnit(value: number, rawUnit: string): { value: number; unit: string } {
+type UnitResolver = (value: number, unit: string) => { value: number; unit: string } | null;
+
+function canonicalUnit(
+  value: number,
+  rawUnit: string,
+  resolve?: UnitResolver,
+): { value: number; unit: string } {
   var unit = rawUnit.toLowerCase();
   if (unit === '' || unit === '%') return { value: value, unit: unit };
   if (ABSOLUTE_LENGTHS[unit] !== undefined) {
@@ -205,6 +225,10 @@ function canonicalUnit(value: number, rawUnit: string): { value: number; unit: s
   }
   if (RESOLUTION_FACTORS[unit] !== undefined) {
     return { value: value * RESOLUTION_FACTORS[unit]!, unit: 'dppx' };
+  }
+  if (resolve !== undefined) {
+    var resolved = resolve(value, unit);
+    if (resolved !== null) return resolved;
   }
   return { value: value, unit: unit };
 }
@@ -360,6 +384,10 @@ function normalizeProduct(inputs: CNode[]): CNode {
       for (var innerIndex = 0; innerIndex < input.factors.length; innerIndex++) {
         flat.push(input.factors[innerIndex]!);
       }
+    } else if (input.kind === 'group' && input.node.kind === 'product') {
+      for (var groupIndex = 0; groupIndex < input.node.factors.length; groupIndex++) {
+        flat.push(input.node.factors[groupIndex]!);
+      }
     } else {
       flat.push(input);
     }
@@ -402,86 +430,233 @@ function normalizeProduct(inputs: CNode[]): CNode {
   return { kind: 'product', factors: ordered };
 }
 
-function normalize(node: MathNode): CNode {
+function isNoneNode(node: CNode): boolean {
+  return node.kind === 'word' && node.word === 'none';
+}
+
+function hasNoneNode(node: CNode): boolean {
+  if (isNoneNode(node)) return true;
+  if (node.kind === 'neg') return hasNoneNode(node.node);
+  if (node.kind === 'group') return hasNoneNode(node.node);
+  if (node.kind === 'sum') {
+    return node.terms.some(function (term) {
+      return hasNoneNode(term.node);
+    });
+  }
+  if (node.kind === 'product') {
+    return node.factors.some(function (factor) {
+      return hasNoneNode(factor);
+    });
+  }
+  if (node.kind === 'quotient') return hasNoneNode(node.left) || hasNoneNode(node.right);
+  if (node.kind === 'call') {
+    return node.args.some(function (arg) {
+      return hasNoneNode(arg);
+    });
+  }
+  return false;
+}
+
+function sameKindList(args: CNode[]): string | null {
+  var common: string | null = null;
+  for (var index = 0; index < args.length; index++) {
+    var kind = nodeKind(args[index]!);
+    if (kind === null) return null;
+    common = common === null ? kind : combineSumKind(common, kind);
+    if (common === null) return null;
+  }
+  return common;
+}
+
+function foldNumeric(name: string, args: CNode[]): CNode | null {
+  if (name === 'clamp') {
+    if (args.length !== 3) return null;
+    if (args[0]!.kind !== 'num' || args[1]!.kind !== 'num' || args[2]!.kind !== 'num') return null;
+    var clampMin = args[0] as { kind: 'num'; value: number; unit: string };
+    var clampMiddle = args[1] as { kind: 'num'; value: number; unit: string };
+    var clampMax = args[2] as { kind: 'num'; value: number; unit: string };
+    if (clampMin.unit !== clampMiddle.unit || clampMin.unit !== clampMax.unit) return null;
+    if (!foldableUnit(clampMin.unit)) return null;
+    return {
+      kind: 'num',
+      value: Math.max(clampMin.value, Math.min(clampMiddle.value, clampMax.value)),
+      unit: clampMin.unit,
+    };
+  }
+  if (args.length === 0) return null;
+  if (args[0]!.kind !== 'num') return null;
+  var first = args[0] as { kind: 'num'; value: number; unit: string };
+  if (!foldableUnit(first.unit)) return null;
+  var folded = first.value;
+  for (var index = 0; index < args.length; index++) {
+    var arg = args[index]!;
+    if (arg.kind !== 'num' || arg.unit !== first.unit) return null;
+    var numeric = arg as { kind: 'num'; value: number; unit: string };
+    folded = name === 'min' ? Math.min(folded, numeric.value) : Math.max(folded, numeric.value);
+  }
+  return { kind: 'num', value: folded, unit: first.unit };
+}
+
+function foldableUnit(unit: string): boolean {
+  return unit === '' || unit === 'px' || unit === 'deg' || unit === 's' || unit === 'dppx';
+}
+
+function normalize(node: MathNode, resolve?: UnitResolver): CNode | null {
   if (node.kind === 'num') {
-    var canonical = canonicalUnit(node.value, node.unit);
+    var canonical = canonicalUnit(node.value, node.unit, resolve);
     return { kind: 'num', value: canonical.value, unit: canonical.unit };
   }
   if (node.kind === 'word') {
     if (node.word === 'nan') return { kind: 'num', value: NaN, unit: '' };
     if (node.word === 'infinity') return { kind: 'num', value: Infinity, unit: '' };
-    return { kind: 'word', word: node.word };
+    if (node.word === 'pi' || node.word === 'e' || node.word === 'none') {
+      return { kind: 'word', word: node.word };
+    }
+    return null;
   }
   if (node.kind === 'group') {
-    var innerGroup = normalize(node.node);
+    var innerGroup = normalize(node.node, resolve);
+    if (innerGroup === null) return null;
     if (innerGroup.kind === 'num' || innerGroup.kind === 'word') return innerGroup;
     return { kind: 'group', node: innerGroup };
   }
   if (node.kind === 'neg') {
-    return negateNode(normalize(node.operand));
+    var operand = normalize(node.operand, resolve);
+    if (operand === null) return null;
+    return negateNode(operand);
   }
   if (node.kind === 'call') {
-    if (node.name === 'calc' && node.args.length === 1) {
-      return normalize(node.args[0]!);
+    if (node.name === 'calc') {
+      if (node.args.length !== 1) return null;
+      return normalize(node.args[0]!, resolve);
     }
-    var normalizedArgs = node.args.map(function (arg) {
-      return normalize(arg);
-    });
-    if (
-      (node.name === 'min' || node.name === 'max' || node.name === 'clamp') &&
-      normalizedArgs.length > 0 &&
-      (node.name !== 'clamp' || normalizedArgs.length === 3)
-    ) {
-      var firstArg = normalizedArgs[0]!;
-      if (firstArg.kind === 'num') {
-        var sameUnit = normalizedArgs.every(function (arg) {
-          return arg.kind === 'num' && arg.unit === firstArg.unit;
-        });
-        if (sameUnit) {
-          var folded = firstArg.value;
-          if (node.name === 'clamp') {
-            var clampMin = (normalizedArgs[0] as { kind: 'num'; value: number }).value;
-            var clampMiddle = (normalizedArgs[1] as { kind: 'num'; value: number }).value;
-            var clampMax = (normalizedArgs[2] as { kind: 'num'; value: number }).value;
-            folded = Math.max(clampMin, Math.min(clampMiddle, clampMax));
-          } else {
-            for (var argIndex = 0; argIndex < normalizedArgs.length; argIndex++) {
-              var argValue = (normalizedArgs[argIndex] as { kind: 'num'; value: number }).value;
-              folded =
-                node.name === 'min' ? Math.min(folded, argValue) : Math.max(folded, argValue);
-            }
-          }
-          return { kind: 'num', value: folded, unit: firstArg.unit };
+    if (node.name === 'progress' || node.name === 'progress-no-clamp') {
+      if (node.args.length !== 3) return null;
+      var progressArgs: CNode[] = [];
+      for (var pi = 0; pi < node.args.length; pi++) {
+        var progressArg = normalize(node.args[pi]!, resolve);
+        if (progressArg === null || hasNoneNode(progressArg)) return null;
+        progressArgs.push(progressArg);
+      }
+      if (sameKindList(progressArgs) === null) return null;
+      var progressFold = foldProgress(node.name === 'progress-no-clamp', progressArgs);
+      if (progressFold !== null) return progressFold;
+      return { kind: 'call', name: node.name, args: progressArgs };
+    }
+    if (node.name === 'min' || node.name === 'max' || node.name === 'clamp') {
+      if (node.args.length === 0) return null;
+      if (node.name === 'clamp' && node.args.length !== 3) return null;
+      var args: CNode[] = [];
+      for (var ai = 0; ai < node.args.length; ai++) {
+        var argNode = normalize(node.args[ai]!, resolve);
+        if (argNode === null) return null;
+        args.push(argNode);
+      }
+      if (node.name === 'clamp') {
+        if (isNoneNode(args[1]!)) return null;
+        var minNone = isNoneNode(args[0]!);
+        var maxNone = isNoneNode(args[2]!);
+        if (minNone || maxNone) {
+          var middleArg = args[1]!;
+          var otherArg = minNone ? args[2]! : args[0]!;
+          if (minNone && maxNone) return middleArg;
+          var rebuilt = minNone ? 'min' : 'max';
+          var pair = minNone ? [middleArg, otherArg] : [otherArg, middleArg];
+          if (sameKindList(pair) === null) return null;
+          var pairFold = foldNumeric(rebuilt, pair);
+          if (pairFold !== null) return pairFold;
+          return { kind: 'call', name: rebuilt, args: pair };
         }
       }
+      if (hasNoneNode({ kind: 'call', name: node.name, args: args })) return null;
+      if (sameKindList(args) === null) return null;
+      if (node.name !== 'clamp' && args.length === 1) return args[0]!;
+      var folded = foldNumeric(node.name, args);
+      if (folded !== null) return folded;
+      return { kind: 'call', name: node.name, args: args };
     }
-    return { kind: 'call', name: node.name, args: normalizedArgs };
+    var normalizedArgs: CNode[] = [];
+    for (var argIndex = 0; argIndex < node.args.length; argIndex++) {
+      var normalizedArg = normalize(node.args[argIndex]!, resolve);
+      if (normalizedArg === null) return null;
+      normalizedArgs.push(normalizedArg);
+    }
+    if (node.name === 'abs' && normalizedArgs.length === 1) {
+      var absArg = normalizedArgs[0]!;
+      if (absArg.kind === 'num') {
+        return { kind: 'num', value: Math.abs(absArg.value), unit: absArg.unit };
+      }
+      if (nodeKind(absArg) === null) return null;
+      return { kind: 'call', name: 'abs', args: normalizedArgs };
+    }
+    var callNode: CNode = { kind: 'call', name: node.name, args: normalizedArgs };
+    if (hasNoneNode(callNode)) return null;
+    if (nodeKind(callNode) === null) return null;
+    return callNode;
   }
   if (node.op === '+') {
+    var leftSum = normalize(node.left, resolve);
+    var rightSum = normalize(node.right, resolve);
+    if (leftSum === null || rightSum === null) return null;
     var sumTerms: SumTerm[] = [];
-    var leftSum = normalize(node.left);
-    var rightSum = normalize(node.right);
     flattenSum(leftSum, 1, sumTerms);
     flattenSum(rightSum, 1, sumTerms);
     return foldSum(sumTerms);
   }
   if (node.op === '-') {
+    var leftDiff = normalize(node.left, resolve);
+    var rightDiff = normalize(node.right, resolve);
+    if (leftDiff === null || rightDiff === null) return null;
     var diffTerms: SumTerm[] = [];
-    var leftDiff = normalize(node.left);
-    var rightDiff = normalize(node.right);
     flattenSum(leftDiff, 1, diffTerms);
     flattenSum(rightDiff, -1, diffTerms);
     return foldSum(diffTerms);
   }
   if (node.op === '*') {
-    return normalizeProduct([normalize(node.left), normalize(node.right)]);
+    var leftProd = normalize(node.left, resolve);
+    var rightProd = normalize(node.right, resolve);
+    if (leftProd === null || rightProd === null) return null;
+    return normalizeProduct([leftProd, rightProd]);
   }
-  var leftDiv = normalize(node.left);
-  var rightDiv = normalize(node.right);
+  var leftDiv = normalize(node.left, resolve);
+  var rightDiv = normalize(node.right, resolve);
+  if (leftDiv === null || rightDiv === null) return null;
   if (rightDiv.kind === 'num') {
+    if (leftDiv.kind === 'num' && leftDiv.unit === rightDiv.unit) {
+      return { kind: 'num', value: leftDiv.value / rightDiv.value, unit: '' };
+    }
+    if (rightDiv.unit !== '') return { kind: 'quotient', left: leftDiv, right: rightDiv };
+    if (rightDiv.value === 0) {
+      return {
+        kind: 'num',
+        value: leftDiv.kind === 'num' ? leftDiv.value / 0 : NaN,
+        unit: leftDiv.kind === 'num' ? leftDiv.unit : '',
+      };
+    }
     return normalizeProduct([leftDiv, { kind: 'num', value: 1 / rightDiv.value, unit: '' }]);
   }
   return { kind: 'quotient', left: leftDiv, right: rightDiv };
+}
+
+function foldProgress(noClamp: boolean, args: CNode[]): CNode | null {
+  if (args[0]!.kind !== 'num' || args[1]!.kind !== 'num' || args[2]!.kind !== 'num') return null;
+  var valueArg = args[0] as { kind: 'num'; value: number; unit: string };
+  var startArg = args[1] as { kind: 'num'; value: number; unit: string };
+  var endArg = args[2] as { kind: 'num'; value: number; unit: string };
+  if (valueArg.unit !== startArg.unit || valueArg.unit !== endArg.unit) return null;
+  var span = endArg.value - startArg.value;
+  var offset = valueArg.value - startArg.value;
+  var result: number;
+  if (span === 0) {
+    if (!noClamp) return { kind: 'num', value: 0, unit: '' };
+    if (offset > 0) result = Infinity;
+    else if (offset < 0) result = -Infinity;
+    else result = 0;
+  } else {
+    result = offset / span;
+    if (!noClamp) result = Math.min(1, Math.max(0, result));
+  }
+  return { kind: 'num', value: result, unit: '' };
 }
 
 function numText(value: number): string {
@@ -506,16 +681,15 @@ function serialize(node: CNode): string {
   if (node.kind === 'word') return wordText(node.word);
   if (node.kind === 'group') return '(' + serialize(node.node) + ')';
   if (node.kind === 'call') {
-    return (
-      node.name +
-      '(' +
-      node.args
-        .map(function (arg) {
-          return serialize(arg);
-        })
-        .join(', ') +
-      ')'
-    );
+    var serializedArgs = node.args
+      .map(function (arg) {
+        return serialize(arg);
+      })
+      .join(', ');
+    if (node.name === 'progress-no-clamp') {
+      return 'progress(no-clamp ' + serializedArgs + ')';
+    }
+    return node.name + '(' + serializedArgs + ')';
   }
   if (node.kind === 'neg') {
     var negated = serialize(node.node);
@@ -545,7 +719,7 @@ function serialize(node: CNode): string {
     if (
       term.node.kind === 'sum' ||
       term.node.kind === 'quotient' ||
-      (term.sign < 0 && term.node.kind === 'product')
+      term.node.kind === 'product'
     ) {
       body = '(' + body + ')';
     }
@@ -576,7 +750,6 @@ function combineProductKind(left: string | null, right: string | null): string |
   if (left === null || right === null) return null;
   if (left === 'number') return right;
   if (right === 'number') return left;
-  if (left === right) return 'number';
   return null;
 }
 
@@ -619,36 +792,58 @@ function nodeKind(node: CNode): string | null {
     return null;
   }
   if (node.kind === 'call') {
-    if (node.name === 'sign') return 'number';
-    if (node.name === 'sin' || node.name === 'cos' || node.name === 'tan') return 'number';
-    if (
-      node.name === 'asin' ||
-      node.name === 'acos' ||
-      node.name === 'atan' ||
-      node.name === 'atan2'
-    ) {
-      return 'angle';
+    var argCount = node.args.length;
+    if (node.name === 'progress' || node.name === 'progress-no-clamp') {
+      return argCount === 3 ? 'number' : null;
     }
-    if (node.name === 'pow' || node.name === 'sqrt' || node.name === 'log' || node.name === 'exp') {
+    if (node.name === 'sibling-index') return argCount === 0 ? 'number' : null;
+    if (node.name === 'sign') return argCount === 1 && nodeKind(node.args[0]!) !== null ? 'number' : null;
+    if (node.name === 'sin' || node.name === 'cos' || node.name === 'tan') {
+      if (argCount !== 1) return null;
+      var trigKind = nodeKind(node.args[0]!);
+      return trigKind === 'number' || trigKind === 'angle' ? 'number' : null;
+    }
+    if (node.name === 'asin' || node.name === 'acos' || node.name === 'atan') {
+      return argCount === 1 && nodeKind(node.args[0]!) === 'number' ? 'angle' : null;
+    }
+    if (node.name === 'atan2') {
+      if (argCount !== 2) return null;
+      return sameKindList(node.args) === null ? null : 'angle';
+    }
+    if (node.name === 'pow') {
+      if (argCount !== 2) return null;
+      return nodeKind(node.args[0]!) === 'number' && nodeKind(node.args[1]!) === 'number'
+        ? 'number'
+        : null;
+    }
+    if (node.name === 'sqrt' || node.name === 'exp') {
+      return argCount === 1 && nodeKind(node.args[0]!) === 'number' ? 'number' : null;
+    }
+    if (node.name === 'log') {
+      if (argCount !== 1 && argCount !== 2) return null;
+      if (nodeKind(node.args[0]!) !== 'number') return null;
+      if (argCount === 2 && nodeKind(node.args[1]!) !== 'number') return null;
       return 'number';
     }
     if (node.name === 'min' || node.name === 'max' || node.name === 'clamp') {
-      var callKind: string | null = null;
-      for (var argIndex = 0; argIndex < node.args.length; argIndex++) {
-        var argKind = nodeKind(node.args[argIndex]!);
-        callKind = callKind === null ? argKind : combineSumKind(callKind, argKind);
-        if (callKind === null) return null;
-      }
-      return callKind;
+      if (node.name === 'clamp' && argCount !== 3) return null;
+      if (node.name !== 'clamp' && argCount < 1) return null;
+      return sameKindList(node.args);
     }
-    if (
-      node.name === 'abs' ||
-      node.name === 'round' ||
-      node.name === 'mod' ||
-      node.name === 'rem' ||
-      node.name === 'hypot'
-    ) {
-      return node.args.length > 0 ? nodeKind(node.args[0]!) : null;
+    if (node.name === 'abs') {
+      return argCount === 1 ? nodeKind(node.args[0]!) : null;
+    }
+    if (node.name === 'hypot') {
+      if (argCount < 1) return null;
+      return sameKindList(node.args);
+    }
+    if (node.name === 'round') {
+      if (argCount !== 1 && argCount !== 2) return null;
+      return sameKindList(node.args);
+    }
+    if (node.name === 'mod' || node.name === 'rem') {
+      if (argCount !== 2) return null;
+      return sameKindList(node.args);
     }
     return null;
   }
@@ -663,7 +858,18 @@ export function mathValueKind(token: string): string | null {
   if (tokens === null || tokens.length === 0) return null;
   var node = parseNode(tokens);
   if (node === null) return null;
-  return nodeKind(normalize(node));
+  var normalized = normalize(node);
+  if (normalized === null) return null;
+  return nodeKind(normalized);
+}
+
+function outerMathSerialization(normalized: CNode, computed: boolean): string {
+  var body = serialize(normalized);
+  if (normalized.kind === 'num' || normalized.kind === 'word' || normalized.kind === 'call' || normalized.kind === 'neg') {
+    if (computed || normalized.kind !== 'num') return body;
+    return 'calc(' + body + ')';
+  }
+  return 'calc(' + body + ')';
 }
 
 /** Returns the canonical serialization of one `calc()` value, or null. */
@@ -675,7 +881,10 @@ export function canonicalMathFunction(token: string): string | null {
   if (tokens === null || tokens.length === 0) return null;
   var node = parseNode(tokens);
   if (node === null) return null;
-  return 'calc(' + serialize(normalize(node)) + ')';
+  var normalized = normalize(node);
+  if (normalized === null) return null;
+  if (normalized.kind === 'call') return serialize(normalized);
+  return 'calc(' + serialize(normalized) + ')';
 }
 
 /** Returns the canonical serialization of one math function value, or null. */
@@ -687,5 +896,34 @@ export function canonicalMathValue(token: string): string | null {
   if (tokens === null || tokens.length === 0) return null;
   var node = parseNode(tokens);
   if (node === null) return null;
-  return serialize(normalize(node));
+  var normalized = normalize(node);
+  if (normalized === null) return null;
+  return outerMathSerialization(normalized, false);
+}
+
+/** Returns the computed serialization of one math value, resolving relative
+ * lengths with the supplied font context and keeping percentages. */
+export function computedMathValue(
+  token: string,
+  ctx: { fontSize?: number; rootFontSize?: number; lineHeight?: number; rootLineHeight?: number },
+): string | null {
+  var trimmed = token.trim();
+  if (trimmed === '') return null;
+  var inner = trimmed;
+  if (trimmed.toLowerCase().slice(0, 5) === 'calc(' && trimmed.charAt(trimmed.length - 1) === ')') {
+    inner = trimmed.slice(5, -1);
+  }
+  var tokens = tokenize(inner);
+  if (tokens === null || tokens.length === 0) return null;
+  var node = parseNode(tokens);
+  if (node === null) return null;
+  var resolver: UnitResolver = function (value: number, unit: string) {
+    if (unit === '' || unit === '%' || unit === 'fr') return null;
+    var factor = lengthFactor(unit, ctx);
+    if (factor === null) return null;
+    return { value: value * factor, unit: 'px' };
+  };
+  var normalized = normalize(node, resolver);
+  if (normalized === null) return null;
+  return outerMathSerialization(normalized, true);
 }

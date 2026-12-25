@@ -1020,3 +1020,28 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   the other number functions. `css/css-values/calc-percentage-in-number-functions.html`
   passes whole (21/21) and its recorded line is removed from
   `wpt.css.expectations`.
+
+- `min()`, `max()`, `clamp()` and `progress()` math (2026-12-24): math
+  validation rejects bad `min`/`max`/`clamp` arguments and `none` misuses in
+  `progress()`, `progress()` parses, folds and serializes with or without
+  `no-clamp`, division of equal kinds folds to a number, products flatten
+  through parentheses, and `clamp(none, ..., ...)`/`clamp(..., none)` map to
+  `min`/`max` in canonical order. Length math properties (`margin-*`,
+  `padding-*`, `border-*-width`, `text-indent`, `word-spacing`) validate math
+  values, declarations strip comments, `lengthFactor` resolves container and
+  root-relative units (`cqw`, `cqh`, `rex`, `rch`, `rcap`, `ric`), computed
+  math resolves lengths and percentages and keeps percentage math, and
+  `rotate3d()` normalizes its axis and accepts math arguments. `rgb()`
+  channels accept validated math including `none` in `clamp()`, relative
+  `rgb(from ...)` channels evaluate math, and `color` joins the validated color
+  properties (invalid hex/RGB/HSL and contrast-color values are rejected; known
+  color functions still pass through). Focused runs:
+  `css/css-values/minmax`, `css/css-values/clamp` and
+  `css/css-values/progress` pass whole (31 files, 1020 tests) and their 28
+  recorded lines are removed from `wpt.css.expectations`.
+  `css/css-color/parsing` gains four whole passes
+  (`color-invalid`, `-hex-color`, `-hsl`, `-rgb`) and keeps
+  `color-invalid-contrast-color-function` green; their four lines are removed.
+  `css/css-color/parsing` has no unexpected failures against the expectations
+  in its focused run; the `url/` suite (1376 cases) and the html5lib parser
+  cases (62 files, 1973 cases) stay green.

@@ -10,7 +10,15 @@ import { fmtNum } from './normalize-length';
 import type { StyleCtx } from './state';
 
 type Quantity = {
-  kind: 'number' | 'percentage' | 'length' | 'angle' | 'time' | 'resolution' | 'flex';
+  kind:
+    | 'number'
+    | 'percentage'
+    | 'length'
+    | 'angle'
+    | 'time'
+    | 'resolution'
+    | 'flex'
+    | 'none';
   value: number;
 };
 
@@ -101,7 +109,14 @@ function unitQuantity(
   if (unit === 'vmax') return { kind: 'length', value: (number * Math.max(width, height)) / 100 };
   if (unit === 'cqw') return { kind: 'length', value: (number * container) / 100 };
   if (unit === 'cqh') return { kind: 'length', value: (number * height) / 100 };
-  if (unit === 'ex' || unit === 'ch') return { kind: 'length', value: number * font * 0.5 };
+  if (unit === 'ex') return { kind: 'length', value: number * font * 0.52 };
+  if (unit === 'ch') return { kind: 'length', value: number * font * 0.5 };
+  if (unit === 'cap') return { kind: 'length', value: number * font * 0.7 };
+  if (unit === 'ic') return { kind: 'length', value: number * font };
+  if (unit === 'rex') return { kind: 'length', value: number * rootFont * 0.52 };
+  if (unit === 'rch') return { kind: 'length', value: number * rootFont * 0.5 };
+  if (unit === 'rcap') return { kind: 'length', value: number * rootFont * 0.7 };
+  if (unit === 'ric') return { kind: 'length', value: number * rootFont };
   return null;
 }
 
@@ -211,9 +226,18 @@ function evaluate(
       if (token.word === 'nan') return { kind: 'number', value: NaN };
       if (token.word === 'pi') return { kind: 'number', value: Math.PI };
       if (token.word === 'e') return { kind: 'number', value: Math.E };
+      if (token.word === 'none') return { kind: 'none', value: 0 };
       if (!isOp(peek(), '(')) return null;
       position++;
       var word = token.word;
+      var progressNoClamp = false;
+      if (word === 'progress') {
+        var progressKeyword = peek();
+        if (progressKeyword !== undefined && progressKeyword.type === 'word' && progressKeyword.word === 'no-clamp') {
+          position++;
+          progressNoClamp = true;
+        }
+      }
       var roundStrategy = 'nearest';
       var hasRoundStrategy = false;
       if (word === 'round' && peek() !== undefined && peek()!.type === 'word') {
@@ -328,6 +352,7 @@ function evaluate(
       }
       if ((word === 'min' || word === 'max') && args.length > 0) {
         var kind = args[0]!.kind;
+        if (kind === 'none') return null;
         var best = args[0]!.value;
         for (var argIndex = 0; argIndex < args.length; argIndex++) {
           if (args[argIndex]!.kind !== kind) return null;
@@ -337,9 +362,43 @@ function evaluate(
         return { kind: kind, value: best };
       }
       if (word === 'clamp' && args.length === 3) {
+        var minNone = args[0]!.kind === 'none';
+        var maxNone = args[2]!.kind === 'none';
+        if (args[1]!.kind === 'none') return null;
+        if (minNone && maxNone) return args[1]!;
+        if (minNone) {
+          if (args[1]!.kind !== args[2]!.kind) return null;
+          return { kind: args[1]!.kind, value: Math.min(args[1]!.value, args[2]!.value) };
+        }
+        if (maxNone) {
+          if (args[0]!.kind !== args[1]!.kind) return null;
+          return { kind: args[0]!.kind, value: Math.max(args[0]!.value, args[1]!.value) };
+        }
         if (args[0]!.kind !== args[1]!.kind || args[0]!.kind !== args[2]!.kind) return null;
         var clamped = Math.max(args[0]!.value, Math.min(args[1]!.value, args[2]!.value));
         return { kind: args[0]!.kind, value: clamped };
+      }
+      if (word === 'progress' && args.length === 3) {
+        if (
+          args[0]!.kind === 'none' ||
+          args[0]!.kind !== args[1]!.kind ||
+          args[0]!.kind !== args[2]!.kind
+        ) {
+          return null;
+        }
+        var progressSpan = args[2]!.value - args[1]!.value;
+        var progressOffset = args[0]!.value - args[1]!.value;
+        var progressResult: number;
+        if (progressSpan === 0) {
+          if (!progressNoClamp) progressResult = 0;
+          else if (progressOffset > 0) progressResult = Infinity;
+          else if (progressOffset < 0) progressResult = -Infinity;
+          else progressResult = 0;
+        } else {
+          progressResult = progressOffset / progressSpan;
+          if (!progressNoClamp) progressResult = Math.min(1, Math.max(0, progressResult));
+        }
+        return { kind: 'number', value: progressResult };
       }
       if (word === 'round' && (args.length === 1 || args.length === 2)) {
         if (args.length === 2 && args[0]!.kind !== args[1]!.kind) return null;

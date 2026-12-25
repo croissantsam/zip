@@ -1,9 +1,9 @@
 // forms-submit module of the DOM interface helpers.
 import { host as zipHost } from 'zip:host';
-import { DISABLEABLE, asciiLower, baseURL, currentHash, sendPings, setHash } from './tables-data';
+import { asciiLower, baseURL, currentHash, sendPings, setHash } from './tables-data';
 import { trustedEvent } from './form-state';
 import type { El } from './focus-inert';
-import { inputType, isDisabledControl } from './focus-inert';
+import { inputType } from './focus-inert';
 import { PROTOTYPES } from './interfaces-core';
 import {
   checkable,
@@ -412,11 +412,6 @@ export function activationTarget(path: El[], bubbles: boolean) {
     var node = path[index];
     if (node === null || typeof node !== 'object') continue;
     if (typeof node.localName !== 'string') continue;
-    if (
-      (DISABLEABLE as Record<string, boolean>)[node.localName] === true &&
-      isDisabledControl(node)
-    )
-      return null;
     if (hasActivation(node)) return node;
   }
   return null;

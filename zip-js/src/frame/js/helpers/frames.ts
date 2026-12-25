@@ -62,6 +62,15 @@ export function reset(frame: FrameElement, source: string): void {
       (windowState(oldWindow)['navigationDetach'] as (...args: unknown[]) => unknown)(true);
     }
   }
+  var oldDocument = DOCUMENTS.get(frame) as FrameDocument | null | undefined;
+  if (oldDocument !== null && oldDocument !== undefined) {
+    try {
+      Object.defineProperty(oldDocument, '__zipNotFullyActive', {
+        value: true,
+        configurable: true,
+      });
+    } catch (error) {}
+  }
   SOURCES.set(frame, source);
   DOCUMENTS.delete(frame);
   WINDOWS.delete(frame);

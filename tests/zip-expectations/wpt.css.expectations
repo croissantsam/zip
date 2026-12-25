@@ -1049,14 +1049,10 @@ fail css/css-color/parsing/color-computed.html @wpt.css 16 tests, 0 passed, 16 f
 fail css/css-color/parsing/color-invalid-color-function.html @wpt.css 125 tests, 0 passed, 125 failed, 0 timed out, 0.6s
 fail css/css-color/parsing/color-invalid-color-layers-function.html @wpt.css 93 tests, 0 passed, 93 failed, 0 timed out, 0.5s
 fail css/css-color/parsing/color-invalid-color-mix-function.html @wpt.css 147 tests, 0 passed, 147 failed, 0 timed out, 0.7s
-fail css/css-color/parsing/color-invalid-hex-color.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
-fail css/css-color/parsing/color-invalid-hsl.html @wpt.css 23 tests, 0 passed, 23 failed, 0 timed out, 0.3s
 fail css/css-color/parsing/color-invalid-hwb.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-color/parsing/color-invalid-lab.html @wpt.css 18 tests, 0 passed, 18 failed, 0 timed out, 0.2s
 fail css/css-color/parsing/color-invalid-named-color.html @wpt.css 184 tests, 1 passed, 183 failed, 0 timed out, 0.9s
 fail css/css-color/parsing/color-invalid-relative-color.html @wpt.css 161 tests, 0 passed, 161 failed, 0 timed out, 0.7s
-fail css/css-color/parsing/color-invalid-rgb.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
-fail css/css-color/parsing/color-invalid.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-color/parsing/color-mix-out-of-gamut.html @wpt.css 18 tests, 0 passed, 18 failed, 0 timed out, 0.3s
 fail css/css-color/parsing/color-valid-color-function.html @wpt.css 340 tests, 81 passed, 259 failed, 0 timed out, 1.0s
 fail css/css-color/parsing/color-valid-color-layers-function.html @wpt.css 170 tests, 160 passed, 10 failed, 0 timed out, 0.3s
@@ -6228,15 +6224,6 @@ fail css/css-values/cap-invalidation.html @wpt.css 1 tests, 0 passed, 0 failed, 
 fail css/css-values/ch-empty-pseudo-recalc-on-font-load.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail css/css-values/ch-pseudo-recalc-on-font-load.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail css/css-values/ch-recalc-on-font-load.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-color-computed.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-color-invalid.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-integer-computed.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-integer-invalid.html @wpt.css not triaged
-fail css/css-values/clamp-length-computed.html @wpt.css 24 tests, 0 passed, 24 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-length-invalid.html @wpt.css not triaged
-fail css/css-values/clamp-length-serialize.html @wpt.css 52 tests, 0 passed, 52 failed, 0 timed out, 0.2s
-fail css/css-values/clamp-none-whitespace.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail css/css-values/clamp-partial-serialize.tentative.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.1s
 fail css/css-values/dynamic-viewport-units-rule-cache.html @wpt.css 1 tests, 0 passed, 0 failed, 1 timed out, 0.1s
 fail css/css-values/font-relative-length.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
 fail css/css-values/getComputedStyle-border-radius-001.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
@@ -6272,28 +6259,9 @@ fail css/css-values/lh-unit-003.html @wpt.css 2 tests, 1 passed, 1 failed, 0 tim
 fail css/css-values/lh-unit-004.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail css/css-values/lh-unit-005.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail css/css-values/line-break-ch-unit.html @wpt.css 194 tests, 0 passed, 194 failed, 0 timed out, 24.1s
-fail css/css-values/minmax-angle-computed.html @wpt.css 32 tests, 0 passed, 32 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-integer-computed.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
-fail css/css-values/minmax-length-computed.html @wpt.css 80 tests, 0 passed, 80 failed, 0 timed out, 0.4s
-fail css/css-values/minmax-length-invalid.html @wpt.css not triaged
-fail css/css-values/minmax-length-percent-computed.html @wpt.css 50 tests, 0 passed, 50 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-length-percent-invalid.html @wpt.css not triaged
-fail css/css-values/minmax-length-percent-serialize.html @wpt.css 57 tests, 8 passed, 49 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-length-serialize.html @wpt.css 30 tests, 2 passed, 28 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-number-computed.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
-fail css/css-values/minmax-number-serialize.html @wpt.css 40 tests, 0 passed, 40 failed, 0 timed out, 0.4s
-fail css/css-values/minmax-percentage-computed.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
-fail css/css-values/minmax-percentage-invalid.html @wpt.css not triaged
-fail css/css-values/minmax-percentage-serialize.html @wpt.css 35 tests, 7 passed, 28 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-time-computed.html @wpt.css 24 tests, 0 passed, 24 failed, 0 timed out, 0.3s
-fail css/css-values/minmax-time-invalid.html @wpt.css not triaged
-fail css/css-values/minmax-time-serialize.html @wpt.css 22 tests, 0 passed, 22 failed, 0 timed out, 0.3s
 fail css/css-values/percentage-without-context.html @wpt.css 12 tests, 7 passed, 5 failed, 0 timed out, 0.2s
 fail css/css-values/position/position-computed.tentative.html @wpt.css 68 tests, 0 passed, 68 failed, 0 timed out, 0.5s
 fail css/css-values/position/position-valid.tentative.html @wpt.css 34 tests, 0 passed, 34 failed, 0 timed out, 0.4s
-fail css/css-values/progress-computed.html @wpt.css 36 tests, 2 passed, 34 failed, 0 timed out, 0.5s
-fail css/css-values/progress-invalid.html @wpt.css 35 tests, 2 passed, 33 failed, 0 timed out, 0.4s
-fail css/css-values/progress-serialize.html @wpt.css 68 tests, 8 passed, 60 failed, 0 timed out, 0.7s
 fail css/css-values/random-alias-property.tentative.html @wpt.css not triaged
 fail css/css-values/random-computed.tentative.html @wpt.css 177 tests, 17 passed, 160 failed, 0 timed out, 1.8s
 fail css/css-values/random-in-animations.tentative.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s

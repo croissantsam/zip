@@ -1081,6 +1081,14 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
         items[hlPos]!.value = fmtComputedNumber(hlMathValue) + 'px';
         continue;
       }
+      if (
+        hlMathValue !== null &&
+        isFinite(hlMathValue) &&
+        /(?:cq[whib]|progress|clamp)\(/i.test(hlRaw)
+      ) {
+        items[hlPos]!.value = fmtComputedNumber(hlMathValue) + 'px';
+        continue;
+      }
       var hlNormalized = normalizeLength(
         htmlLengthDef as SvgDef,
         items[hlPos]!.value,

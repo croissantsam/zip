@@ -79,12 +79,7 @@ fn storage_length(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let area = arguments.get(0).to_rust_string_lossy(scope);
-    let count = STORE.with(|cell| {
-        cell.borrow()
-            .areas
-            .get(&area)
-            .map_or(0, BTreeMap::len)
-    });
+    let count = STORE.with(|cell| cell.borrow().areas.get(&area).map_or(0, BTreeMap::len));
     return_value.set(v8::Integer::new(scope, count as i32).into());
 }
 

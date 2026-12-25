@@ -3,6 +3,7 @@ import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
 import { evaluateAngleDegrees, evaluateMathNumberText, formatMathNumber } from './zoom-value';
+import { canonicalMathValue } from './math-canonical';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   normalizeAlpha,
@@ -57,10 +58,14 @@ export function parseTransformList(text: unknown, mode: string): string | null {
   var scaleMath = /^scale\(\s*([\s\S]*?)\s*\)$/i.exec(source);
   if (
     scaleMath !== null &&
-    /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem|exp|log|pow|sqrt|hypot|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
+    /(?:^|[(\s,])(?:calc|min|max|clamp|progress|abs|sign|round|mod|rem|exp|log|pow|sqrt|hypot|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
       scaleMath[1]!,
     )
   ) {
+    if (mode !== 'computed') {
+      var scaleCanonical = canonicalMathValue(scaleMath[1]!);
+      if (scaleCanonical !== null) return 'scale(' + scaleCanonical + ')';
+    }
     var scaleValue = evaluateMathNumberText(scaleMath[1]!, { fontSize: 16 });
     if (scaleValue !== null) {
       if (mode === 'computed') {
@@ -68,6 +73,55 @@ export function parseTransformList(text: unknown, mode: string): string | null {
         return 'matrix(' + scaleMatrix + ', 0, 0, ' + scaleMatrix + ', 0, 0)';
       }
       return 'scale(calc(' + formatMathNumber(scaleValue) + '))';
+    }
+  }
+  var rotate3dMath = /^rotate3d\(\s*([\s\S]*?)\s*\)$/i.exec(source);
+  if (rotate3dMath !== null) {
+    var r3Parts: string[] = [];
+    var r3Depth = 0;
+    var r3Current = '';
+    for (var r3Index = 0; r3Index < rotate3dMath[1]!.length; r3Index++) {
+      var r3Char = rotate3dMath[1]!.charAt(r3Index);
+      if (r3Char === '(') r3Depth++;
+      else if (r3Char === ')' && r3Depth > 0) r3Depth--;
+      if (r3Char === ',' && r3Depth === 0) {
+        r3Parts.push(r3Current.trim());
+        r3Current = '';
+        continue;
+      }
+      r3Current += r3Char;
+    }
+    if (r3Current.trim() !== '') r3Parts.push(r3Current.trim());
+    if (r3Parts.length === 4) {
+      var r3Number = function (part: string): number | null {
+        if (part.indexOf('(') !== -1) return evaluateMathNumberText(part, { fontSize: 16 });
+        var plain = Number(part);
+        return isFinite(plain) ? plain : null;
+      };
+      var r3AngleOf = function (part: string): number | null {
+        if (part.indexOf('(') !== -1) return evaluateAngleDegrees(part, { fontSize: 16 });
+        return transformAngle(part);
+      };
+      var r3X = r3Number(r3Parts[0]!);
+      var r3Y = r3Number(r3Parts[1]!);
+      var r3Z = r3Number(r3Parts[2]!);
+      var r3Angle = r3AngleOf(r3Parts[3]!);
+      if (r3X !== null && r3Y !== null && r3Z !== null && r3Angle !== null) {
+        var r3Len = Math.sqrt(r3X * r3X + r3Y * r3Y + r3Z * r3Z);
+        if (r3Len === 0 || !isFinite(r3Len)) return null;
+        return (
+          'rotate3d(' +
+          fmtNum(r3X / r3Len) +
+          ', ' +
+          fmtNum(r3Y / r3Len) +
+          ', ' +
+          fmtNum(r3Z / r3Len) +
+          ', ' +
+          fmtNum(r3Angle) +
+          'deg)'
+        );
+      }
+      return null;
     }
   }
   var rotateMath = /^rotate\(\s*([\s\S]*?)\s*\)$/i.exec(source);

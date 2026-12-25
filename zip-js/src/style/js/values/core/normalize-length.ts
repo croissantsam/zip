@@ -1,4 +1,5 @@
 import { CMS_KEYWORDS, LENGTH_FACTORS } from './state';
+import { canonicalMathValue, computedMathValue, mathValueKind } from './math-canonical';
 import type { CalcValue, StyleCtx, SvgDef } from './state';
 
 export var LARGE_COMPUTED_VALUE = 100000000;
@@ -78,24 +79,40 @@ export function lengthFactor(unit: unknown, ctx: StyleCtx | null | undefined): n
   if (lower === '' || lower === 'px') return 1;
   if (LENGTH_FACTORS[lower] !== undefined) return LENGTH_FACTORS[lower]!;
   var font = ctx && ctx.fontSize ? ctx.fontSize : 16;
+  var rootFont = ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
   if (lower === 'em') return font;
   if (lower === 'ex') return font * 0.52;
   if (lower === 'ch') return font * 0.5;
   if (lower === 'cap') return font * 0.7;
   if (lower === 'ic') return font;
+  if (lower === 'rex') return rootFont * 0.52;
+  if (lower === 'rch') return rootFont * 0.5;
+  if (lower === 'rcap') return rootFont * 0.7;
+  if (lower === 'ric') return rootFont;
   if (lower === 'lh') return ctx && ctx.lineHeight !== undefined ? ctx.lineHeight : font * 1.2;
-  if (lower === 'rem') return ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
+  if (lower === 'rem') return rootFont;
   if (lower === 'rlh') {
     if (ctx && ctx.rootLineHeight !== undefined) return ctx.rootLineHeight;
     var rootForLine = ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
     return rootForLine * 1.2;
   }
-  if (lower === 'vw' || lower === 'vh' || lower === 'vmin' || lower === 'vmax') {
+  if (
+    lower === 'vw' ||
+    lower === 'vh' ||
+    lower === 'vmin' ||
+    lower === 'vmax' ||
+    lower === 'cqw' ||
+    lower === 'cqh' ||
+    lower === 'cqi' ||
+    lower === 'cqb' ||
+    lower === 'cqmin' ||
+    lower === 'cqmax'
+  ) {
     var width = ctx && ctx.viewport ? ctx.viewport.width : globalThis.innerWidth || 1024;
     var height = ctx && ctx.viewport ? ctx.viewport.height : globalThis.innerHeight || 768;
-    if (lower === 'vw') return width / 100;
-    if (lower === 'vh') return height / 100;
-    if (lower === 'vmin') return Math.min(width, height) / 100;
+    if (lower === 'vw' || lower === 'cqw' || lower === 'cqi') return width / 100;
+    if (lower === 'vh' || lower === 'cqh' || lower === 'cqb') return height / 100;
+    if (lower === 'vmin' || lower === 'cqmin') return Math.min(width, height) / 100;
     return Math.max(width, height) / 100;
   }
   return null;
@@ -241,6 +258,21 @@ export function normalizeLength(
   if (def.allowAuto && lower === 'auto') return 'auto';
   if (def.allowNone && lower === 'none') return 'none';
   if (CMS_KEYWORDS[lower] === true) return lower;
+  if (
+    /^(?:min|max|clamp|progress)\(/i.test(lower) ||
+    (lower.slice(0, 5) === 'calc(' && /(?:min|max|clamp|progress)\(/i.test(lower))
+  ) {
+    var mathKind = mathValueKind(text);
+    if (mathKind === null) return null;
+    if (mathKind === 'length') {
+    } else if (mathKind === 'percentage' || mathKind === 'mixed') {
+      if (def.allowPercent === false) return null;
+    } else {
+      return null;
+    }
+    if (mode === 'computed') return computedMathValue(text, ctx || { fontSize: 16 });
+    return canonicalMathValue(text);
+  }
   if (lower.slice(0, 5) === 'calc(') {
     if (text.charAt(text.length - 1) !== ')') return null;
     if (mode !== 'computed' && def.allowPercent === false) {
