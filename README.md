@@ -213,6 +213,7 @@ are in [`docs/community.md`](docs/community.md).
   command worth running.
 - [`docs/conformance/README.md`](docs/conformance/README.md) — the single
   record of test suites, counts and known gaps.
+- [`docs/plan/README.md`](docs/plan/README.md) — the index of work plans.
 - [`tests/README.md`](tests/README.md) — conformance test policy;
   [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md) —
   the expectation file format.

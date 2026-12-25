@@ -3,9 +3,9 @@
 This plan brings the viewport spec areas (`viewport/`, `visual-viewport/`,
 `viewport-segments/`) and the viewport part of `css/css-device-adapt/` into the
 record, one behavior at a time, driven by their WPT cases. The test rules stay
-in §16 ([`07-testing.md`](07-testing.md)): the suite is the test, no upstream
+in §16 ([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream
 case changes, and every count comes from a run. The engine boundary stays in
-[`03-architecture.md`](03-architecture.md): the layout viewport is engine state,
+[`03-architecture.md`](../03-architecture.md): the layout viewport is engine state,
 the shell sees pixels only through `zip-ffi`, and nothing here adds a shell or
 FFI surface.
 
@@ -266,5 +266,5 @@ whole score moves) and the invariants in `zip-js/agents/window.md` and
   beyond what the three `viewport-segments/` files read.
 - `window-management/`, `screen-details/`, `content-dpr/` and other
   mobile-device areas: each has its own runner result. `device-posture/` is
-  covered by [`device-posture-plan.md`](device-posture-plan.md).
+  recorded in [`conformance/device-posture.md`](../conformance/device-posture.md).
 - CSS zoom beyond `css/css-viewport`: that is the CSS layout plan's work.

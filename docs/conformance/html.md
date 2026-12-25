@@ -6,7 +6,7 @@
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
-The html5lib parser cases (`html/syntax/parsing/resources/*.dat`) run through `zip-wpt-html-parser`, not the harness; they are outside the test-file score. See [parser.md](parser.md). The work plan to 100 % is [`../plan/html-100-plan.md`](../plan/html-100-plan.md).
+The html5lib parser cases (`html/syntax/parsing/resources/*.dat`) run through `zip-wpt-html-parser`, not the harness; they are outside the test-file score. See [parser.md](parser.md). The work plan to 100 % is [`html-plan.md`](../plan/html-plan.md).
 
 ## By subfolder
 

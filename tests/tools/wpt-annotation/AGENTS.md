@@ -47,5 +47,5 @@ prints the container and annotation URLs, then one line with the test counts and
 one line per failed test. Exit code 0 means the page passed every test; 1 means
 a failure or a run error; 2 means a bad argument.
 
-The plan of the area is
-[`docs/plan/annotation-protocol-plan.md`](../../../docs/plan/annotation-protocol-plan.md).
+The record of the area is
+[`docs/conformance/annotation-protocol.md`](../../../docs/conformance/annotation-protocol.md).

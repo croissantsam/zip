@@ -1,6 +1,6 @@
 # Zip WPT benchmark
 
-[Roadmap](ZIP-performance-memory-roadmap.md) defines what to measure. This page
+[Roadmap](plan/performance-memory-roadmap.md) defines what to measure. This page
 records the exact environment, the manifest, the method and the baseline of the
 Phase 0 benchmark.
 

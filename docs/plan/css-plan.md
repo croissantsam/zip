@@ -84,8 +84,8 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   `--verify-passes --chromium` checks a sample; judge its confirmed list, not
   the disproved total, because Chromium draws page text with a real font where
   the engine draws squares.
-- The multi-agent lane split is in [`css-fix-plan.md`](css-fix-plan.md). The
-  speed rules are in [`css-speed-plan.md`](css-speed-plan.md). This plan is the
+- The multi-agent lane split and the speed rules are in the
+  continuation sections at the end of this plan. This plan is the
   single-person roadmap.
 
 ## Step 0: baseline and queue (already done)
@@ -381,3 +381,472 @@ large cluster or after a pin move.
 - **Another agent may edit the same files.** Check `git status` first, keep
   one writer per file, and never discard uncommitted work.
 - **A pin move resets the baseline.** Take a new full run and a new queue.
+
+---
+
+## Continuation: CSS WPT fix plan
+
+Status: plan only. This document changes no code and no expectation file.
+
+Goal: every `css/` file in the WPT record passes through its runner. That means
+the `css/` reftests and the `css/` testharness cases both reach zero remaining
+files, including files that are now skipped or not run.
+
+The record is [`conformance/README.md`](../conformance/README.md). Read the current
+`css/` rows from a fresh run; do not copy counts into this plan. The pin is
+`3d7a5a5`. A pin move starts a new baseline.
+
+### Rules for the agent team
+
+- One agent owns one lane and one set of paths. No two agents edit the same file
+  at the same time.
+- Workers may edit engine, runner and test-tool code in their lane. They never
+  edit `tests/wpt`, `tests/zip-expectations/`, or `docs/conformance/README.md`.
+  The integration agent owns those files and all merges.
+- Use an exclusive branch or worktree per worker. If two workers share a
+  worktree, they still use disjoint paths and the integration agent merges one
+  lane at a time.
+- Start each behavior change from a failing WPT case. The suite is the test; do
+  not add unit tests.
+- Reftests run only in CI, never locally. A worker runs a focused harness
+  directory locally; CI runs the reftest smoke set when layout or paint
+  changes. It reports every pass that becomes a
+  failure.
+- A worker that needs a change in another lane's file sends a request to the
+  integration agent. The owner makes the change; the worker does not cross the
+  boundary.
+- Use no more than five workers plus one integration agent at a time. Run no
+  more than two heavy suite runs at once; the machine must stay usable.
+- A cluster stays open only while it has a shared cause and a material net gain.
+  Target at least 25 net files. If the cause is a missing feature, move it to a
+  feature track instead of fixing one file at a time.
+
+### Lanes
+
+| Lane | Owns | First WPT targets |
+|---|---|---|
+| `parse-style` | `zip-css/**`, `zip-style/**`, `zip-layout/src/generated.rs` | `css/selectors`, `css/css-values`, `css/css-conditional`, `css/css-cascade`, `css/css-logical`, `css/css-counter-styles`, `css/css-fonts/parsing`, `css/css-borders`, `css/css-align/parsing`, generated content and lists |
+| `grid-flex` | `zip-layout/src/grid*`, `grid/**`, `flex*`, `flex/**`, `grid_style*`, `flex_style*`, `aspect.rs` | `css/css-grid/grid-lanes`, `css/css-grid/subgrid`, `css/css-grid/alignment`, `css/css-flexbox`, `css/css-gaps`, `css/css-break/grid`, `css/css-break/flexbox` |
+| `text-writing` | `zip-layout/src/text*`, `text/**`, `flow/inline_blocks.rs` | `css/css-writing-modes`, `css/css-text`, `css/css-inline`, `css/css-overflow/line-clamp`, `css/css-text/i18n`, `css/css-text/text-transform` |
+| `layout-core` | `zip-layout/src/lib.rs`, `types*`, `style.rs`, `style/**`, `flow.rs`, `flow/**` except `inline_blocks.rs`, `margin*`, `float.rs`, `absolute*`, `page*`, `multicol*`, `table*`, `clip.rs`, `length*`, `shift.rs`, `corner.rs`, `offset*`, `transform*` | `css/CSS2`, `css/css-break`, `css/css-multicol`, `css/css-page`, `css/css-position`, `css/css-anchor-position`, `css/css-sizing`, `css/css-transforms`, `css/css-contain`, `css/css-display`, `css/css-pseudo`, `css/css-tables` |
+| `paint-media` | `zip-paint/**`, `zip-layout/src/color*`, `color/**`, `image*`, `image/**`, `shadow.rs`, `clip/shape*`, `svg/**`, `font.rs`, `woff.rs` | `css/css-images`, `css/css-backgrounds`, `css/css-masking`, `css/filter-effects`, `css/css-text-decor`, `css/css-fonts`, `css/WOFF2`, `css/css-color`, inline SVG |
+| `js-dom` | `zip-js/**`, `zip-engine/src/page.rs`, `zip-engine/src/page/**` except `loaders.rs`, `zip-engine/src/page/realm.rs`, `zip-engine/src/page/render.rs`, `zip-engine/src/page/construct.rs` | `css/css-typed-om`, `css/cssom`, `css/cssom-view`, `css/css-animations`, `css/css-transitions`, `css/css-view-transitions`, `css/css-properties-values-api`, `css/css-highlight-api`, `css/css-paint-api`, `css/css-layout-api`, `css/css-scroll-snap`, `css/css-scroll-anchoring` |
+| `runtime-harness` | `tests/tools/wpt-reftest/**`, `tests/tools/wpt-harness/**`, `zip-engine/src/page/loaders.rs`, `zip-engine/src/frame.rs`, `zip-engine/src/net/frame.rs` | Skip causes in both runners, resource and script loading, nested documents, the `css/` testharness files the record marks not run, `--fail-causes` triage quality |
+
+The remaining `css/` directories follow the same lanes: `layout-core` takes
+`css-overflow` (outside `line-clamp`), `css-shapes`, `css-align` (outside
+`parsing`), `css-viewport`, `motion`, `css-box`, `css-exclusions`, `printing`;
+`paint-media` takes `css-ui`, `css-shadow`, `compositing`, `css-color-adjust`,
+`css-will-change`, `css-scrollbars`, `css-font-loading`, `css-color-hdr`,
+`css-image-animation`, `css-forms`, `fill-stroke`, `css-forced-color-adjust`;
+`parse-style` takes `mediaqueries`, `css-variables`, `css-content`,
+`css-mixins`, `css-syntax`, `css-nesting`, `css-navigation`, `css-env`,
+`css-link-params`, `css-device-adapt`, `css-style-attr`; `text-writing` takes
+`css-ruby`, `css-rhythm`, `css-size-adjust`; `js-dom` takes `geometry`,
+`css-easing`, `css-overscroll-behavior`, `css-parser-api`; `runtime-harness`
+takes `css/fetching` and `css/reference`. The Wave 0 queue applies this map; a
+case with no lane goes to research.
+
+`parse-style` owns all of `zip-style`, including `content/**` and the value and
+cascade modules. `layout-core` owns the shared layout files that other lanes
+read. A lane that needs a new field or entry point in those files asks the
+integration agent to schedule the owner.
+
+### Shared files
+
+These files have one writer only:
+
+| File or directory | Writer |
+|---|---|
+| `tests/wpt/**` | nobody; upstream is read-only |
+| `tests/zip-expectations/**` | integration agent |
+| `docs/conformance/README.md`, `docs/first-paint-log.md` | integration agent |
+| `zip-layout/src/lib.rs`, `types*`, `style.rs`, `flow.rs` | `layout-core` |
+| `tests/tools/**` | `runtime-harness` |
+
+The integration agent does not write engine code. It resolves merge order,
+runs full gates, and updates the record from the final run.
+
+### Phases
+
+#### Phase 0: baseline and queue (one integration agent)
+
+1. Take one fresh full reftest run and one fresh full testharness run with
+   `--jobs` and per-case details.
+2. Compare both runs with their expectation files using `--complete`.
+3. Group every remaining case by lane, then by directory, then by first
+   difference or first failed test. Use `--fail-causes` for reftests and
+   `--details` or `--failures` for the harness.
+4. Name the first shared cause for each directory. A case with no shared cause
+   goes to a research bucket, not to a fix worker.
+5. Write the working queue under `target/` so it is not committed. Keep the
+   plan and the record free of duplicate counts.
+
+Gate: both comparisons exit 0, every remaining CSS case has one lane and one
+named cause, and no worker has started.
+
+Start with these waves:
+
+- Wave 0: the integration agent takes the baseline and writes the queue.
+  Done for the 2026-12-22 baseline: `target/css-queue/queue.md` holds the
+  grouped queue from commit `9efda51`. Start Wave 1 against it while a fresh
+  baseline runs.
+- Wave 1: `layout-core`, `grid-flex`, `text-writing` and `parse-style` work
+  while the integration agent handles merges.
+- Wave 2: `runtime-harness`, `paint-media` and `js-dom` start as soon as a
+  wave 1 lane frees a slot. Never run more than five workers and one
+  integrator at once; a lane keeps its path ownership when its agent is
+  replaced.
+
+The machine has 10 cores. Keep at most four workers at once and two heavy
+suite runs at once so it stays usable.
+
+#### Wave 1 directory ownership (2026-12-23)
+
+Workers in the same wave take disjoint WPT directories as their first target:
+
+| Lane | First target directories |
+|---|---|
+| `layout-core` | `css/css-break` outside `flexbox` and `grid`, `css/css-multicol`, `css/CSS2/tables`, `css/CSS2/positioning`, `css/CSS2/floats-clear` |
+| `grid-flex` | `css/css-flexbox`, `css/css-grid/subgrid`, `css/css-grid/alignment`, `css/css-gaps`, `css/css-break/flexbox` |
+| `text-writing` | `css/css-writing-modes`, `css/css-text`, `css/css-inline`, `css/css-text-decor` |
+| `parse-style` | `css/selectors`, `css/css-values`, `css/css-conditional`, `css/css-cascade` (harness row), `css/css-counter-styles` (reftest row) |
+
+#### Phase 1: unlock hidden cases
+
+The `runtime-harness` lane leads this phase. Other lanes join when a skip needs
+painting or layout.
+
+- Classify every skip reason in both CSS rows. Separate local resources that
+  the runner can serve from templated URLs, WebDriver-only features, and
+  missing engine features.
+- Make local `url()`, images, nested documents and scripts reach the comparison
+  where the engine can support them. Keep a named reason for what still cannot
+  run.
+- Find the `css/` testharness files that the record marks not run and close the
+  discovery or runner gap.
+- Split uniform-color skips into honest blank pairs and pages that painted no
+  box. The second group is a layout or paint failure.
+- Check the largest skip groups first: page resources, scripts, images, canvas,
+  frames, fonts, and generated widget cases.
+
+Gate: every formerly hidden case becomes pass, fail, or a skip with a named
+remaining feature. No skip has only "not triaged" as its reason.
+
+#### Phase 2: failure clusters by lane
+
+Each lane works its queue from largest cluster to smallest:
+
+1. Read the directory causes and name one shared engine behavior.
+2. Run the directory before the change.
+3. Fix that behavior in the lane's files. Do not edit cases.
+4. Run the directory, the smoke set, and the affected crate checks.
+5. Report the net change and every loss. The integration agent updates the
+   expectation entries only after it reproduces the result.
+
+Run the lanes in this order when machine slots are limited:
+
+1. `runtime-harness` and `grid-flex`
+2. `text-writing` and `parse-style`
+3. `layout-core`
+4. `paint-media`
+5. `js-dom`
+
+The order can change when the fresh queue shows a larger shared cause, but the
+integration agent records why it changed.
+
+#### Phase 3: feature tracks
+
+A feature track starts when a cluster cannot move without a missing subsystem.
+Each track needs a short design note, one owner, and its own WPT subset.
+
+| Track | Lead lane | Exit condition |
+|---|---|---|
+| Font loading and WOFF2 | `paint-media` | Font cases reach the comparison and text metrics match the oracle sample |
+| Images, canvas and replaced content | `paint-media` | Image and canvas skips become measured cases |
+| Nested documents and objects | `runtime-harness` | Frame, object and embed cases render into their boxes |
+| Form widgets and `appearance` | `paint-media` | The generated widget reftests compare |
+| Scripts, timers and `reftest-wait` | `runtime-harness` | Module, promise, timer and animation-frame waits settle or have a named limit |
+| CSSOM and Typed OM | `js-dom` | CSSOM and Typed OM harness directories pass |
+| Animations, transitions and view transitions | `js-dom` | Relevant harness and reftest directories pass |
+| Worklets, Layout API and Paint API | `js-dom` | Worklet cases run, or the architecture limit is reported before the record claims completion |
+| Legacy CSS2 layout and tables | `layout-core` | The CSS2 directories pass |
+
+View transitions and scroll-driven work span more than one lane. Keep the file
+ownership table; the lead lane asks owners for the layout, paint or script part.
+
+#### Phase 4: honesty and close-out
+
+- Run `--verify-passes` with Chromium on a sample from each directory that
+  gained passes. Judge the confirmed list, not the disproved total, because the
+  browser uses real fonts where the engine uses Ahem.
+- Never remove an expectation line until the integration run shows the pass.
+- Replace a skip line when a case becomes measured; do not leave a stale skip.
+- Update `tests/zip-expectations/`, `docs/conformance/README.md` and the log in
+  `docs/first-paint-log.md` in the same integration change.
+- Close the plan only when both CSS coverage rows have no remaining files and
+  the full comparisons pass with `--complete`.
+
+### Commands
+
+Build the runners in release mode first. The debug runner is about 50 times
+slower on cases that wait for a test timeout, so a full baseline takes hours
+instead of minutes:
+
+```sh
+cargo build --release -p zip-wpt-reftest -p zip-wpt-harness -p zip-conformance
+```
+
+Baseline and final gates (the reftest part is CI only, never local):
+
+```sh
+./target/release/zip-wpt-harness css --jobs 4 \
+  --out target/css-full/wpt.css.results --details \
+  2>target/css-full/css-harness.log
+./target/release/zip-conformance compare \
+  --expectations tests/zip-expectations/wpt.css.expectations \
+  --results target/css-full/wpt.css.results --complete
+```
+
+Reftest gate (CI only, never local): CI runs the focused reftest directory
+and `tests/tools/wpt-reftest/smoke.txt`, then compares against
+`wpt.reftest.expectations`.
+
+Worker gate for one harness directory:
+
+```sh
+./target/release/zip-wpt-harness css --filter css/css-typed-om \
+  --jobs 2 --out target/agents/js-dom/typed-om.results
+./target/release/zip-conformance compare \
+  --expectations tests/zip-expectations/wpt.css.expectations \
+  --results target/agents/js-dom/typed-om.results
+```
+
+Do not use `--complete` on a filtered result. It fails when a result is missing.
+The full baseline and final gate use `--complete`.
+
+Rebuild the release binaries after an engine change before a runner gate;
+`cargo run` builds the debug binary, which is correct but much slower.
+
+Integration gate after each merge:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p zip-conformance -- check
+```
+
+Then run the two CSS comparisons with `--complete`. Before a commit, keep the
+`url/` suite and the html5lib parser cases green as the two fast suites.
+
+### Worker prompt
+
+Give each worker this shape of brief:
+
+```text
+You own the <lane> lane. Edit only <paths>. Do not edit tests/wpt,
+tests/zip-expectations, docs/conformance/README.md, or another lane's files.
+Start from this failing WPT directory: <directory>. Run it before the change.
+Name the shared cause, fix one behavior, then run the directory, the smoke set
+when applicable, and the crate checks. Report the exact commands, files changed,
+pass/fail/skip movement, every loss, and the next remaining cause. Stop and ask
+the integration agent if the fix needs a file outside your lane.
+```
+
+### Risks
+
+- **Parallel agents can collide.** Exclusive paths, one writer per shared file,
+  and one merge at a time are mandatory.
+- **A skip unlock can grow the failure count.** That is measured progress, not a
+  regression. The expectation file records the new failure.
+- **Engine-against-engine can pass the same wrong page twice.** Sample with
+  Chromium after each phase.
+- **Some CSS tests need a missing browser subsystem.** Do not mark them done by
+  editing the case or by hiding the skip. Open a feature track and keep the
+  record honest.
+- **The full run is expensive.** Run focused directories while iterating, the
+  smoke set on every merge, and the full CSS scope only at phase boundaries.
+  On the current tree the full reftest baseline takes about 11 minutes at 4
+  jobs, and the full harness baseline can take hours at 9 jobs: cases that
+  earlier stopped at a script error now run every test to the quiet-turn
+  limit. Start the harness baseline in the background, from a release build,
+  and do not start Wave 1 until it finishes.
+
+---
+
+## Continuation: The CSS speed plan
+
+This plan makes CSS reftest work faster without lowering the bar. The rules of
+[`07-testing.md`](../07-testing.md) (§16) stay: the suite is the test, no case is
+edited, and counts come from a run. The state and history stay in
+[`first-paint-plan.md`](first-paint-plan.md) and `docs/conformance/README.md`.
+The multi-agent plan to fix all remaining CSS cases is above.
+
+### Where CSS stands
+
+From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
+
+- 18,990 case files: 5,668 pass, 9,858 fail, 3,464 skip. 29.8 % pass.
+- The 9,858 failures are concentrated. The top 20 directories hold about 6,900
+  of them: `css-break` 1,132, `css-grid` 956, `css-text` 744, `css-flexbox`
+  572, `css-overflow` 511, `css-transforms` 459, `css-gaps` 353,
+  `css-counter-styles` 320, `css-writing-modes` 270, `css-view-transitions`
+  263, `css-multicol` 263, `css-contain` 223, `css-anchor-position` 217,
+  `css-backgrounds` 197, `css-sizing` 188, `css-shapes` 185, `css-text-decor`
+  172, `css-fonts` 163, `CSS2` 160, `filter-effects` 157.
+- The 3,464 skips are not measured at all. The large reasons: `color` 977,
+  `url()` resource 898, `script` 615, `<canvas>` 306, `<img>` 193, `<iframe>`
+  133, `<video>` 43, `<object>` 35, `<embed>` 18.
+
+### Why it is slow
+
+1. **The run is serial.** `run_suite` in `zip-wpt-reftest` walks the files one
+   by one. `--jobs` only splits the Chromium pass of `--verify-passes` and the
+   downloads of `--fail-causes`. One full `css/` run is a long wait, so each
+   change gets few runs, and each run covers too much.
+2. **Work is picked by property, not by failure cluster.** A lot often fixes
+   two or three pages in a directory and moves a few in others. `css-text`
+   took many lots to move from 185 to 644 passes. The failures left in the big
+   directories usually share one cause (for example line clamp, fragmentation,
+   grid-lanes), and one fix there returns tens of pages.
+3. **A quarter of the cases never reach the comparison.** Every skipped case
+   is a feature the score cannot see. Unlocking one skip reason (an `img`, an
+   `iframe`, a local `url()` resource) turns hundreds of unknown cases into
+   passes or clear failures at once.
+4. **The oracle is weak.** Engine against engine passes when both pages are
+   wrong in the same way. Running Chromium over 1,206 passes took 709 s on 4
+   jobs and disproved 951, mostly because Chromium draws page text with a real
+   font where the engine draws Ahem squares. So a lot can gain pages that are
+   not right and lose them later.
+5. **Big files and one layout crate.** `grid.rs` (2,152 lines),
+   `svg/mod.rs` (2,602), `color.rs` (1,612), `cascade.rs` (1,492) and
+   `flow.rs` (1,200) all live in the crates that every CSS change rebuilds.
+   Every edit recompiles a large unit, and a failure is hard to pin to one
+   cause.
+
+### The plan
+
+Reftests run only in CI, never locally.
+
+#### Phase 1: cut the cost of one iteration
+
+1. **Parallel reftest runs. Done.** `zip-wpt-reftest --jobs N` (default one
+   per core) renders the cases in parallel. Each worker takes files from one
+   shared queue and has its own page and Chromium profile, and the results are
+   written in the serial path order, so the results file matches a serial run.
+   Measured on 2026-12-18 at pin `3d7a5a5`: `css/css-grid` (1,835 files) fell
+   from 52.5 s with `--jobs 1` to 16.1 s with 10 workers, and its results file
+   is byte-identical to the serial run. `css/css-color` fell from 1.7 s to
+   0.5 s, also identical. The full `css/` run took 6 min 28 s with 10 workers
+   under shared machine load. That run found 26,600 case files, because the
+   current tree also runs the `CSS2` `.xht` pages (6,312 files in `CSS2`); the
+   18,990 count above is from the older scope.
+2. **Make the triage command cheap. Done.** `--fail-causes` now prints only
+   the five most common causes of each directory and a `+N more` count, so the
+   table is a triage input and not a dump of every coordinate.
+3. **Gate each change with two runs. Done.** `tests/tools/wpt-reftest/smoke.txt`
+   lists 300 fixed cases across the 15 largest `css/` directories (104 pass,
+   173 fail, 23 skip at the pin). `zip-wpt-reftest --cases FILE` runs an
+   explicit case list. The 300-case smoke gate takes 8.1 s with 10 workers and
+   matched the full run on every case. Run the full `css/` only at the end of
+   a phase, in CI.
+4. **Parallel agents on separate files.** Split independent causes across
+   subagents (the rules in `AGENTS.md` already allow this), one crate and one
+   file area each. Merge only after the directory runs of each agent.
+
+Gate: one full `css/` run finishes in a time that allows several runs a day on
+the development machine, and one directory run finishes in under a minute.
+
+#### Phase 2: unlock the skips that hide the most cases
+
+Do these in this order, because each one turns a skip reason into measured
+cases. Each item lands with its filtered run and its skip count from the run.
+
+1. **`<img>` and `url()` resources (193 + 898 skips).** The engine already
+   decodes PNG, JPEG and ICO and paints `img` content; find why these cases
+   still skip (missing file, missing format, or a resource the loader rejects)
+   and close the gap. The `url()` group is mostly local files and WPT
+   server placeholders (`{{hosts}}`, `{{ports}}`); the local part is real work,
+   the templated part stays a skip with a named reason.
+2. **`<canvas>` (306 skips).** A small software canvas that draws fills and
+   text is enough to compare the many canvas reftests.
+3. **`<iframe>`, `<object>`, `<embed>` (186 skips).** Nested documents exist
+   in the engine; render the frame's document into its box.
+4. **`script` (615 skips).** Find the three causes: module scripts, scripts
+   that do not finish, and pages that never release `reftest-wait`. Fix the
+   ones the engine can run (timers, animation frames) and record the rest.
+5. **`color` (977 skips).** These are pairs that paint one uniform color. Some
+   are honest blanks, some mean layout painted no box. Sample them with
+   `--fail-causes` and split them into "blank" and "missing paint", so the
+   second group becomes work.
+
+Gate: measured cases rise from about 15,500 to about 17,500, and every skip
+still carries a reason from the list of remaining limits.
+
+#### Phase 3: attack the failure clusters by count
+
+Take one cluster at a time, in descending count, with one owner. For each
+cluster:
+
+- Read the directory with `--fail-causes` and write down the top three first
+  differences in this plan.
+- Find the shared cause in the engine. One fix, one behavior, no case edits.
+- Run the directory and the smoke set. Record the net change, including any
+  loss.
+- Update the expectations and the record in the same change.
+
+Order of the first clusters:
+
+| Order | Directory | Failing | First cause to check |
+|---|---|---:|---|
+| 1 | `css/css-grid/grid-lanes` | 611 | lane placement and track sizing |
+| 2 | `css/css-overflow/line-clamp` | 310 | line-clamp block layout |
+| 3 | `css/css-break/grid`, `flexbox` | 558 | fragmentation of grid and flex |
+| 4 | `css/css-text/white-space` | 215 | line breaking and preserved space |
+| 5 | `css/css-text/i18n` | 158 | bidi and vertical text |
+| 6 | `css/css-counter-styles/ready-made` | 134 | counter style ranges and symbols |
+| 7 | `css/css-grid` remaining | ~300 | subgrid, alignment, items |
+| 8 | `css/css-shapes/shape-outside` | 179 | float shape refs |
+| 9 | `css/css-transforms` | 459 | matrix, origin, 3D |
+| 10 | `css/css-gaps` | 353 | grid and multicol gaps |
+
+Gate: each cluster moves by at least 25 net pages, or the cause is written
+down as a gap and the next cluster starts.
+
+#### Phase 4: keep the score honest
+
+- Run `--verify-passes` on a sample of one directory before and after each
+  cluster, with `--chromium`, not on the whole suite. Count the confirmed
+  share, not the disproved total, because of the font difference.
+- Keep the expectation diff in every change so a loss is visible and recorded.
+- Write the skip reasons that remain (templated URLs, WebDriver-only,
+  animations, workers) as limits in `conformance/README.md`, not as work.
+
+#### Phase 5: keep the code fast to build
+
+- Split the largest files by responsibility when a change touches them:
+  `grid.rs`, `color.rs`, `cascade.rs`, `flow.rs`. Do not split without a
+  change that needs it.
+- Check the build time of `zip-layout` and `zip-engine` before and after a
+  split and keep the result in this plan.
+
+### Order of work
+
+1. `--jobs` for the normal reftest run, measured. Start here: it speeds up
+   every later step.
+2. Phase 2, items 1 to 3 (skips that hide the most cases).
+3. Phase 3, clusters 1 to 4.
+4. Phase 2, items 4 and 5 (script and color skips).
+5. Phase 3, clusters 5 to 10.
+6. Phase 4 and Phase 5 at the end of each phase.
+
+### Risks
+
+- **Parallelism changes no result.** The results file must be identical to a
+  serial run at the same pin. Compare with `zip-conformance compare --complete`.
+- **A skip unlock can grow failures.** A newly rendered page can fail. That is
+  a gain in measured cases, not a regression; the expectation file records it.
+- **Speed must not hide loss.** A fast run is only useful with the smoke set
+  and the expectation diff.
+- **Counts move.** Take every number in this plan from a run before you use it.
