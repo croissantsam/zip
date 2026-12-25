@@ -92,7 +92,7 @@ function headerValues(headers: string[][], name: string): string[] {
   var values: string[] = [];
   for (var index = 0; index < headers.length; index += 1) {
     var pair = headers[index]!;
-    if (pair[0].toLowerCase() === name) values.push(pair[1]);
+    if (pair[0]!.toLowerCase() === name) values.push(pair[1]!);
   }
   return values;
 }

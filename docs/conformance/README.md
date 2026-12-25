@@ -6,18 +6,18 @@ Counts live in one page per root WPT directory under this folder, and the global
 
 ## The record
 
-Counts from runs up to 2026-12-24 at pin `3d7a5a5`. Take new counts from a new run, never from this page.
+Counts from runs up to 2026-12-25 at pin `3d7a5a5`. Take new counts from a new run, never from this page.
 
-**WPT progress: 30,788 of 64,648 test files pass whole = 47.6 %.**
+**WPT progress: 32,658 of 64,648 test files pass whole = 50.5 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt` except `tools/`, excluding support and reference files (`-ref.`, `-notref.`, `-expected.`, paths under `resources/`, `support/` or `reference/`, `.mjs`) and files that carry neither a `testharness` script nor a `match` or `mismatch` reftest link. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,788 | 47.6 % | — |
-| Fail | 27,676 | 42.8 % | 81.7 % |
-| Skip | 6,064 | 9.4 % | 17.9 % |
-| Not run | 151 | 0.2 % | 0.4 % |
+| Pass whole | 32,658 | 50.5 % | — |
+| Fail | 26,794 | 41.4 % | 83.8 % |
+| Skip | 5,045 | 7.8 % | 15.8 % |
+| Not run | 151 | 0.2 % | 0.5 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run has no runner yet.

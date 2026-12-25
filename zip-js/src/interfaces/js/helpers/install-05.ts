@@ -304,7 +304,9 @@ zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
     }
     // A move briefly disconnects its node but keeps the top layer state of an
     // open dialog or popover.
-    if (zipHost.__zipSuppressConnection !== true) {
+    if (
+      (zipHost as unknown as { __zipSuppressConnection?: boolean }).__zipSuppressConnection !== true
+    ) {
       if (node.localName === 'dialog' && DIALOG_MODAL.has(node)) {
         DIALOG_MODAL.delete(node);
         dialogTopLayerRemove(node as unknown as El);

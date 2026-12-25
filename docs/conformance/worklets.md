@@ -2,14 +2,14 @@
 
 [Back to the conformance index](README.md)
 
-21 test files: 16 pass, 5 fail, 0 skip, 0 not run. Remaining: 5.
+20 test files: 16 pass, 4 fail, 0 skip, 0 not run. Remaining: 4.
 
 The 12 import, credentials, CSP and referrer files of the four worklet types
 pass whole. The 4 service-worker interception files fail 2 of 3 tests each
 because the engine has no service-worker fetch interception yet. The
 `idlharness` file fails because upstream WPT has no `/interfaces/worklets.idl`.
 
-Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 

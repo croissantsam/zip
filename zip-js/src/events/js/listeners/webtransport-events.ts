@@ -54,7 +54,7 @@ function handleEvent(
     case 14: {
       var opened = state.pendingOpens[first];
       if (opened !== undefined) {
-        delete state.pendingOpens[first];
+        Reflect.deleteProperty(state.pendingOpens, first);
         if (second !== 0) {
           opened.reject(new DOMException(textOne || 'The session is closed', 'InvalidStateError'));
         } else {
@@ -66,7 +66,7 @@ function handleEvent(
     case 13: {
       var request = state.keying[first];
       if (request !== undefined) {
-        delete state.keying[first];
+        Reflect.deleteProperty(state.keying, first);
         if (second !== 0) {
           request.reject(sessionError(textTwo || 'The TLS exporter failed'));
         } else {

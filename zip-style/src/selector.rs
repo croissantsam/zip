@@ -28,25 +28,6 @@ impl<'a> DomFacts<'a> {
         }
     }
 
-    /// Creates a view of one document whose URL fragment names `target`.
-    pub(crate) fn with_target(
-        document: &'a Document,
-        target: Option<NodeId>,
-        anchor: NodeId,
-    ) -> Self {
-        Self::with_target_and_shadow(document, target, anchor, None)
-    }
-
-    /// Creates a view of one document, optionally anchored in a shadow tree.
-    pub(crate) fn with_target_and_shadow(
-        document: &'a Document,
-        target: Option<NodeId>,
-        anchor: NodeId,
-        shadow: Option<(NodeId, NodeId)>,
-    ) -> Self {
-        Self::with_target_and_shadow_owner(document, target, anchor, shadow, None)
-    }
-
     /// Creates a view of one document, with the owner document of a detached
     /// node when the caller knows it.
     pub(crate) fn with_target_and_shadow_owner(

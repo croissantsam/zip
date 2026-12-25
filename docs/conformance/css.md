@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-34,842 test files: 15,529 pass, 16,725 fail, 2,469 skip, 150 not run. Remaining: 19,313 (56.4 % of all remaining).
+34,842 test files: 16,796 pass, 16,270 fail, 1,626 skip, 150 not run. Remaining: 18,046.
 
-Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 The `css/` area has two runners: `zip-wpt-harness` runs the testharness files and `zip-wpt-reftest` renders the reftests.
 

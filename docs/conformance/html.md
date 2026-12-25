@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-8,949 test files: 3,714 pass, 3,269 fail, 1,966 skip, 0 not run. Remaining: 5,235 (15.3 % of all remaining).
+8,949 test files: 3,925 pass, 3,062 fail, 1,962 skip, 0 not run. Remaining: 5,024.
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 The html5lib parser cases (`html/syntax/parsing/resources/*.dat`) run through `zip-wpt-html-parser`, not the harness; they are outside the test-file score. See [parser.md](parser.md). The work plan to 100 % is [`html-plan.md`](../plan/html-plan.md).
 

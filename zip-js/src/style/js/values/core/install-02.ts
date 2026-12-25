@@ -54,7 +54,11 @@ import {
 import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
 
 export function installPart2(): void {
-  zipHost.__zipSetDefaultStyleTitle = function (document_: object, title: string) {
+  (
+    zipHost as unknown as {
+      __zipSetDefaultStyleTitle?: (document_: object, title: string) => void;
+    }
+  ).__zipSetDefaultStyleTitle = function (document_: object, title: string) {
     setDefaultStyleTitle(document_, title);
   };
   zipHost.__zipProcessLink = function (link: StyleElement) {

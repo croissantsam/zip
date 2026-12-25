@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
+693 test files: 618 pass, 69 fail, 5 skip, 1 not run. Remaining: 75.
 
-Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -26,7 +26,7 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 
 693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -48,7 +48,7 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 
 693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -70,7 +70,7 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 
 693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -92,7 +92,7 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 
 693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 

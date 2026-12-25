@@ -8,6 +8,7 @@ export function Event(this: object, type: unknown, eventInitDict?: EventInitDict
   }
   if (arguments.length < 1) throw noType('Event');
   var init = eventInitDict === undefined || eventInitDict === null ? {} : eventInitDict;
+  var perf = (globalThis as unknown as { performance?: { now?: () => number } }).performance;
   var created = {
     type: String(type),
     bubbles: Boolean(init.bubbles),
@@ -26,8 +27,8 @@ export function Event(this: object, type: unknown, eventInitDict?: EventInitDict
     errors: 0,
     detail: null,
     timeStamp:
-      typeof performance === 'function' && typeof performance.now === 'function'
-        ? performance.now()
+      perf !== undefined && perf !== null && typeof perf.now === 'function'
+        ? perf.now()
         : Date.now(),
   };
   states.set(this, created);

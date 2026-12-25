@@ -17,7 +17,7 @@ Object.defineProperty(Subscriber.prototype, Symbol.toStringTag, {
   configurable: true,
 });
 
-function namedGetter(this: Subscriber, name: string, read: (this: Subscriber) => unknown) {
+function namedGetter(name: string, read: (this: Subscriber) => unknown) {
   Object.defineProperty(read, 'name', { value: 'get ' + name, configurable: true });
   Object.defineProperty(Subscriber.prototype, name, {
     configurable: true,

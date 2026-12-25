@@ -247,7 +247,10 @@ export var queries = {
     var document = (
       intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')
     ) as CollectionNode | null;
-    var fold = document !== null && document !== undefined && document.compatMode === 'BackCompat';
+    var fold =
+      document !== null &&
+      document !== undefined &&
+      intrinsic(document, 'compatMode') === 'BackCompat';
     var wanted = fold ? tokens.map(asciiLowercase) : tokens;
     var key = 'class:' + (fold ? 'quirks:' : '') + wanted.join(' ');
     return cachedCollection(root, key, function () {

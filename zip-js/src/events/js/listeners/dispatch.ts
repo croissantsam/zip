@@ -95,13 +95,13 @@ function legacyEventFor(
     bubbles: state.bubbles,
     cancelable: state.cancelable,
     composed: state.composed,
-    elapsedTime: fields.elapsedTime === undefined ? 0 : fields.elapsedTime,
-    pseudoElement: fields.pseudoElement === undefined ? '' : fields.pseudoElement,
+    elapsedTime: fields['elapsedTime'] === undefined ? 0 : fields['elapsedTime'],
+    pseudoElement: fields['pseudoElement'] === undefined ? '' : fields['pseudoElement'],
   };
   if (isAnimation) {
-    init.animationName = fields.animationName === undefined ? '' : fields.animationName;
+    init['animationName'] = fields['animationName'] === undefined ? '' : fields['animationName'];
   } else {
-    init.propertyName = fields.propertyName === undefined ? '' : fields.propertyName;
+    init['propertyName'] = fields['propertyName'] === undefined ? '' : fields['propertyName'];
   }
   var legacy = new Ctor(legacyType, init);
   var legacyState = states.get(legacy as unknown as object);

@@ -143,7 +143,7 @@ function resetDocumentFocus(document: unknown): void {
   state.pending.add(document);
   if (state.scheduled) return;
   state.scheduled = true;
-  Promise.resolve().then(function () {
+  void Promise.resolve().then(function () {
     state.scheduled = false;
     var docs: unknown[] = [];
     state.pending.forEach(function (doc) {

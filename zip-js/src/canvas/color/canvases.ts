@@ -219,7 +219,7 @@ export function installCanvasMethods(prototype: object) {
         > | null;
         if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
           var theirProto = realm['HTMLCanvasElement']?.prototype ?? realm['Element']?.prototype;
-          var theirs = theirProto !== undefined ? theirProto.getContext : undefined;
+          var theirs = theirProto !== undefined ? theirProto['getContext'] : undefined;
           if (typeof theirs === 'function' && theirs !== getContext) {
             return (theirs as (this: CanvasOwner, ...args: unknown[]) => unknown).apply(
               this,

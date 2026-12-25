@@ -62,13 +62,14 @@ export function report(thrown: unknown): void {
   // The dispatch layer reads this flag and skips its microtask checkpoint
   // while the report runs: the caller is not at an empty stack, so a promise
   // reaction queued by a listener waits for this report to return.
-  zipHost.__zipReportInProgress = (zipHost.__zipReportInProgress || 0) + 1;
+  var host = zipHost as unknown as { __zipReportInProgress?: number };
+  host.__zipReportInProgress = (host.__zipReportInProgress || 0) + 1;
   try {
     globalThis.dispatchEvent(event);
   } catch (ignored) {
     // A window listener that throws changes nothing.
   } finally {
-    zipHost.__zipReportInProgress = (zipHost.__zipReportInProgress || 1) - 1;
+    host.__zipReportInProgress = (host.__zipReportInProgress || 1) - 1;
     reporting = false;
   }
 }
