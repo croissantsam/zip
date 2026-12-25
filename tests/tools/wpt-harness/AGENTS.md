@@ -29,8 +29,10 @@ runs promise jobs between steps and page network work advances.
 - `list_scopes(suite, directory)`: the scopes of one WPT directory, for `--list`
   and the CI matrix. A scope is a direct subfolder, or `DIRECTORY/` when the
   directory holds test files directly.
-- `RunSummary`, `FileOutcome`: per-file counts, the first failure and the
-  results file.
+- `RunSummary`, `FileOutcome`: per-file counts, the first failure, the
+  wall-clock duration in milliseconds and the results file. The results file
+  carries the duration of every outcome, passing files included, after the
+  path as `300ms`.
 - `HarnessServer`: the server alone, with `origin` and `second_origin`, so a
   client can read a handler or an `.asis` reply without a run.
 - `run_diagnostic_page(suite, path, after_load, file_time_limit)` and
