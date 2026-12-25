@@ -2,22 +2,23 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
-  # An agent can run the CI on a branch without a new commit:
-  # gh workflow run ci.yml --ref <branch>
+  # Run chosen WPT scopes on any branch without a new commit:
+  # gh workflow run ci.yml --ref <branch> -f scopes="html/semantics css/css-grid"
   workflow_dispatch:
     inputs:
-      job:
-        description: "Job id to run (empty runs all). See the jobs in this file."
+      scopes:
+        description: "Subfolder scopes separated by spaces or commas (for example html/semantics css/css-grid). Empty runs every scope on main."
         type: string
         default: ""
-  # The long-tail scopes also run nightly.
+  # Complete runs also happen nightly on main.
   schedule:
     - cron: "0 4 * * *"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ inputs.scopes || 'full' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,15 +28,14 @@ env:
   RUSTC_WRAPPER: sccache
   CARGO_INCREMENTAL: "0"
 
-# Every job is selectable in a manual run with `job=<job-id>` (empty runs all).
-# Keep this condition on every new job:
-#   if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == '<job-id>' }}
-# A job that runs only on another event combines that event with the manual
-# selection, as conformance-wpt-longtail does.
+# Stage 1: fast checks (lint, types, expectations, C ABI), in parallel.
+# Stage 2: WPT scopes, only after stage 1 succeeds. On main a complete run
+# includes every subfolder scope; on other branches a manual run passes the
+# scopes it wants. `tests/tools/ci-scopes.py` splits the scope list into five
+# matrices because one matrix holds at most 256 jobs.
 jobs:
   rust:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'rust' }}
-    name: Rust checks
+    name: Rust lint and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,6 @@ jobs:
         run: cargo test --workspace
 
   typescript:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'typescript' }}
     name: TypeScript bindings
     runs-on: ubuntu-latest
     defaults:
@@ -86,7 +85,6 @@ jobs:
         run: npm run size
 
   conformance:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance' }}
     name: Conformance expectations
     runs-on: ubuntu-latest
     steps:
@@ -101,359 +99,7 @@ jobs:
       - name: Check generated conformance pages
         run: python3 tests/tools/conformance-pages.py --check
 
-  conformance-wpt:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt' }}
-    name: WPT HTML parser
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run parser cases
-        run: cargo run -p zip-wpt-html-parser -- --out target/wpt.results
-      - name: Compare with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.expectations
-          --results target/wpt.results --complete
-
-  conformance-wpt-url:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-url' }}
-    name: WPT url cases
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the url scope
-        run: tests/tools/run-subdir.sh url/
-
-  # The dom suite runs one shard per subfolder scope, from `wpt-scopes.py dom`.
-  # Each shard runs `run-subdir.sh` on its scope, which compares that scope
-  # alone with `--scope --complete`.
-  conformance-wpt-dom-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' || inputs.job == 'conformance-wpt-dom-plan' }}
-    name: WPT dom scopes
-    runs-on: ubuntu-latest
-    outputs:
-      scopes: ${{ steps.scopes.outputs.scopes }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: List the dom scopes
-        id: scopes
-        run: echo "scopes=$(python3 tests/tools/wpt-scopes.py dom --json)" >> "$GITHUB_OUTPUT"
-
-  conformance-wpt-dom:
-    needs: conformance-wpt-dom-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' }}
-    name: WPT dom harness (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-dom-plan.outputs.scopes) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the dom scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-domparsing:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-domparsing' }}
-    name: WPT domparsing harness
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the domparsing scope
-        run: tests/tools/run-subdir.sh domparsing/
-
-  # The html suite runs one shard per subfolder scope, from
-  # `wpt-scopes.py html`. Each shard runs `run-subdir.sh` on its scope, which
-  # compares that scope alone with `--scope --complete`. Select
-  # `conformance-wpt-html` to run every shard.
-  conformance-wpt-html-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-plan' }}
-    name: WPT html scopes
-    runs-on: ubuntu-latest
-    outputs:
-      scopes: ${{ steps.scopes.outputs.scopes }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: List the html scopes
-        id: scopes
-        run: echo "scopes=$(python3 tests/tools/wpt-scopes.py html --json)" >> "$GITHUB_OUTPUT"
-
-  conformance-wpt-html:
-    needs: conformance-wpt-html-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' }}
-    name: WPT html harness (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-html-plan.outputs.scopes) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the html scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-mathml-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' || inputs.job == 'conformance-wpt-mathml-plan' }}
-    name: WPT mathml scopes
-    runs-on: ubuntu-latest
-    outputs:
-      scopes: ${{ steps.scopes.outputs.scopes }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: List the mathml scopes
-        id: scopes
-        run: |
-          echo "scopes=$(python3 tests/tools/wpt-scopes.py mathml --json)" >> "$GITHUB_OUTPUT"
-  conformance-wpt-mathml:
-    needs: conformance-wpt-mathml-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' }}
-    name: WPT mathml (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-mathml-plan.outputs.scopes) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the mathml scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-areas-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-plan' }}
-    name: WPT area scopes
-    runs-on: ubuntu-latest
-    outputs:
-      scopes: ${{ steps.scopes.outputs.scopes }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: List the area scopes
-        id: scopes
-        run: |
-          echo "scopes=$(python3 tests/tools/wpt-scopes.py svg referrer-policy content-security-policy mixed-content service-workers shadow-dom navigation-api webvtt gif avif apng png --json)" >> "$GITHUB_OUTPUT"
-  conformance-wpt-areas:
-    needs: conformance-wpt-areas-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' }}
-    name: WPT area (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-areas-plan.outputs.scopes) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the area scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  # The long-tail areas have more scopes than one matrix can hold, so the plan
-  # job splits the scopes of tests/tools/longtail-areas.txt into four chunks
-  # and each chunk is one matrix of one shard per subfolder scope.
-  conformance-wpt-longtail-plan:
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
-    name: WPT long-tail scopes
-    runs-on: ubuntu-latest
-    outputs:
-      c0: ${{ steps.scopes.outputs.c0 }}
-      c1: ${{ steps.scopes.outputs.c1 }}
-      c2: ${{ steps.scopes.outputs.c2 }}
-      c3: ${{ steps.scopes.outputs.c3 }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: List and split the long-tail scopes
-        id: scopes
-        run: |
-          python3 tests/tools/wpt-scopes.py $(cat tests/tools/longtail-areas.txt) --json > part-scopes.json
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          scopes = json.load(open("part-scopes.json"))
-          for index in range(4):
-              print(f"c{index}=" + json.dumps(scopes[index::4]))
-          PY
-  conformance-wpt-longtail-0:
-    needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-0')) }}
-    name: WPT long-tail (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c0) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the long-tail scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-longtail-1:
-    needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-1')) }}
-    name: WPT long-tail (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c1) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the long-tail scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-longtail-2:
-    needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-2')) }}
-    name: WPT long-tail (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c2) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the long-tail scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-longtail-3:
-    needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-3')) }}
-    name: WPT long-tail (${{ matrix.scope }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c3) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Set up the WebTransport server
-        if: matrix.scope == 'webtransport/'
-        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
-      - name: Run the long-tail scope
-        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
-
-  conformance-wpt-reftest:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-reftest' }}
-    name: WPT reftests (css/css-backgrounds)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the css/css-backgrounds reftests
-        run: >
-          cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds
-          --out target/wpt.reftest.css-backgrounds.results --details
-      - name: Compare with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.reftest.expectations
-          --results target/wpt.reftest.css-backgrounds.results
-          --scope css/css-backgrounds --complete
-      - name: Upload the results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: wpt-reftest-css-backgrounds-results
-          path: target/wpt.reftest.css-backgrounds.results
-
   c-abi:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'c-abi' }}
     name: C ABI
     runs-on: ubuntu-latest
     steps:
@@ -474,9 +120,172 @@ jobs:
       - name: Run C smoke test
         run: '"$RUNNER_TEMP/zip_ffi_smoke"'
 
+  wpt-plan:
+    if: ${{ github.event_name != 'pull_request' }}
+    name: WPT scope plan
+    needs: [rust, typescript, conformance, c-abi]
+    runs-on: ubuntu-latest
+    outputs:
+      c0: ${{ steps.scopes.outputs.c0 }}
+      c1: ${{ steps.scopes.outputs.c1 }}
+      c2: ${{ steps.scopes.outputs.c2 }}
+      c3: ${{ steps.scopes.outputs.c3 }}
+      c4: ${{ steps.scopes.outputs.c4 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Plan the WPT scopes
+        id: scopes
+        env:
+          SCOPES: ${{ inputs.scopes }}
+        run: python3 tests/tools/ci-scopes.py --chunks 5 --input "$SCOPES" >> "$GITHUB_OUTPUT"
+
+  wpt-0:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c0 != '[]' }}
+    name: WPT (${{ matrix.scope }})
+    needs: wpt-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.wpt-plan.outputs.c0) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
+      - name: Run the WPT scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+
+  wpt-1:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c1 != '[]' }}
+    name: WPT (${{ matrix.scope }})
+    needs: wpt-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.wpt-plan.outputs.c1) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
+      - name: Run the WPT scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+
+  wpt-2:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c2 != '[]' }}
+    name: WPT (${{ matrix.scope }})
+    needs: wpt-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.wpt-plan.outputs.c2) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
+      - name: Run the WPT scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+
+  wpt-3:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c3 != '[]' }}
+    name: WPT (${{ matrix.scope }})
+    needs: wpt-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.wpt-plan.outputs.c3) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
+      - name: Run the WPT scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+
+  wpt-4:
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.c4 != '[]' }}
+    name: WPT (${{ matrix.scope }})
+    needs: wpt-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.wpt-plan.outputs.c4) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
+      - name: Run the WPT scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+
+  wpt-parser:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scopes == '')) }}
+    name: WPT HTML parser
+    needs: [rust, typescript, conformance, c-abi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run parser cases
+        run: cargo run -p zip-wpt-html-parser -- --out target/wpt.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.expectations
+          --results target/wpt.results --complete
+
   benchmark:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'benchmark' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scopes == '')) }}
     name: WPT benchmark
+    needs: [rust, typescript, conformance, c-abi]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

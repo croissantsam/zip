@@ -589,7 +589,8 @@ honest blank reason.
 No new run was taken for this table. The files were read and sorted by the
 feature they exercise. The CI check is also settled: `tests/tools/run-subdir.sh`
 runs `zip-wpt-reftest` when `CI` or `GITHUB_ACTIONS` is set, so the
-`conformance-wpt-areas` job owns the `svg/` reftests. No new workflow job is
+WPT scope shard for `svg/` owns the `svg/` reftests, both in the complete run
+on `main` and in a manual run with `scopes="svg/..."`. No new workflow job is
 needed.
 
 The 89 `both pages paint the same color` skips split as follows:

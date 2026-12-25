@@ -30,8 +30,10 @@ Validates browser APIs and web platform behavior.
   `zip-wpt-harness` over loopback HTTP.
 - Track known failures in versioned expectations.
 - Unexpected failures must fail CI.
-- Run a fast relevant subset for pull requests.
-- Run every subfolder scope periodically and in nightly CI.
+- Pull requests run the fast checks only. Run a chosen scope manually when
+  needed.
+- Run every subfolder scope on `main` and in nightly CI. Complete runs happen
+  only on `main`.
 
 ### Expectations
 
@@ -59,10 +61,12 @@ WPT directory.
   --complete`.
 - `zip-wpt-harness --list ZONE` prints the same scopes and `--direct` runs the
   files directly in a directory.
-- CI shards every WPT harness job by subfolder scope: a plan job lists the
-  scopes with `tests/tools/wpt-scopes.py`, and each shard runs `run-subdir.sh
-  SCOPE`, which compares its own scope alone with `--scope --complete`. CI
-  does not merge the shards or compare a whole area.
+- CI runs WPT by subfolder scope. `tests/tools/ci-scopes.py` plans the
+  matrices from the `scopes` input of a manual run, or from every scope on
+  `main` (dedicated areas plus `tests/tools/longtail-areas.txt`), split into
+  five chunks. Each shard runs `run-subdir.sh SCOPE`, which compares its own
+  scope alone with `--scope --complete`. CI does not merge the shards or
+  compare a whole area.
 
 ### Conformance status
 

@@ -194,48 +194,37 @@ test here. When no suite case covers a behavior, record the gap in
 
 See `docs/07-testing.md` (§16) for the full rules.
 
-## CI on a branch
+## CI
 
-An agent tests its own work in CI without pushing to `main`. The workflow
-runs on every branch push, and `workflow_dispatch` can run one job alone:
+The workflow has two stages. Stage 1 runs the fast checks in parallel: `rust`
+(format, clippy, workspace tests), `typescript`, `conformance` and `c-abi`.
+Stage 2 runs WPT scopes in shards, only after stage 1 passes.
+
+- On `main` (push and nightly), CI runs stage 1, then a complete WPT run:
+one matrix shard per subfolder scope, plus the html5lib parser suite and the
+benchmark. Complete runs happen only on `main`.
+- On pull requests, CI runs stage 1 only.
+- On any branch, `workflow_dispatch` runs stage 1 and the scopes in its
+`scopes` input, separated by spaces or commas. On a branch other than `main`
+the input must not be empty. On `main`, an empty input runs every scope.
+
+The branch must contain the current workflow file; rebase on `main` first
+when it does not.
 
 ```sh
 git checkout -b agent/mon-sujet
-git push -u origin agent/mon-sujet          # all jobs on the branch
-gh workflow run ci.yml --ref agent/mon-sujet -f job=conformance-wpt-html
+gh workflow run ci.yml --ref agent/mon-sujet \
+  -f scopes="html/semantics css/css-grid"
 gh run list --branch agent/mon-sujet --limit 5
 gh run watch <run-id>
 ```
 
-The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
-`typescript`, `conformance`, `conformance-wpt`, `conformance-wpt-url`,
-`conformance-wpt-dom-plan`, `conformance-wpt-dom`,
-`conformance-wpt-domparsing`, `conformance-wpt-html-plan`,
-`conformance-wpt-html`, `conformance-wpt-mathml-plan`,
-`conformance-wpt-mathml`, `conformance-wpt-areas-plan`,
-`conformance-wpt-areas`, `conformance-wpt-longtail-plan`,
-`conformance-wpt-longtail-0`, `conformance-wpt-longtail-1`,
-`conformance-wpt-longtail-2`, `conformance-wpt-longtail-3`,
-`conformance-wpt-reftest`, `c-abi` or `benchmark`. An empty `job` runs all jobs. The branch must contain
-the current workflow file; rebase on `main` first when it does not.
-
-Every WPT harness area runs one shard per subfolder scope: a plan job lists
-the scopes with `tests/tools/wpt-scopes.py ZONE... --json`, and the matrix runs
-`tests/tools/run-subdir.sh SCOPE` on each scope. A scope shard runs and
-compares only its own subfolder with `--scope --complete`. There is no full
-area run. The long-tail plan splits its scopes into four chunks because one
-matrix holds at most 256 jobs.
-
-Every job in `.github/workflows/ci.yml` must stay selectable. A new job
-needs the condition below and its id added to this list, so future work keeps
-the same branch-only CI path:
-
-```yaml
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == '<job-id>' }}
-```
-
-A job that runs only on another event combines that event with the manual
-selection, as `conformance-wpt-longtail` does with `schedule`.
+`tests/tools/ci-scopes.py` builds the matrices from the selected scopes, or
+from the dedicated areas and `tests/tools/longtail-areas.txt` when the input
+is empty. It splits the list into five chunks because one matrix holds at most
+256 jobs. Each shard runs `tests/tools/run-subdir.sh SCOPE` and compares only
+that scope with `--scope --complete`; CI never merges scopes into a full-area
+run. The workflow cancels an older run on the same branch and scope list.
 
 ## Conformance status
 

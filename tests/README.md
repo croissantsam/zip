@@ -16,6 +16,7 @@ tests/
   tools/wpt-reftest/            Native runner for the css reftests
   tools/run-subdir.sh           Runs one WPT subfolder scope and compares it alone
   tools/wpt-scopes.py           Lists the scopes of one zone as JSON for CI
+  tools/ci-scopes.py            Plans the CI scope matrices from a scope list or all scopes
   tools/conformance-pages.py    Generates the stats pages (--refresh, --check)
   tools/conformance-record.tsv  The recorded totals of every WPT root directory
   tools/conformance-subfolders.json  The per-subfolder tables of the pages
@@ -48,10 +49,11 @@ cargo run -p zip-conformance -- compare \
 
 `run-subdir.sh` runs the validator and the url cases when they own cases in
 the scope, and it skips the reftest locally: reftests run only in CI. Each
-scope compares its own result alone; there is no whole-area merge. In CI, every
-WPT harness job shards by subfolder scope: a plan job lists the scopes, and
-each shard runs `run-subdir.sh SCOPE`, which compares its own scope with
-`--scope --complete`.
+scope compares its own result alone; there is no whole-area merge. In CI,
+`tests/tools/ci-scopes.py` plans one shard per subfolder scope: on `main` it
+selects every scope, and a manual run takes a space- or comma-separated list
+of scopes in its `scopes` input. Each shard runs `run-subdir.sh SCOPE`, which
+compares its own scope with `--scope --complete`.
 
 The WPT suite is a shallow submodule pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
@@ -75,8 +77,8 @@ compare` rejects a run whose revision differs from the expectation file.
 - Never modify upstream test files to make Zip pass.
 - Track known failures in versioned expectations under `zip-expectations/`.
   Unexpected failures must fail CI. Unexpected passes must also be reported.
-- Run one or more relevant subfolder scopes for pull requests. Run every
-  scope in nightly CI.
+- Run the fast checks on pull requests. Run chosen scopes with
+  `workflow_dispatch`; run every scope on `main` and in nightly CI.
 - Do not skip a failing test silently. Record it with a reason and an owner.
 
 ## Expectation files
@@ -118,8 +120,12 @@ cargo run -p zip-conformance -- compare \
 ```
 
 Reftests run only in CI (`zip-wpt-reftest` refuses to run outside CI, and
-`run-subdir.sh` skips reftest branches locally). Push a branch and run a CI
-job to render the css, mathml, svg, gif, avif, apng, png and webvtt reftests.
+`run-subdir.sh` skips reftest branches locally). Run a selected scope in CI
+to render its reftests, for example:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f scopes="css/css-backgrounds"
+```
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. Every failure and skip of `dom/` is
@@ -163,6 +169,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p zip-conformance -- check
 ```
 
-CI also runs the WPT parser cases and the comparison. The C ABI check lives in
-`zip-ffi/tests/header_smoke.c`. CI links it against the static library and runs
-it.
+On `main`, CI also runs the WPT parser cases and the comparison. The C ABI
+check lives in `zip-ffi/tests/header_smoke.c`. CI links it against the static
+library and runs it in stage 1.

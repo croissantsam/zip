@@ -14,6 +14,21 @@ CSS layout or the shell.
   reports one safe summary per evaluation. `open_with` takes a `RealmHost` with
   the host objects of the realm. Several realms can be open on one thread at a
   time; each keeps its own session, document and state.
+- `PersistentRealm::open`, `PersistentRealm::eval`,
+  `PersistentRealm::run_document_scripts`, `PersistentRealm::tick`,
+  `PersistentRealm::close`: a page realm whose host keeps the document between
+  calls. The realm lends the document for each call and gives it back, while
+  its globals, listeners, timers and microtasks stay alive. `tick` runs
+  finished network work, due timers (bounded by its budget) and their
+  microtasks in one call. Page timers live in `src/timers.rs` and are installed
+  in the page realm before the receiver guards, so `setTimeout`,
+  `setInterval`, `clearTimeout`, `clearInterval`, `requestAnimationFrame` and
+  `cancelAnimationFrame` work without a harness; frame realms of a persistent
+  page install the same timers, each callback remembers its V8 context, and the
+  WPT harness still replaces them with its compressed timer queue. The page
+  input hooks (`__zipPagePointer`, `__zipPageKey`) dispatch trusted events and
+  apply typing, focus and activation; a cross-document navigation calls
+  `WindowHost::request_navigation`.
 - `ScriptHost`: the document a realm runs over. The realm calls
   `take_document` when it opens and `restore_document` when it closes, so no
   DOM type crosses this interface.
@@ -176,10 +191,10 @@ WPT `.idl` file or the generator; `build.rs` watches those inputs so
 file by hand. CI runs `npm ci`, `npm run build`, `npm run check`, `npm run
 lint`, `npm run format:check` and `npm run typecheck` in `zip-js/` in the
 `typescript` job of `.github/workflows/ci.yml`; the Rust jobs install Node
-through `.github/actions/setup-node` before they build. To check TypeScript on
-a branch only, push the branch or run
-`gh workflow run ci.yml --ref <branch> -f job=typescript`; for the harness
-jobs use `job=conformance-wpt-dom` or `job=conformance-wpt-html`.
+through `.github/actions/setup-node` before they build. Stage 1 runs the
+`typescript` job on pull requests and manual runs. A manual run then runs the
+scopes in its input, for example
+`gh workflow run ci.yml --ref <branch> -f scopes="dom/nodes html/semantics"`.
 
 ## Tests: level 3 only
 

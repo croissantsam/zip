@@ -41,8 +41,8 @@ Done on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   dispose, delay, play count, cICP Display P3 to sRGB, the three caps) and
   reaches painting through `ImageAnimation::Png` in `zip-engine`.
 - `apng` and `png` are dual-runner areas in `run-subdir.sh`,
-  `conformance-pages.py` and the CI `conformance-wpt-areas` list, and are no
-  longer in `longtail-areas.txt`. The reftest script limit
+  `conformance-pages.py` and the CI dedicated area list in
+  `tests/tools/ci-scopes.py`, and are no longer in `longtail-areas.txt`. The reftest script limit
   `MAX_FRAMES` is 320 frames (about 5.1 s of page time) so the 5,000 ms
   `acTL-plays-two` timer fires.
 - The remaining limits are in [`conformance/gaps.md`](../conformance/gaps.md).
@@ -74,8 +74,8 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   `tests/tools/longtail-areas.txt`) and is skipped as a non-testharness file.
 - Both `apng` and `png` are in `tests/tools/longtail-areas.txt`. Neither has a
   branch in `run-subdir.sh` or `conformance-pages.py` (`SOURCES`,
-  `DEDICATED_JOBS`, expectation mapping), and neither is in the
-  `conformance-wpt-areas` list of `.github/workflows/ci.yml`.
+  `DEDICATED_JOBS`, expectation mapping), and neither is in the dedicated area
+  list of `tests/tools/ci-scopes.py`.
 - No reftest expectation file exists for either scope. `apng/` has a harness
   expectation file `tests/zip-expectations/wpt.apng.expectations`.
 
@@ -182,8 +182,9 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
      reason) is recorded honestly and does not lower the pass count.
    - Add `apng` and `png` branches to `run-subdir.sh`,
      add both to `conformance-pages.py` (`SOURCES`, `DEDICATED_JOBS`, the
-     expectation mapping and the result-file names), add both to the CI
-     `conformance-wpt-areas` list and remove both from `longtail-areas.txt`.
+     expectation mapping and the result-file names), add both to the dedicated
+     area list in `tests/tools/ci-scopes.py` and remove both from
+     `longtail-areas.txt`.
      Do not keep a second harness pass for the reftests in these areas.
 2. **The APNG decoder lives in `zip-paint` and stays platform independent.**
    It takes bytes and returns RGBA pixels, like the GIF and AVIF decoders.
@@ -288,15 +289,16 @@ No behaviour change. Only honest numbers and verified facts.
 - Each scope compares alone with `--scope --complete`; there is no full-area
   merge step to edit.
 - Edit `tests/tools/conformance-pages.py`: add both to `SOURCES` (harness file
-  plus `wpt.<area>-reftest.results`), `DEDICATED_JOBS` (`conformance-wpt-areas`)
-  and the expectation-name mapping. Keep the existing `wpt.apng.expectations`
+  plus `wpt.<area>-reftest.results`), `DEDICATED_JOBS` (the same dedicated area
+  list as `tests/tools/ci-scopes.py`) and the expectation-name mapping. Keep
+  the existing `wpt.apng.expectations`
   and `wpt.png.expectations` for the harness files.
 - Create `tests/zip-expectations/wpt.apng-reftest.expectations` and
   `tests/zip-expectations/wpt.png-reftest.expectations` with the unchanged
   revision header and one line per case from the Phase 0 reftest runs.
-- Add `apng` and `png` to the `wpt-scopes.py` area list in
-  `.github/workflows/ci.yml` (`conformance-wpt-areas-plan` and the compare
-  loop), and remove both from `tests/tools/longtail-areas.txt`.
+- Add `apng` and `png` to the dedicated area list in
+  `tests/tools/ci-scopes.py`, and remove both from
+  `tests/tools/longtail-areas.txt`.
 - Add the new reftest jobs to CI; do not add local reftest commands.
 - Gate: `run-subdir.sh apng` and `run-subdir.sh png/apng` report every file
   through the right runner, the compares are green against the new
@@ -467,8 +469,8 @@ change. The two fast suites stay green before every commit.
   carry counts from the fresh runs; the expectation files, record and gaps
   agree.
 - `run-subdir.sh apng` and `run-subdir.sh png/apng` run both runners through
-  `zip-wpt-reftest`, the long-tail list names neither area, and CI's
-  `conformance-wpt-areas` list includes both and compares each scope alone.
+  `zip-wpt-reftest`,   the long-tail list names neither area, and CI's dedicated area list in
+  `tests/tools/ci-scopes.py` includes both and compares each scope alone.
 - The APNG chunk rules, composition invariants and caps are in the topic docs
   that own them, and `docs/conformance/gaps.md` states the manual-file,
   colour-management and no-real-time-loop limits.
@@ -647,7 +649,8 @@ No behaviour change. Only honest numbers and verified facts.
 - Confirm the local toolchain. The root build needs Node for `zip-js`; on a
   machine without Node the build script stops with
   `could not run node`. Install Node and run `npm ci` in `zip-js/`, or use a
-  branch CI job (`conformance-wpt-areas`) for the runs.
+  manual CI run (`gh workflow run ci.yml --ref <branch> -f
+  scopes="css/css-image-animation"`) for the runs.
 - Run `tests/tools/run-subdir.sh css/css-image-animation` and record wall
   time, memory and every line. Re-run the reftests with `--details 9` to get
   the skip reason and the first pixel difference of each failure.
