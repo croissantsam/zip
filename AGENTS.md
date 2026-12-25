@@ -261,7 +261,7 @@ The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
 `conformance-wpt-longtail-plan`, `conformance-wpt-longtail-0`,
 `conformance-wpt-longtail-1`, `conformance-wpt-longtail-2`,
 `conformance-wpt-longtail-3`, `conformance-wpt-longtail-compare`,
-`c-abi` or `benchmark`. An empty `job` runs all jobs. The branch must contain
+`conformance-wpt-reftest`, `c-abi` or `benchmark`. An empty `job` runs all jobs. The branch must contain
 the current workflow file; rebase on `main` first when it does not.
 
 Every WPT harness area runs one shard per subfolder scope: a plan job lists the

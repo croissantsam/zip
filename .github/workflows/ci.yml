@@ -594,6 +594,36 @@ jobs:
             tests/tools/merge-scoped.sh "$area" target/longtail-parts target
           done < tests/tools/longtail-areas.txt
 
+  conformance-wpt-reftest:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-reftest' }}
+    name: WPT reftests (css/css-backgrounds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the css/css-backgrounds reftests
+        run: >
+          cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds
+          --out target/wpt.reftest.css-backgrounds.results --details
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.reftest.expectations
+          --results target/wpt.reftest.css-backgrounds.results
+          --scope css/css-backgrounds --complete
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-reftest-css-backgrounds-results
+          path: target/wpt.reftest.css-backgrounds.results
+
   c-abi:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'c-abi' }}
     name: C ABI
