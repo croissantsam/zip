@@ -78,7 +78,7 @@ the other end:
   as possible. Compact structures, reused allocations, bounded caches, a
   small bounded set of threads — and measurements (RSS, allocations, peak
   memory, benchmark suites) behind every claim. The rules are owned by
-  §12–§14 in [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md).
+  §12–§14 in [`third-party/raiton-engine/docs/06-runtime-memory-performance.md`](third-party/raiton-engine/docs/06-runtime-memory-performance.md).
 - **Small pieces, published.** Whatever part a single test suite can verify
   on its own becomes a standalone crate — a “brick” — in its own repository,
   usable by any project without Zip.
@@ -96,7 +96,7 @@ crate has one job:
 | Documents | `dom-tree`, `zip-dom`, `html5lib-parser` | The arena DOM tree, XML entry points, the HTML tokenizer and tree builder |
 | Style | `zip-css`, `zip-style` | CSS tokenizer, parser, selector matcher, cascade and computed styles |
 | Visual | `zip-layout`, `zip-paint` | Block layout with inline text, then boxes to pixels |
-| Scripts | `zip-js` | The V8 realm and the DOM bindings page scripts run against |
+| Scripts | `third-party/raiton-engine/zip-js` | The V8 realm and the DOM bindings page scripts run against |
 | Embedding | `zip-engine`, `zip-ffi`, `zip-cli`, `zip-shell` | Contexts, pages and navigation lifecycle; the C ABI; the headless app; the SwiftUI macOS app |
 
 Dependencies point one way, from hosts down to foundations — never back:
@@ -115,11 +115,11 @@ zip-css    (no dependencies)
 
 ## The bricks
 
-`third-party/` holds the parts of the engine that one conformance suite can
-test whole. Each brick is a small crate in its own repository, used by path,
-with its own suite and checks; the case files it copies from WPT stay
-read-only inside the brick. Three bricks are published, so you can use them
-without Zip:
+`third-party/` of the Raiton engine repository holds the parts of the engine
+that one conformance suite can test whole. Each brick is a small crate in its
+own repository, used by path, with its own suite and checks; the case files it
+copies from WPT stay read-only inside the brick. Three bricks are published, so
+you can use them without Zip:
 
 | Crate | What it does | Source |
 |---|---|---|
@@ -128,8 +128,8 @@ without Zip:
 | `dom-tree` | Arena DOM tree and `TreeSink` for an HTML parser | [GitHub](https://github.com/croissantsam/dom-tree) · [crates.io](https://crates.io/crates/dom-tree) |
 
 A fourth brick, `markup-validator`, checks markup over `dom-tree` under
-`third-party/markup-validator`. The chain of bricks is planned in
-[`docs/plan/brick-chain-plan.md`](docs/plan/brick-chain-plan.md); the next candidate,
+`third-party/raiton-engine/third-party/markup-validator`. The chain of bricks is planned in
+[`third-party/raiton-engine/docs/plan/brick-chain-plan.md`](third-party/raiton-engine/docs/plan/brick-chain-plan.md); the next candidate,
 once a suite can test it whole, is the selector matcher against
 WPT `css/selectors/`.
 
@@ -137,21 +137,31 @@ WPT `css/selectors/`.
 
 Zip runs one level of tests: level 3, the conformance suites. There are no
 hand-written unit or integration tests to take anyone's word for anything —
-the pinned WPT checkout under `tests/wpt` is read-only, native runners under
-`tests/tools` execute the cases, and `zip-conformance` compares each run
-against the recorded expectations in `tests/zip-expectations/`. A known
+the pinned WPT checkout under `third-party/raiton-engine/tests/wpt` is read-only, native runners under
+`third-party/raiton-engine/tests/tools` execute the cases, and `zip-conformance` compares each run
+against the recorded expectations in `third-party/raiton-engine/tests/zip-expectations/`. A known
 failure is recorded there with a reason and an owner; an upstream test is
 never edited to make it pass.
 
 The live numbers — suites, runners, counts, completion and gaps — have a
-single home: [`docs/conformance/README.md`](docs/conformance/README.md).
+single home: [`third-party/raiton-engine/docs/conformance/README.md`](third-party/raiton-engine/docs/conformance/README.md).
 This README deliberately carries none of them, so it never goes stale.
 
 ## Building and testing
 
-The everyday checks:
+The everyday browser checks:
 
 ```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p zip-cli -- about:blank
+```
+
+The engine checks and the conformance suites run in the engine repository:
+
+```sh
+cd third-party/raiton-engine
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -160,13 +170,13 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
-cargo run -p zip-cli -- about:blank
 ```
 
 The full command list — every suite runner, the C ABI smoke test, the shell
-build — is in [`AGENTS.md`](AGENTS.md). Bricks under `third-party/` are
-excluded from the root workspace and run their own checks in their own
-directory.
+build — is in [`AGENTS.md`](AGENTS.md) and
+[`third-party/raiton-engine/AGENTS.md`](third-party/raiton-engine/AGENTS.md).
+Bricks under the engine's `third-party/` are excluded from the engine
+workspace and run their own checks in their own directory.
 
 One setup note: `.cargo/config.toml` routes every `rustc` call through
 [sccache](https://github.com/mozilla/sccache), which makes rebuilds after a
@@ -192,7 +202,7 @@ the whole of it.
 Please don't describe Zip as a working browser yet — describe it as what it
 is: a browser engine being built in the open, one conformance suite at a
 time. Milestones and definitions of done live in
-[`docs/10-milestones.md`](docs/10-milestones.md).
+[`third-party/raiton-engine/docs/10-milestones.md`](third-party/raiton-engine/docs/10-milestones.md).
 
 ## Community
 
@@ -213,17 +223,17 @@ are in [`docs/community.md`](docs/community.md).
   parts under [`docs/`](docs/) (`§1`–`§24`).
 - [`AGENTS.md`](AGENTS.md) — short operating rules, layout, and every
   command worth running.
-- [`docs/conformance/README.md`](docs/conformance/README.md) — the single
+- [`third-party/raiton-engine/docs/conformance/README.md`](third-party/raiton-engine/docs/conformance/README.md) — the single
   record of test suites, counts and known gaps.
-- [`docs/plan/README.md`](docs/plan/README.md) — the index of work plans.
-- [`tests/README.md`](tests/README.md) — conformance test policy;
-  [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md) —
+- [`third-party/raiton-engine/docs/plan/README.md`](third-party/raiton-engine/docs/plan/README.md) — the index of work plans.
+- [`third-party/raiton-engine/tests/README.md`](third-party/raiton-engine/tests/README.md) — conformance test policy;
+  [`third-party/raiton-engine/tests/zip-expectations/README.md`](third-party/raiton-engine/tests/zip-expectations/README.md) —
   the expectation file format.
 - A local `AGENTS.md` in each crate and brick — responsibilities, invariants
   and the commands that check them.
 
 New here? Start with `instruction.md`, run the html5lib and URL suites, and
-read [`docs/07-testing.md`](docs/07-testing.md) before changing behavior.
+read [`third-party/raiton-engine/docs/07-testing.md`](third-party/raiton-engine/docs/07-testing.md) before changing behavior.
 
 ## License
 

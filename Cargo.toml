@@ -3,14 +3,6 @@ resolver = "2"
 members = [
     "zip-ffi",
     "zip-cli",
-    "tests/tools/zip-conformance",
-    "tests/tools/wpt-html-parser",
-    "tests/tools/wpt-harness",
-    "tests/tools/wpt-url",
-    "tests/tools/wpt-validator",
-    "tests/tools/wpt-reftest",
-    "tests/tools/wpt-bench",
-    "tests/tools/wpt-annotation",
 ]
 # The Raiton engine and the bricks live in their own repositories, under
 # third-party. The browser crates use the engine by path.
