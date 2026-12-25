@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Plans the WPT subfolder scopes for CI.
 
-Usage: tests/tools/ci-scopes.py [--input SCOPES] [--ref REF]
+Usage:
+  tests/tools/ci-scopes.py [--input SCOPES] [--base REF] [--ref REF]
 
 Prints one `include=JSON` line for the GitHub Actions matrix, ready for
-`$GITHUB_OUTPUT`. With `--input` empty, the run is complete and only allowed on
-main (`refs/heads/main`). With `--input`, the value is a space- or
-comma-separated list of WPT subfolder scopes, such as
-`html/semantics css/css-grid`.
+`$GITHUB_OUTPUT`, plus `count`, `jobs` and `parser` outputs.
+
+With `--input` empty, the run is complete and only allowed on main
+(`refs/heads/main`). With `--input auto`, the scopes come from the files
+changed since main through tests/tools/affected-scopes.py and its
+scope-map.json. With `--input`, the value is a space- or comma-separated list
+of WPT scopes; `parser` adds the html5lib parser suite.
 
 A small selection keeps one job per scope. A large selection groups small
 scopes into balanced jobs to cut the number of runner starts and builds; every
@@ -24,6 +28,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WPT = os.path.join(ROOT, "tests/wpt")
 TOOLS = os.path.join(ROOT, "tests/tools")
+AFFECTED_SCRIPT = os.path.join(TOOLS, "affected-scopes.py")
 LONGTAIL_FILE = os.path.join(TOOLS, "longtail-areas.txt")
 SCOPES_SCRIPT = os.path.join(TOOLS, "wpt-scopes.py")
 EXTENSIONS = (".html", ".htm", ".xhtml", ".xht", ".svg", ".xml", ".js")
@@ -44,6 +49,7 @@ DEDICATED = [
     "avif",
     "conformance-checkers",
     "content-security-policy",
+    "cookies",
     "css",
     "dom",
     "domparsing",
@@ -62,6 +68,7 @@ DEDICATED = [
     "wasm",
     "webaudio",
     "webvtt",
+    "xhr",
 ]
 
 
@@ -83,9 +90,15 @@ def all_scopes():
 
 def selected_scopes(text):
     scopes = []
+    parser_needed = False
     for token in re.split(r"[\s,]+", text.strip()):
         if not token:
             continue
+        if token == "parser":
+            parser_needed = True
+            continue
+        if token == "auto":
+            raise SystemExit("ci-scopes: use auto alone, without other scopes")
         if not token.endswith("/"):
             token = token.rstrip("/")
         path = os.path.join(WPT, token.rstrip("/"))
@@ -95,9 +108,22 @@ def selected_scopes(text):
             raise SystemExit(f"ci-scopes: name a subfolder scope, not the top-level area: {token}")
         if token not in scopes:
             scopes.append(token)
-    if not scopes:
+    if not scopes and not parser_needed:
         raise SystemExit("ci-scopes: no scope given")
-    return scopes
+    return scopes, parser_needed
+
+
+def auto_scopes(base):
+    command = [sys.executable, AFFECTED_SCRIPT, "--json"]
+    if base:
+        command += ["--base", base]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if result.stderr:
+        sys.stderr.write(result.stderr)
+    if result.returncode != 0:
+        raise SystemExit(result.returncode)
+    data = json.loads(result.stdout)
+    return data["scopes"], data["parser"]
 
 
 def scope_weight(scope):
@@ -141,18 +167,25 @@ def make_units(scopes):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", default="")
+    parser.add_argument("--base", default="")
     parser.add_argument("--ref", default=os.environ.get("GITHUB_REF", ""))
     args = parser.parse_args()
-    if args.input.strip():
-        scopes = selected_scopes(args.input)
+    input_text = args.input.strip()
+    parser_needed = False
+    if input_text == "auto":
+        scopes, parser_needed = auto_scopes(args.base)
+    elif input_text:
+        scopes, parser_needed = selected_scopes(input_text)
     else:
         if args.ref and args.ref != "refs/heads/main":
             raise SystemExit(
                 "ci-scopes: a complete WPT run is allowed only on main; "
-                "pass a space- or comma-separated list of scopes"
+                "pass a space- or comma-separated list of scopes or auto"
             )
         scopes = all_scopes()
-    units = make_units(scopes)
+        parser_needed = True
+
+    units = make_units(scopes) if scopes else []
     include = []
     for index, unit in enumerate(units, start=1):
         label = unit[0] if len(unit) == 1 else f"batch {index} ({len(unit)} scopes)"
@@ -167,6 +200,7 @@ def main():
     print(f"include={json.dumps(include)}")
     print(f"count={len(scopes)}")
     print(f"jobs={len(include)}")
+    print(f"parser={str(parser_needed).lower()}")
     return 0
 
 

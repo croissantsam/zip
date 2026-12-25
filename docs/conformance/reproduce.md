@@ -28,18 +28,26 @@ cargo run -p zip-conformance -- compare \
 
 CI runs WPT by subfolder scope. `tests/tools/ci-scopes.py` plans the matrix:
 on `main` it selects every scope (dedicated areas plus
-`tests/tools/longtail-areas.txt`), and a manual run takes a space- or
-comma-separated list in its `scopes` input. A small manual selection keeps
-one job per scope. A complete run keeps large scopes alone and groups small
-scopes into balanced batch jobs. Every scope still runs
+`tests/tools/longtail-areas.txt`), pull requests use `scopes=auto`, and a
+manual run takes a list or `auto` in its `scopes` input. `auto` maps changed
+files through `tests/tools/affected-scopes.py` and
+`tests/tools/scope-map.json`; an unknown source file fails the plan. A small
+selection keeps one job per scope. A complete run keeps large scopes alone
+and groups small scopes into balanced batch jobs. Every scope still runs
 `tests/tools/run-subdir.sh SCOPE`, which compares its own scope alone with
 `--scope --complete`.
 
 ```sh
-# Run chosen scopes on a branch in CI.
+# Let the diff with main choose the scopes in CI.
+gh workflow run ci.yml --ref <branch> -f scopes=auto
+
+# Or run chosen scopes on a branch in CI.
 gh workflow run ci.yml --ref <branch> -f scopes="html/semantics css/css-grid"
 
-# Small local control before a push: format, clippy, then each scope.
+# Small local control before a push: format, clippy, then each affected scope.
+tests/tools/pre-push.sh --auto
+
+# Or run explicit local scopes.
 tests/tools/pre-push.sh html/semantics css/css-grid
 ```
 

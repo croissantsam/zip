@@ -245,7 +245,7 @@ The chronological record of runs and lots is in
   size differs.
 - **Runtime.** Two renders per case and 25,955 cases is a nightly job. A
   manual CI scope run runs `--filter` on one directory only; pull requests run
-  stage 1 only.
+  the affected scopes from `scopes=auto`.
 - **Pin moves.** The expectation file pins the revision, so a pin move needs
   new scope runs and a new skip list.
 

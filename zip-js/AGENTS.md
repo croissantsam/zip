@@ -192,8 +192,10 @@ file by hand. CI runs `npm ci`, `npm run build`, `npm run check`, `npm run
 lint`, `npm run format:check` and `npm run typecheck` in `zip-js/` in the
 `typescript` job of `.github/workflows/ci.yml`; the Rust jobs install Node
 through `.github/actions/setup-node` before they build. Stage 1 runs the
-`typescript` job on pull requests and manual runs. A manual run then runs the
-scopes in its input, for example
+`typescript` job on pull requests and manual runs. Pull requests and
+`scopes=auto` then use `tests/tools/scope-map.json` to pick scopes from the
+diff, for example `zip-js/src/worker*` selects the worker scopes. A manual
+run can also list scopes:
 `gh workflow run ci.yml --ref <branch> -f scopes="dom/nodes html/semantics"`.
 
 ## Tests: level 3 only

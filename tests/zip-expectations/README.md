@@ -88,7 +88,8 @@ The test policy (`docs/07-testing.md` §16, `tests/README.md`) says:
 - Never change an upstream test to make Zip pass.
 - Record every known failure with a reason and an owner.
 - An unexpected failure fails CI. An unexpected pass is reported.
-- Pull requests run a fast relevant subset; the full suite runs periodically.
+- Pull requests run the affected scopes from `scopes=auto`; the full suite
+  runs on `main` and nightly.
 
 An expectation file is the record. `zip-conformance` compares it with a run and
 enforces the rule. A failing test is never skipped silently.

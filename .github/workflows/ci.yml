@@ -6,6 +6,8 @@ on:
   pull_request:
   # Run chosen WPT scopes on any branch without a new commit:
   # gh workflow run ci.yml --ref <branch> -f scopes="html/semantics css/css-grid"
+  # Or let the diff with main choose the scopes:
+  # gh workflow run ci.yml --ref <branch> -f scopes=auto
   workflow_dispatch:
     inputs:
       scopes:
@@ -136,21 +138,27 @@ jobs:
         run: '"$RUNNER_TEMP/zip_ffi_smoke"'
 
   wpt-plan:
-    if: ${{ github.event_name != 'pull_request' }}
     name: WPT scope plan
     needs: [lint, typescript, conformance, c-abi]
     runs-on: ubuntu-latest
     outputs:
       include: ${{ steps.scopes.outputs.include }}
+      parser: ${{ steps.scopes.outputs.parser }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
       - name: Plan the WPT scopes
         id: scopes
         env:
-          SCOPES: ${{ inputs.scopes }}
-        run: python3 tests/tools/ci-scopes.py --input "$SCOPES" >> "$GITHUB_OUTPUT"
+          SCOPES: ${{ github.event_name == 'pull_request' && 'auto' || inputs.scopes }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$SCOPES" = auto ] && [ -z "$BASE_SHA" ]; then
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          fi
+          python3 tests/tools/ci-scopes.py --input "$SCOPES" --base "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
   wpt:
     if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.include != '[]' }}
@@ -183,9 +191,9 @@ jobs:
           exit "$status"
 
   wpt-parser:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scopes == '')) }}
+    if: ${{ needs.wpt-plan.result == 'success' && needs.wpt-plan.outputs.parser == 'true' }}
     name: WPT HTML parser
-    needs: [lint, typescript, conformance, c-abi]
+    needs: wpt-plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

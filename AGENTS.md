@@ -204,16 +204,19 @@ only after the fast checks pass.
 - On `main` (push and nightly), CI runs stage 1, then a complete WPT run:
 all subfolder scopes, plus the html5lib parser suite and the benchmark.
 Complete runs happen only on `main`.
-- On pull requests, CI runs stage 1 only.
+- On pull requests, CI runs stage 1, then `scopes=auto`: the diff with the
+base branch chooses the scopes. A docs-only change skips the WPT stage.
 - On any branch, `workflow_dispatch` runs stage 1 and the scopes in its
-`scopes` input, separated by spaces or commas. On a branch other than `main`
-the input must not be empty. On `main`, an empty input runs every scope.
+`scopes` input. The input is a space- or comma-separated list, or `auto` to
+use the diff with `main`. On a branch other than `main` the input must not be
+empty. On `main`, an empty input runs every scope.
 
 The branch must contain the current workflow file; rebase on `main` first
 when it does not.
 
 ```sh
 git checkout -b agent/mon-sujet
+gh workflow run ci.yml --ref agent/mon-sujet -f scopes=auto
 gh workflow run ci.yml --ref agent/mon-sujet \
   -f scopes="html/semantics css/css-grid"
 gh run list --branch agent/mon-sujet --limit 5
@@ -222,12 +225,16 @@ gh run watch <run-id>
 
 `tests/tools/ci-scopes.py` builds the matrix from the selected scopes, or
 from the dedicated areas and `tests/tools/longtail-areas.txt` when the input
-is empty. A small manual selection keeps one job per scope. A complete run
-keeps large scopes as their own jobs and groups small scopes into balanced
-batch jobs, so it uses about 205 jobs instead of 853. Inside a batch job, every
-scope still runs `tests/tools/run-subdir.sh SCOPE` alone and compares alone
-with `--scope --complete`; CI never merges scopes into a full-area run. The
-workflow cancels an older run on the same branch and scope list.
+is empty. With `auto`, `tests/tools/affected-scopes.py` maps every changed
+file through `tests/tools/scope-map.json` to explicit scopes, a zone, `all`,
+`parser` or none. An unknown source file fails the plan; add a rule there.
+The plan log shows each changed file and its scopes. A small selection keeps
+one job per scope. A complete run keeps large scopes as their own jobs and
+groups small scopes into balanced batch jobs, so it uses about 205 jobs
+instead of more than 850. Inside a batch job, every scope still runs
+`tests/tools/run-subdir.sh SCOPE` alone and compares alone with `--scope
+--complete`; CI never merges scopes into a full-area run. The workflow cancels
+an older run on the same branch and scope list.
 
 ## Conformance status
 
@@ -329,9 +336,9 @@ discard work that belongs to another agent.
 After a logical task:
 
 1. Review the complete diff.
-2. Run the small local control before a push: `tests/tools/pre-push.sh
-   SCOPE...`. It runs format, clippy, then each touched scope. Reftests stay
-   skipped locally.
+2. Run the small local control before a push: `tests/tools/pre-push.sh --auto`
+   (or `tests/tools/pre-push.sh SCOPE...`). It runs format, clippy, then each
+   affected scope. Reftests stay skipped locally.
 3. Run the remaining relevant tests.
 4. Verify that no unrelated change was introduced. Stage only the files of the
    change.

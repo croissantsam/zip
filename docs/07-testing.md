@@ -30,8 +30,8 @@ Validates browser APIs and web platform behavior.
   `zip-wpt-harness` over loopback HTTP.
 - Track known failures in versioned expectations.
 - Unexpected failures must fail CI.
-- Pull requests run the fast checks only. Run a chosen scope manually when
-  needed.
+- Pull requests run the fast checks, then the affected scopes from
+  `scopes=auto` based on the diff with the base branch.
 - Run every subfolder scope on `main` and in nightly CI. Complete runs happen
   only on `main`.
 
@@ -62,14 +62,18 @@ WPT directory.
 - `zip-wpt-harness --list ZONE` prints the same scopes and `--direct` runs the
   files directly in a directory.
 - CI runs WPT by subfolder scope. `tests/tools/ci-scopes.py` plans the
-  matrix from the `scopes` input of a manual run, or from every scope on
-  `main` (dedicated areas plus `tests/tools/longtail-areas.txt`). A small
-  manual selection keeps one job per scope. A complete run keeps large scopes
-  alone and groups small scopes into balanced batch jobs; every scope in a
-  batch still runs `run-subdir.sh SCOPE` and compares its own scope alone with
+  matrix from the `scopes` input of a manual run, from `scopes=auto` on pull
+  requests, or from every scope on `main` (dedicated areas plus
+  `tests/tools/longtail-areas.txt`). With `auto`,
+  `tests/tools/affected-scopes.py` maps changed files through
+  `tests/tools/scope-map.json`; an unknown source file fails the plan. A small
+  selection keeps one job per scope. A complete run keeps large scopes alone
+  and groups small scopes into balanced batch jobs; every scope in a batch
+  still runs `run-subdir.sh SCOPE` and compares its own scope alone with
   `--scope --complete`. CI does not merge scopes or compare a whole area.
-- Before a push, `tests/tools/pre-push.sh SCOPE...` runs `fmt`, `clippy` and
-  each touched scope. Reftests stay skipped locally.
+- Before a push, `tests/tools/pre-push.sh --auto` (or
+  `tests/tools/pre-push.sh SCOPE...`) runs `fmt`, `clippy` and each affected
+  scope. Reftests stay skipped locally.
 
 ### Conformance status
 
