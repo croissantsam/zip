@@ -22,13 +22,15 @@ pub(crate) fn node_query_selector(
     let selector = arguments.get(1).to_rust_string_lossy(scope);
     let target = target_fragment(scope, node);
     let shadow = shadow_host(scope, node).map(|host| (node, host));
+    let owner = crate::realm::node_document_of(node);
     let found = with_session(|session| {
-        zip_style::query_selector_with_shadow(
+        zip_style::query_selector_with_shadow_and_owner(
             &session.document,
             node,
             &selector,
             target.as_deref(),
             shadow,
+            owner,
         )
     });
     match found {
@@ -50,12 +52,14 @@ pub(crate) fn node_query_all(
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
     let target = target_fragment(scope, node);
+    let owner = crate::realm::node_document_of(node);
     let found = with_session(|session| {
-        zip_style::query_selector_all_with_target(
+        zip_style::query_selector_all_with_target_and_owner(
             &session.document,
             node,
             &selector,
             target.as_deref(),
+            owner,
         )
     });
     match found {
@@ -83,8 +87,15 @@ pub(crate) fn node_matches(
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
     let target = target_fragment(scope, node);
+    let owner = crate::realm::node_document_of(node);
     match with_session(|session| {
-        zip_style::matches_with_target(&session.document, node, &selector, target.as_deref())
+        zip_style::matches_with_target_and_owner(
+            &session.document,
+            node,
+            &selector,
+            target.as_deref(),
+            owner,
+        )
     }) {
         Some(Ok(found)) => return_value.set(v8::Boolean::new(scope, found).into()),
         Some(Err(error)) => throw_syntax_error(scope, &error),
@@ -103,8 +114,15 @@ pub(crate) fn node_closest(
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
     let target = target_fragment(scope, node);
+    let owner = crate::realm::node_document_of(node);
     let found = with_session(|session| {
-        zip_style::closest_with_target(&session.document, node, &selector, target.as_deref())
+        zip_style::closest_with_target_and_owner(
+            &session.document,
+            node,
+            &selector,
+            target.as_deref(),
+            owner,
+        )
     });
     match found {
         Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),

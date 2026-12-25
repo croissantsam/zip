@@ -43,12 +43,26 @@ pub fn query_selector_with_shadow(
     target: Option<&str>,
     shadow: Option<(NodeId, NodeId)>,
 ) -> Result<Option<NodeId>, SelectorError> {
+    query_selector_with_shadow_and_owner(document, start, selector, target, shadow, None)
+}
+
+/// Returns the first matching element, with a shadow host and the owner
+/// document of a detached start node.
+pub fn query_selector_with_shadow_and_owner(
+    document: &Document,
+    start: NodeId,
+    selector: &str,
+    target: Option<&str>,
+    shadow: Option<(NodeId, NodeId)>,
+    owner: Option<NodeId>,
+) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target_and_shadow(
+    let facts = DomFacts::with_target_and_shadow_owner(
         document,
         target_node(document, start, target),
         start,
         shadow,
+        owner,
     );
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
@@ -76,8 +90,26 @@ pub fn query_selector_all_with_target(
     selector: &str,
     target: Option<&str>,
 ) -> Result<Vec<NodeId>, SelectorError> {
+    query_selector_all_with_target_and_owner(document, start, selector, target, None)
+}
+
+/// Returns every matching element, with the owner document of a detached
+/// start node.
+pub fn query_selector_all_with_target_and_owner(
+    document: &Document,
+    start: NodeId,
+    selector: &str,
+    target: Option<&str>,
+    owner: Option<NodeId>,
+) -> Result<Vec<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, start, target), start);
+    let facts = DomFacts::with_target_and_shadow_owner(
+        document,
+        target_node(document, start, target),
+        start,
+        None,
+        owner,
+    );
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))
@@ -100,8 +132,26 @@ pub fn matches_with_target(
     selector: &str,
     target: Option<&str>,
 ) -> Result<bool, SelectorError> {
+    matches_with_target_and_owner(document, node, selector, target, None)
+}
+
+/// Returns `true` when `selector` matches `node`, with the owner document of a
+/// detached node when the caller knows it.
+pub fn matches_with_target_and_owner(
+    document: &Document,
+    node: NodeId,
+    selector: &str,
+    target: Option<&str>,
+    owner: Option<NodeId>,
+) -> Result<bool, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, node, target), node);
+    let facts = DomFacts::with_target_and_shadow_owner(
+        document,
+        target_node(document, node, target),
+        node,
+        None,
+        owner,
+    );
     Ok(selectors.matches_with_scope(&facts, node, Some(node)))
 }
 
@@ -125,8 +175,26 @@ pub fn closest_with_target(
     selector: &str,
     target: Option<&str>,
 ) -> Result<Option<NodeId>, SelectorError> {
+    closest_with_target_and_owner(document, node, selector, target, None)
+}
+
+/// Returns `node` or its nearest matching ancestor, with the owner document of
+/// a detached node when the caller knows it.
+pub fn closest_with_target_and_owner(
+    document: &Document,
+    node: NodeId,
+    selector: &str,
+    target: Option<&str>,
+    owner: Option<NodeId>,
+) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, node, target), node);
+    let facts = DomFacts::with_target_and_shadow_owner(
+        document,
+        target_node(document, node, target),
+        node,
+        None,
+        owner,
+    );
     let mut current = Some(node);
     while let Some(candidate) = current {
         if selectors.matches_with_scope(&facts, candidate, Some(node)) {

@@ -49,8 +49,10 @@ pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;
 pub use property::PropertyId;
 pub use query::{
-    closest, closest_with_target, matches, matches_with_target, query_selector, query_selector_all,
-    query_selector_all_with_target, query_selector_with_shadow, query_selector_with_target,
+    closest, closest_with_target, closest_with_target_and_owner, matches, matches_with_target,
+    matches_with_target_and_owner, query_selector, query_selector_all,
+    query_selector_all_with_target, query_selector_all_with_target_and_owner,
+    query_selector_with_shadow, query_selector_with_shadow_and_owner, query_selector_with_target,
 };
 pub use stylesheet::{StyleRule, StyleSheet};
 

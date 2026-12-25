@@ -98,8 +98,19 @@ impl AttributeSelector {
     /// An empty value never matches for the substring, prefix and suffix forms,
     /// as Selectors Level 4 requires.
     pub fn matches(&self, actual: &str) -> bool {
+        self.matches_with_default(actual, false)
+    }
+
+    /// Returns true when `actual` satisfies this attribute selector, with the
+    /// host deciding whether a missing flag means an ASCII case-insensitive
+    /// comparison, as HTML does for some legacy attributes.
+    pub(crate) fn matches_with_default(&self, actual: &str, default_ignore_case: bool) -> bool {
         let expected = self.value.as_str();
-        let ignore_case = self.ignores_case();
+        let ignore_case = match self.case {
+            AttributeCase::Insensitive => true,
+            AttributeCase::Sensitive => false,
+            AttributeCase::Default => default_ignore_case,
+        };
         match self.operator {
             AttributeOperator::Exists => true,
             AttributeOperator::Equals => equal(actual, expected, ignore_case),

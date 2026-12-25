@@ -47,6 +47,15 @@ pub trait ElementFacts {
         namespace.is_none_or(|uri| uri.is_empty() || uri == HTML_NAMESPACE)
     }
 
+    /// Returns true when the default attribute value comparison of `node`
+    /// ignores ASCII case for the HTML legacy attribute list.
+    ///
+    /// The default is false; a host with HTML documents overrides it for an
+    /// HTML element in an HTML document.
+    fn html_attribute_values_ignore_case(&self, _node: Self::Node) -> bool {
+        false
+    }
+
     /// Returns an attribute value by namespace and local name.
     ///
     /// `namespace` is `None` for an attribute with no namespace. The name
@@ -157,6 +166,65 @@ pub trait ElementFacts {
             })
         })
     }
+}
+
+/// Attribute names whose values selectors compare ignoring ASCII case on an
+/// HTML element in an HTML document, from the HTML case-sensitivity list.
+const HTML_CASE_INSENSITIVE_VALUE_ATTRIBUTES: &[&str] = &[
+    "accept",
+    "accept-charset",
+    "align",
+    "alink",
+    "axis",
+    "bgcolor",
+    "charset",
+    "checked",
+    "clear",
+    "codetype",
+    "color",
+    "compact",
+    "declare",
+    "defer",
+    "dir",
+    "direction",
+    "disabled",
+    "enctype",
+    "face",
+    "frame",
+    "hreflang",
+    "http-equiv",
+    "lang",
+    "language",
+    "link",
+    "media",
+    "method",
+    "multiple",
+    "nohref",
+    "noresize",
+    "noshade",
+    "nowrap",
+    "readonly",
+    "rel",
+    "rev",
+    "rules",
+    "scope",
+    "scrolling",
+    "selected",
+    "shape",
+    "target",
+    "text",
+    "type",
+    "valign",
+    "valuetype",
+    "vlink",
+];
+
+/// Returns true when the default comparison of an attribute value ignores
+/// ASCII case for an HTML element in an HTML document.
+fn html_value_is_case_insensitive(name: &str) -> bool {
+    HTML_CASE_INSENSITIVE_VALUE_ATTRIBUTES
+        .iter()
+        .any(|known| name.eq_ignore_ascii_case(known))
 }
 
 /// Returns true when `selector` matches `node`.
@@ -361,7 +429,9 @@ fn matches_simple<F: ElementFacts>(
                 // which Zip never declares, so the name alone decides.
                 Namespace::Default => facts.attribute(node, attribute.name()),
             };
-            value.is_some_and(|value| attribute.matches(value))
+            let default_ignore_case = facts.html_attribute_values_ignore_case(node)
+                && html_value_is_case_insensitive(attribute.name());
+            value.is_some_and(|value| attribute.matches_with_default(value, default_ignore_case))
         }
         SimpleSelector::Pseudo(pseudo) => pseudo.matches_node(facts, node, scope, anchor),
     }

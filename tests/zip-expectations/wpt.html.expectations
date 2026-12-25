@@ -7608,7 +7608,6 @@ fail html/semantics/scripting-1/the-template-element/template-for/template-for-o
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 2.2s
 skip html/semantics/scripting-1/the-template-element/template-table-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/sections/headingoffset-nested-shadow-roots-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/selectors/case-sensitivity/values.window.js @wpt.html 276 tests, 184 passed, 92 failed, 0 timed out, 0.9s
 skip html/semantics/selectors/pseudo-classes/checked-001-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/selectors/pseudo-classes/focus-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/selectors/pseudo-classes/indeterminate-radio-group.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

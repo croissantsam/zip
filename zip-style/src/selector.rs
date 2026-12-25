@@ -44,10 +44,22 @@ impl<'a> DomFacts<'a> {
         anchor: NodeId,
         shadow: Option<(NodeId, NodeId)>,
     ) -> Self {
+        Self::with_target_and_shadow_owner(document, target, anchor, shadow, None)
+    }
+
+    /// Creates a view of one document, with the owner document of a detached
+    /// node when the caller knows it.
+    pub(crate) fn with_target_and_shadow_owner(
+        document: &'a Document,
+        target: Option<NodeId>,
+        anchor: NodeId,
+        shadow: Option<(NodeId, NodeId)>,
+        owner: Option<NodeId>,
+    ) -> Self {
         Self {
             document,
             target,
-            html: is_html_tree(document, anchor),
+            html: is_html_tree(document, owner.unwrap_or(anchor)),
             shadow,
         }
     }
@@ -168,10 +180,15 @@ fn is_rtl_rune(character: char) -> bool {
 }
 
 /// Returns true when the tree that holds `node` is an HTML document.
+///
+/// A detached node keeps the document kind of the document that made it, so
+/// the fallback reads the document root when no document root owns `node`.
 fn is_html_tree(document: &Document, node: NodeId) -> bool {
-    document
+    let root = document
         .root_of(node)
-        .is_some_and(|root| document.is_html_document(root))
+        .filter(|root| document.is_document_root(*root))
+        .unwrap_or_else(|| document.root());
+    document.is_html_document(root)
 }
 
 /// Compares two names, ignoring ASCII case when the element asks for it.
@@ -204,6 +221,10 @@ impl ElementFacts for DomFacts<'_> {
 
     fn is_html_element(&self, node: Self::Node) -> bool {
         self.ignores_case(node)
+    }
+
+    fn html_attribute_values_ignore_case(&self, node: Self::Node) -> bool {
+        self.html && self.namespace_uri(node) == Some(XHTML_NAMESPACE)
     }
 
     fn attribute_in(
