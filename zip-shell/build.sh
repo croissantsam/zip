@@ -34,7 +34,7 @@ swiftc -swift-version 5 -O -parse-as-library \
     -L "$root/target/debug" -lzip_ffi \
     -lc++ -framework CoreFoundation \
     -o "$app/Contents/MacOS/Zip" \
-    "$root/zip-shell/Sources/ZipShell.swift"
+    "$root"/zip-shell/Sources/*.swift
 
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
 echo "built $app"

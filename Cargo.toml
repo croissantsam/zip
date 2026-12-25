@@ -1,37 +1,17 @@
 [workspace]
 resolver = "2"
 members = [
-    "zip-base",
-    "zip-dom",
-    "zip-net",
-    "zip-css",
-    "zip-style",
-    "zip-layout",
-    "zip-paint",
-    "zip-gfx",
-    "zip-js",
-    "zip-engine",
     "zip-ffi",
     "zip-cli",
-    "tests/tools/zip-conformance",
-    "tests/tools/wpt-html-parser",
-    "tests/tools/wpt-harness",
-    "tests/tools/wpt-url",
-    "tests/tools/wpt-validator",
-    "tests/tools/wpt-reftest",
-    "tests/tools/wpt-bench",
-    "tests/tools/wpt-annotation",
 ]
-# The HTML parser lives in its own repository, under third-party.
+# The Raiton engine and the bricks live in their own repositories, under
+# third-party. The browser crates use the engine by path.
 exclude = ["third-party"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-
-[workspace.dependencies]
-v8 = "158.1.0"
 
 [workspace.lints.rust]
 missing_docs = "deny"

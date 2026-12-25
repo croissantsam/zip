@@ -32,7 +32,7 @@ body:
     attributes:
       label: WPT case
       description: Suite and case path, plus the runner command that shows the failure.
-      placeholder: e.g. domparsing/ — cargo run -p zip-wpt-harness -- domparsing
+      placeholder: "e.g. domparsing/ — run in third-party/raiton-engine: cargo run -p zip-wpt-harness -- domparsing"
     validations:
       required: true
   - type: textarea
@@ -46,6 +46,6 @@ body:
     id: evidence
     attributes:
       label: Evidence
-      description: Runner output, the expectation entry in tests/zip-expectations/ if one exists, and anything you tried.
+      description: Runner output, the expectation entry in third-party/raiton-engine/tests/zip-expectations/ if one exists, and anything you tried.
     validations:
       required: false

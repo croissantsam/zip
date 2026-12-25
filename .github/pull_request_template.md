@@ -12,9 +12,9 @@ Thanks for contributing to Zip. One coherent change per PR, please.
 
 - [ ] Relevant suite runner(s) run **before** and **after** the change
 - Cases that failed before and pass now:
-- Cases still failing, recorded in `tests/zip-expectations/` with reason + owner:
-- [ ] No upstream test under `tests/wpt/` was edited
-- [ ] `docs/conformance/README.md` updated in this change (only if the numbers moved, from a real run)
+- Cases still failing, recorded in `third-party/raiton-engine/tests/zip-expectations/` with reason + owner:
+- [ ] No upstream test under `third-party/raiton-engine/tests/wpt/` was edited
+- [ ] `third-party/raiton-engine/docs/conformance/README.md` updated in this change (only if the numbers moved, from a real run)
 
 ## Checks
 

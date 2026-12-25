@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-zip-engine = { path = "../zip-engine" }
+zip-engine = { path = "../third-party/raiton-engine/zip-engine" }
 
 [lints]
 workspace = true

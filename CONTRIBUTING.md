@@ -27,30 +27,31 @@ we do not add our own — when a suite case covers a behavior, that case is the
 test to pass.
 
 - Run the relevant suite **before** your change and **again after** it. The
-  runners live in `tests/tools/`; commands for every area are in
-  [`AGENTS.md`](AGENTS.md).
-- Never edit an upstream test. `tests/wpt/` is a pinned, read-only checkout.
-- A known failure is recorded in `tests/zip-expectations/` with a reason and
+  runners live in `third-party/raiton-engine/tests/tools/`; commands for every area are in
+  [`third-party/raiton-engine/AGENTS.md`](third-party/raiton-engine/AGENTS.md).
+- Never edit an upstream test. `third-party/raiton-engine/tests/wpt/` is a pinned, read-only checkout.
+- A known failure is recorded in `third-party/raiton-engine/tests/zip-expectations/` with a reason and
   an owner — that entry, not an edited test, is how we carry a gap.
 - Keep the two fast suites green before submitting: `url/` and the html5lib
   tree construction cases.
 - If your change moves the numbers, update **both** records in the same
-  change: the expectations in `tests/zip-expectations/` and the counts in
-  [`docs/conformance/README.md`](docs/conformance/README.md), which is the
+  change: the expectations in `third-party/raiton-engine/tests/zip-expectations/` and the counts in
+  [`third-party/raiton-engine/docs/conformance/README.md`](third-party/raiton-engine/docs/conformance/README.md), which is the
   only place those numbers live. Take the numbers from a real run, never
   from memory.
 
-The full testing policy is [`docs/07-testing.md`](docs/07-testing.md) (§16)
-and [`tests/README.md`](tests/README.md).
+The full testing policy is [`third-party/raiton-engine/docs/07-testing.md`](third-party/raiton-engine/docs/07-testing.md) (§16)
+and [`third-party/raiton-engine/tests/README.md`](third-party/raiton-engine/tests/README.md).
 
 ## Pick something to work on
 
 - Issues labeled `good first issue` are sized for a first contribution.
-- The known gaps in `docs/conformance/README.md` and the entries in
-  `tests/zip-expectations/` double as a mission board: each one is a
+- The known gaps in `third-party/raiton-engine/docs/conformance/README.md` and the entries in
+  `third-party/raiton-engine/tests/zip-expectations/` double as a mission board: each one is a
   concrete suite area waiting for an owner.
-- The bricks under `third-party/` (`html5lib-parser`, `whatwg-url-parser`,
-  `dom-tree`, `markup-validator`) are the friendliest on-ramp: small,
+- The bricks under `third-party/raiton-engine/third-party/` (`html5lib-parser`,
+  `whatwg-url-parser`, `dom-tree`, `markup-validator`) are the friendliest
+  on-ramp: small,
   standalone, each tested-to-completion by its own suite in its own
   repository. Their `AGENTS.md` files name exactly which cases run and which
   do not, and why.
@@ -68,7 +69,7 @@ and [`tests/README.md`](tests/README.md).
 - Keep files near 200–400 lines, split by responsibility.
 - **Speed and memory are acceptance criteria, not polish.** Zip aims to be
   as fast as possible while using as little RAM as possible (§12–§14 in
-  [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md)):
+  [`third-party/raiton-engine/docs/06-runtime-memory-performance.md`](third-party/raiton-engine/docs/06-runtime-memory-performance.md)):
   compact structures, reused allocations, no needless clones, bounded caches
   with eviction, a small bounded number of threads. Measure before and after
   significant changes — parsing, DOM construction, style, layout, paint,
@@ -88,7 +89,18 @@ and [`tests/README.md`](tests/README.md).
 
 ## Checks before submitting
 
+In the browser workspace:
+
 ```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+In the engine repository:
+
+```sh
+cd third-party/raiton-engine
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -96,14 +108,19 @@ cargo run -p zip-conformance -- check
 ```
 
 Plus the suite runner(s) for the area you touched, before and after — see
-`AGENTS.md` for the full list. Clippy must stay warning-free.
+[`third-party/raiton-engine/AGENTS.md`](third-party/raiton-engine/AGENTS.md) for the full list. Clippy must stay warning-free.
+
+For a quick local gate before a push, run `third-party/raiton-engine/tests/tools/pre-push.sh --auto`
+to choose the scopes from the local diff with `main`, or
+`third-party/raiton-engine/tests/tools/pre-push.sh SCOPE...` for explicit scopes. It runs format, clippy
+and each affected scope. Reftests stay skipped locally.
 
 ## Pull requests
 
 - One coherent change per pull request; link the issue or discussion it
   addresses.
 - In the description: which suite cases failed before and pass after (or the
-  expectation entry you added), and whether `docs/conformance/README.md`
+  expectation entry you added), and whether `third-party/raiton-engine/docs/conformance/README.md`
   moved.
 - Expect review on correctness against the suite first, then on the
   boundaries above. Small, well-evidenced PRs get merged fastest.

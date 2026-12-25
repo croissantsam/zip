@@ -1,5 +1,5 @@
 name: Setup zip-js Node toolchain
-description: Install Node.js and the TypeScript build dependency of zip-js.
+description: Install Node.js and the TypeScript build dependency of zip-js in the Raiton engine submodule.
 runs:
   using: composite
   steps:
@@ -7,8 +7,8 @@ runs:
       with:
         node-version: 22
         cache: npm
-        cache-dependency-path: zip-js/package-lock.json
+        cache-dependency-path: third-party/raiton-engine/zip-js/package-lock.json
     - name: Install zip-js dependencies
       shell: bash
       run: npm ci
-      working-directory: zip-js
+      working-directory: third-party/raiton-engine/zip-js
