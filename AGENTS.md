@@ -1,7 +1,8 @@
 # Zip — Agent Instructions
 
-Zip is an independent web browser engine in Rust with a native Swift macOS
-shell. The shell is a SwiftUI application; SwiftUI is a shell choice only.
+Zip is an independent web browser with Raiton, its web engine, and a native
+Swift macOS shell. Raiton is written in Rust. The shell is a SwiftUI
+application; SwiftUI is a shell choice only.
 The full charter is in `instruction.md`, which links its parts under `docs/`.
 
 ## Hard boundaries
@@ -20,10 +21,25 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 - Never edit an upstream conformance test. Record a known failure in
   `tests/zip-expectations/` instead.
 
-## Third-party bricks
+## Third-party repositories
 
-`third-party/` holds the parts of the engine that one conformance suite can
-test to 100%. Each part is a small crate in a repository of its own, and the
+`third-party/` holds the repositories that the browser consumes by path. Each
+repository has its own Git history and its own workspace. There are two kinds.
+
+### The Raiton engine
+
+`third-party/raiton-engine` is the web engine: `zip-base`, `zip-css`,
+`zip-dom`, `zip-engine`, `zip-gfx`, `zip-js`, `zip-layout`, `zip-net`,
+`zip-paint` and `zip-style` in one workspace. The browser (`zip-ffi`, `zip-cli`
+and the WPT runners) depends on it by path and uses it as a Git submodule. Its
+`AGENTS.md` owns its rules and commands. It is not a brick: it uses pages,
+layout, V8 and many suites. The browser repository never holds a copy of the
+engine crates.
+
+### Bricks
+
+A brick is a part of the engine that one conformance suite can test to 100%.
+Each brick is a small crate in a repository of its own, and the engine
 workspace uses it by path. `third-party/html5lib-parser` is the first brick: it
 is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 
@@ -33,34 +49,35 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
   files a brick copies from them stay read-only inside the brick.
 - A brick depends on nothing from the engine. It takes and returns its own
   types, or writes through a trait the caller implements, so any host can use
-  it.
+  it. The engine may depend on a brick, never the reverse.
 - A brick names its suite in its own `AGENTS.md`: which cases run, which do
   not, and why.
 - A brick holds one spec area and one job. Export a part as a brick only when
   it is testable with no page, layout or window. A part that needs the engine
   stays in the engine.
-- A brick is excluded from the root workspace, so the workspace checks do not
-  cover it. Run its own commands.
+- A brick is excluded from the root workspace and from the engine workspace,
+  so the workspace checks do not cover it. Run its own commands.
 
 ## Layout
 
 | Path | Responsibility |
 |---|---|
-| `zip-base/` | Common identifiers, arenas, interned strings, units |
-| `zip-net/` | URL parsing, data URLs and HTML byte decoding; re-exports the URL brick; an HTTP/1.1 client, a cookie jar and an HTTP cache |
-| `zip-css/` | CSS tokenizer, parser and selector matcher |
-| `zip-style/` | Selector matching over a document, cascade, computed styles |
-| `zip-layout/` | Block layout with inline text in Ahem metrics, margins, padding, borders, `position` and `overflow` |
-| `zip-paint/` | The canvas and the painter of layout boxes |
-| `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
-| `zip-js/` | The V8 realm and the DOM bindings of page scripts, written in TypeScript fragments under `zip-js/src` and built with `npm run build` in `zip-js/` |
-| `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
+| `third-party/raiton-engine/` | The Raiton web engine repository: its own workspace, used by path from `zip-ffi`, `zip-cli` and the WPT runners |
+| `third-party/raiton-engine/zip-base/` | Common identifiers, arenas, interned strings, units |
+| `third-party/raiton-engine/zip-net/` | URL parsing, data URLs and HTML byte decoding; re-exports the URL brick; an HTTP/1.1 client, a cookie jar and an HTTP cache |
+| `third-party/raiton-engine/zip-css/` | CSS tokenizer, parser and selector matcher |
+| `third-party/raiton-engine/zip-style/` | Selector matching over a document, cascade, computed styles |
+| `third-party/raiton-engine/zip-layout/` | Block layout with inline text in Ahem metrics, margins, padding, borders, `position` and `overflow` |
+| `third-party/raiton-engine/zip-paint/` | The canvas and the painter of layout boxes |
+| `third-party/raiton-engine/zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
+| `third-party/raiton-engine/zip-js/` | The V8 realm and the DOM bindings of page scripts, written in TypeScript fragments under `zip-js/src` and built with `npm run build` in `third-party/raiton-engine/zip-js/` |
+| `third-party/raiton-engine/zip-engine/` | The Raiton embedding API: contexts, pages, navigation lifecycle, events |
+| `third-party/` | Repositories used by path: the Raiton engine, and bricks, one crate per spec area that a suite tests alone |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |
 | `third-party/dom-tree/` | The arena DOM tree and its `TreeSink`, tested by the same html5lib cases over the tree |
 | `third-party/markup-validator/` | The markup checker over `dom-tree`, tested by the WPT `conformance-checkers/` documents |
-| `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
-| `zip-ffi/` | C ABI and public header |
+| `zip-ffi/` | C ABI and public header; the browser side of the boundary to Raiton |
 | `zip-cli/` | Headless browser application |
 | `zip-shell/` | SwiftUI macOS application; calls `zip-ffi` only |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
@@ -132,7 +149,14 @@ shows the hit rate. CI sets the same wrapper through
 `mozilla-actions/sccache-action`.
 
 The workspace checks skip `third-party/`, because the root manifest excludes
-it. A brick runs its own checks in its own directory:
+it. The engine and each brick run their own checks in their own directory:
+
+```sh
+cd third-party/raiton-engine
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
 
 ```sh
 cd third-party/html5lib-parser

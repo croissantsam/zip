@@ -11,3 +11,7 @@
 [submodule "third-party/dom-tree"]
 	path = third-party/dom-tree
 	url = https://github.com/croissantsam/dom-tree
+
+[submodule "third-party/raiton-engine"]
+	path = third-party/raiton-engine
+	url = https://github.com/croissantsam/raiton-engine

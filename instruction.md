@@ -32,10 +32,12 @@ section.
 Start with [`AGENTS.md`](AGENTS.md). It holds the short operating rules for
 daily work.
 
-## Third-party bricks
+## Third-party repositories
 
-The parts of the engine that one conformance suite can test to 100% live as
-bricks under `third-party/`, each in a repository of its own and used by path.
+The engine itself lives in its own repository, `third-party/raiton-engine`
+(the Raiton engine), used by path by the browser crates. The parts of the
+engine that one conformance suite can test to 100% live as bricks under
+`third-party/`, each in a repository of its own and used by path.
 `third-party/html5lib-parser` is the first: it is the HTML parser, and the WPT
 html5lib tree construction cases test it alone. `third-party/whatwg-url-parser` is the
 second: it is the URL parser, and the WPT `url/` cases test it alone.

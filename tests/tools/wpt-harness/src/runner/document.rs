@@ -502,7 +502,6 @@ pub(super) fn run_html(
     )
 }
 
-
 /// Reads whether the COOP and COEP fields isolate the document.
 fn cross_origin_isolated(headers: &[(String, String)]) -> bool {
     let coop = combined_header(headers, "cross-origin-opener-policy")

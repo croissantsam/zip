@@ -85,7 +85,9 @@ the other end:
 
 ## What's inside
 
-The engine is a workspace of small crates, each with one job:
+The engine, called Raiton, is a workspace of small crates in its own
+repository, `third-party/raiton-engine`, used by the browser by path. Each
+crate has one job:
 
 | Area | Crates | Job |
 |---|---|---|

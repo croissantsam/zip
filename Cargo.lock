@@ -1960,8 +1960,6 @@ name = "zip-dom"
 version = "0.1.0"
 dependencies = [
  "dom-tree",
- "html5lib-parser",
- "zip-net",
 ]
 
 [[package]]

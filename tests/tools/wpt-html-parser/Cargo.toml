@@ -8,7 +8,7 @@ rust-version.workspace = true
 [dependencies]
 v8.workspace = true
 zip-conformance = { path = "../zip-conformance" }
-zip-dom = { path = "../../../zip-dom" }
+zip-dom = { path = "../../../third-party/raiton-engine/zip-dom" }
 html5lib-parser = { path = "../../../third-party/html5lib-parser" }
 
 [lints]

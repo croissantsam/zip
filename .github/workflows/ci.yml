@@ -60,6 +60,12 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Format engine
+        working-directory: third-party/raiton-engine
+        run: cargo fmt --all -- --check
+      - name: Clippy engine
+        working-directory: third-party/raiton-engine
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
   rust-tests:
     name: Rust workspace tests
@@ -74,13 +80,16 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
       - name: Test
         run: cargo test --workspace
+      - name: Test engine
+        working-directory: third-party/raiton-engine
+        run: cargo test --workspace
 
   typescript:
     name: TypeScript bindings
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: zip-js
+        working-directory: third-party/raiton-engine/zip-js
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +98,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: zip-js/package-lock.json
+          cache-dependency-path: third-party/raiton-engine/zip-js/package-lock.json
       - name: Install TypeScript
         run: npm ci
       - name: Build JavaScript bundles

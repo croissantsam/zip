@@ -1,10 +1,24 @@
-# Third-party bricks
+# Third-party repositories
+
+`third-party/` holds the repositories that the browser consumes by path. Each
+one has its own Git history. It holds the Raiton engine and the bricks.
+
+## The engine repository
+
+`third-party/raiton-engine` is the Raiton web engine. It is a workspace of
+engine crates in its own repository, used by path from `zip-ffi`, `zip-cli`
+and the WPT runners in the browser repository. It has its own `AGENTS.md`,
+which owns its rules, layout and commands.
+
+The rules in this file are the rules of a brick, not the rules of the engine.
+The engine is not a brick: it uses pages, layout, V8 and several conformance
+suites. It may depend on a brick by path; a brick never depends on the engine.
 
 ## What a brick is
 
 A brick is one part of the engine that one conformance suite can test to 100%.
-Each brick is a small crate in a repository of its own, and the Zip workspace
-uses it by path. The HTML parser is the first brick:
+Each brick is a small crate in a repository of its own, and the engine
+workspace uses it by path. The HTML parser is the first brick:
 `third-party/html5lib-parser`, tested by the WPT html5lib tree construction
 cases.
 

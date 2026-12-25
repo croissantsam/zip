@@ -28,6 +28,12 @@ cargo fmt --all -- --check
 echo "== cargo clippy --workspace --all-targets -- -D warnings"
 cargo clippy --workspace --all-targets -- -D warnings
 
+echo "== engine cargo fmt --all -- --check"
+(cd third-party/raiton-engine && cargo fmt --all -- --check)
+
+echo "== engine cargo clippy --workspace --all-targets -- -D warnings"
+(cd third-party/raiton-engine && cargo clippy --workspace --all-targets -- -D warnings)
+
 if [ "$1" = "--auto" ]; then
   if [ "$#" -ne 1 ]; then
     echo "pre-push: --auto takes no other arguments" >&2
