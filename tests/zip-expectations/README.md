@@ -34,7 +34,7 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 
 The counts of the last run are in
-[`../docs/conformance/README.md`](../docs/conformance/README.md).
+[`docs/conformance/README.md`](../../docs/conformance/README.md).
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
