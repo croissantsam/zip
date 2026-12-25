@@ -1,4 +1,5 @@
 // focus-helpers module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import type { Doc } from './core-types';
 import {
   ACTIVE_KEY,
@@ -151,15 +152,63 @@ export function blur(this: El) {
   (setFocus as (this: unknown, ...args: unknown[]) => unknown).call(this, this, false);
 }
 
+var READONLY_INPUT_TYPES: Record<string, boolean> = {
+  text: true,
+  search: true,
+  url: true,
+  tel: true,
+  email: true,
+  password: true,
+  date: true,
+  month: true,
+  week: true,
+  time: true,
+  'datetime-local': true,
+  number: true,
+};
+
+// Returns true when the element sits inside an editing host: a
+// `contenteditable` ancestor that is not `false`, or a document whose
+// design mode is on.
+function insideEditingHost(element: El) {
+  var current: El | null = element;
+  while (current !== null && current !== undefined && current.nodeType === 1) {
+    var raw = plainGet(current, 'contenteditable');
+    if (raw !== null) {
+      var value = asciiLower(String(raw));
+      if (value === 'false') return false;
+      return true;
+    }
+    current = current.parentNode;
+  }
+  var document_ = element.ownerDocument as unknown as { designMode?: string } | null | undefined;
+  if (document_ !== null && document_ !== undefined) {
+    var host = (zipHost as unknown as { __zipDesignMode?: (doc: unknown) => boolean })
+      .__zipDesignMode;
+    if (typeof host === 'function') {
+      try {
+        if (host(document_) === true) return true;
+      } catch (error) {}
+    }
+    if (String(document_.designMode || '').toLowerCase() === 'on') return true;
+  }
+  return false;
+}
+
 export function selectorReadOnly(element: El) {
   var name = element.localName;
-  if (name === 'input' || name === 'textarea') {
+  if (name === 'input') {
+    var kind = inputType(element);
+    if (READONLY_INPUT_TYPES[kind] !== true) return true;
+    return isDisabledControl(element) || plainHas(element, 'readonly');
+  }
+  if (name === 'textarea') {
     return isDisabledControl(element) || plainHas(element, 'readonly');
   }
   if (name === 'select' || name === 'button' || name === 'fieldset') {
-    return isDisabledControl(element);
+    return isDisabledControl(element) || !insideEditingHost(element);
   }
-  return true;
+  return !insideEditingHost(element);
 }
 
 export function elementLanguage(element: El) {

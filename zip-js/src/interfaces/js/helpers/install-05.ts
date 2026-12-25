@@ -25,7 +25,7 @@ import {
 import type { El } from './focus-inert';
 import { click, elementById, inputType, isDisabledControl } from './focus-inert';
 import { ensureFocusgroupDocumentFor } from './focusgroup';
-import { BAD_INPUT, define } from './interfaces-core';
+import { BAD_INPUT, USER_EDIT, USER_MODIFIED, define } from './interfaces-core';
 import {
   CHECKED,
   INDETERMINATE,
@@ -47,6 +47,7 @@ import {
   rangeOverflowOf,
   rangeUnderflowOf,
   stepBy,
+  tooLongOf,
   typeMismatchOf,
   valueMissingOf,
 } from './validation-validity';
@@ -136,9 +137,7 @@ validityFlag('typeMismatch', typeMismatchOf);
 
 validityFlag('patternMismatch', patternMismatchOf);
 
-validityFlag('tooLong', function () {
-  return false;
-});
+validityFlag('tooLong', tooLongOf);
 
 validityFlag('badInput', function (element: El) {
   return BAD_INPUT.has(element);
@@ -231,6 +230,9 @@ zipHost.__zipCopyCloneState = function (source: FormNode | null, copy: FormNode 
       copy.__zipCSSOMStyleAttr = source.__zipCSSOMStyleAttr;
     }
     if (VALUES.has(source)) VALUES.set(copy, VALUES.get(source));
+    if (USER_MODIFIED.has(source as unknown as El)) USER_MODIFIED.add(copy as unknown as El);
+    if (USER_EDIT.has(source as unknown as El)) USER_EDIT.add(copy as unknown as El);
+    if (BAD_INPUT.has(source as unknown as El)) BAD_INPUT.add(copy as unknown as El);
     if (SELECTIONS.has(source)) SELECTIONS.set(copy, SELECTIONS.get(source));
     if (CUSTOM_ERRORS.has(source)) CUSTOM_ERRORS.set(copy, CUSTOM_ERRORS.get(source));
     if (FILES.has(source)) FILES.set(copy, FILES.get(source));

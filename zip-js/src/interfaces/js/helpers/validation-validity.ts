@@ -20,6 +20,7 @@ import {
   unitsOf,
 } from './validation-patterns';
 import { stepError, unitsText } from './validity-state';
+import { USER_MODIFIED } from './interfaces-core';
 import type { El } from './focus-inert';
 import { inputType, isDisabledControl } from './focus-inert';
 import {
@@ -102,6 +103,26 @@ export function maxLengthOf(element: El) {
   if (raw === null) return -1;
   var match = /^[ \t\n\f\r]*(\d+)/.exec(String(raw));
   return match === null ? -1 : Number(match[1]);
+}
+
+export function tooLongOf(element: El) {
+  if (!isTextControl(element) || !USER_MODIFIED.has(element)) return false;
+  if (isInput(element)) {
+    var kind = inputType(element);
+    if (
+      kind !== 'text' &&
+      kind !== 'search' &&
+      kind !== 'url' &&
+      kind !== 'tel' &&
+      kind !== 'email' &&
+      kind !== 'password'
+    ) {
+      return false;
+    }
+  }
+  var max = maxLengthOf(element);
+  if (max < 0) return false;
+  return Array.from(controlValue(element)).length > max;
 }
 
 export function limitedInsertion(

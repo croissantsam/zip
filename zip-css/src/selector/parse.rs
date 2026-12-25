@@ -606,6 +606,7 @@ fn is_inert_pseudo_class(name: &str) -> bool {
             | "indeterminate"
             | "default"
             | "autofill"
+            | "-webkit-autofill"
             | "blank"
             | "user-error"
             | "defined"

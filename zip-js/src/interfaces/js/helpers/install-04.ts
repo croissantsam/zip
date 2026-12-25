@@ -97,6 +97,17 @@ setter(Element.prototype, 'defaultChecked', function (value) {
   else this.removeAttribute('checked');
 });
 
+getter(Element.prototype, 'switch', function () {
+  if (this === null || typeof this !== 'object' || this.localName !== 'input') return undefined;
+  return plainHas(this, 'switch');
+});
+
+setter(Element.prototype, 'switch', function (value) {
+  if (this === null || typeof this !== 'object' || this.localName !== 'input') return;
+  if (value) this.setAttribute('switch', '');
+  else this.removeAttribute('switch');
+});
+
 getter(Element.prototype, 'indeterminate', function () {
   if (this === null || typeof this !== 'object' || !isInput(this)) return undefined;
   return indeterminateOf(this);

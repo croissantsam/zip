@@ -1409,6 +1409,44 @@ export function attributesKey(element: Element): string {
   return parts.join('\u0001');
 }
 
+function elementStateKey(node: Element | null | undefined): string {
+  if (node === null || node === undefined || node.nodeType !== 1) return '';
+  var parts: string[] = [String(nodeKey(node)), node.localName || '', attributesKey(node)];
+  var names = ['value', 'checked', 'selected', 'indeterminate', 'disabled', 'readOnly', 'multiple'];
+  for (var index = 0; index < names.length; index++) {
+    var name = names[index]!;
+    try {
+      var value = (node as unknown as Record<string, unknown>)[name];
+      if (value !== undefined && value !== null) parts.push(name + '=' + String(value));
+    } catch (error) {}
+  }
+  return parts.join('|');
+}
+
+function descendantStateKey(element: Element): string {
+  var name = element.localName;
+  if (name !== 'form' && name !== 'fieldset') return '';
+  var stack: Element[] = [];
+  var parts: string[] = [];
+  var children = element.childNodes;
+  for (var index = children.length - 1; index >= 0; index--) {
+    var child = children[index];
+    if (child !== undefined && child.nodeType === 1) stack.push(child as Element);
+  }
+  var count = 0;
+  while (stack.length > 0 && count < 128) {
+    var current = stack.pop()!;
+    count += 1;
+    parts.push(elementStateKey(current));
+    var nested = current.childNodes;
+    for (var at = nested.length - 1; at >= 0; at--) {
+      var next = nested[at];
+      if (next !== undefined && next.nodeType === 1) stack.push(next as Element);
+    }
+  }
+  return parts.join('|');
+}
+
 export function computedCacheKey(element: Element): string {
   var document_ = element.ownerDocument || globalThis.document;
   var dialogState = '';
@@ -1448,6 +1486,10 @@ export function computedCacheKey(element: Element): string {
     }
     hoverState = String(windowState(hoverRoot)['hoverGeneration'] || 0);
   } catch (error) {}
+  var designMode = '';
+  try {
+    designMode = String((document_ as unknown as { designMode?: unknown }).designMode || '');
+  } catch (error) {}
   var parts: string[] = [
     stylesheetKey(document_),
     textOf(element) as string,
@@ -1458,8 +1500,12 @@ export function computedCacheKey(element: Element): string {
     focusState,
     directionState,
     hoverState,
+    designMode,
     metaColorSchemeValue(element),
-    attributesKey(element),
+    elementStateKey(element),
+    elementStateKey(element.previousElementSibling),
+    elementStateKey(element.nextElementSibling),
+    descendantStateKey(element),
     String(nodeKey(element.parentNode)),
     String(nodeKey(element.previousElementSibling)),
     String(nodeKey(element.nextElementSibling)),

@@ -10,7 +10,7 @@ import {
 import type { El } from './focus-inert';
 import { inputType } from './focus-inert';
 import { htmlInterface } from './interfaces-core';
-import { INDETERMINATE, INDETERMINATE_DIRTY } from './focus-helpers';
+import { INDETERMINATE, INDETERMINATE_DIRTY, checkedOf, radioGroup } from './focus-helpers';
 import {
   addOptionToSelect,
   childElementsOf,
@@ -289,8 +289,18 @@ export function insertSectionAtTop(table: El, section: El) {
 export var optionPrototype = htmlInterface('HTMLOptionElement').prototype;
 
 export function indeterminateOf(element: El) {
+  var kind = inputType(element);
+  if (kind === 'radio') {
+    if (checkedOf(element)) return false;
+    var group = radioGroup(element);
+    for (var index = 0; index < group.length; index++) {
+      if (checkedOf(group[index]! as unknown as El)) return false;
+    }
+    return true;
+  }
+  if (kind === 'checkbox' && plainHas(element, 'switch')) return false;
   if (INDETERMINATE_DIRTY.has(element)) return INDETERMINATE.get(element) === true;
-  return inputType(element) === 'checkbox' && plainHas(element, 'defaultindeterminate');
+  return kind === 'checkbox' && plainHas(element, 'defaultindeterminate');
 }
 
 export function selectIndex(select: El) {

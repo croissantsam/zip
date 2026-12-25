@@ -351,7 +351,7 @@ export var DIRECTIONLESS_INPUT_TYPES = {
 };
 
 export var PSEUDO_TOKEN =
-  /:(hover|invalid|valid|read-only|read-write|active|focus-visible|focus-within|focus|popover-open)(?![-\w(])/i;
+  /:(hover|invalid|valid|user-invalid|user-valid|read-only|read-write|active|focus-visible|focus-within|focus|popover-open|placeholder-shown|out-of-range|in-range|indeterminate|checked|required|optional|default)(?![-\w(])/i;
 
 export var LANG_TOKEN = /:lang\(([^)]*)\)/i;
 

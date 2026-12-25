@@ -49,7 +49,6 @@ import {
   FOCUS_VISIBLE,
   activeOf,
   blur,
-  checkedOf,
   fireFocusEvent,
   focusGeneration,
   getter,
@@ -60,7 +59,7 @@ import {
   shadowRootActive,
   updateFocusGeneration,
 } from './focus-helpers';
-import { controlValue, finishValueChange, isInput, isTextControl } from './form-controls';
+import { controlValue, finishValueChange, isTextControl } from './form-controls';
 import {
   cancelFocusReset,
   fixupFocusForChange,
@@ -69,7 +68,6 @@ import {
   trackActiveDocument,
 } from './focusreset';
 import { directionalityOf } from './select-tables';
-import { indeterminateOf } from './select-output';
 import {
   matchesWithPseudo,
   pseudoCondition,
@@ -77,7 +75,6 @@ import {
   valueMatchesValid,
 } from './validity-details';
 import { moveSequentialFocus } from './focus-order';
-import { isMenuCheckable, menuChecked, menuDefaultChecked } from './menu-items';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
 import { windowState } from '../../../shared/window-state';
 
@@ -563,17 +560,6 @@ if (typeof previousMatches === 'function') {
     }
     if (text === ':popover-open') {
       return this !== null && typeof this === 'object' && POPOVER_OPEN.has(this);
-    }
-    if (text === ':indeterminate') {
-      return isInput(this) && indeterminateOf(this);
-    }
-    if (text === ':checked') {
-      if (isInput(this)) return checkedOf(this);
-      if (this.localName === 'option') return plainHas(this, 'selected');
-      if (isMenuCheckable(this)) return menuChecked(this) === true;
-    }
-    if (text === ':default') {
-      if (isMenuCheckable(this)) return menuDefaultChecked(this) === true;
     }
     if (text === ':valid') return valueMatchesValid(this);
     if (text === ':invalid') return valueMatchesInvalid(this);

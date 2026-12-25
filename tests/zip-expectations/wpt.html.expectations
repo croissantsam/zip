@@ -7609,30 +7609,9 @@ fail html/semantics/scripting-1/the-template-element/template-for/template-for-p
 skip html/semantics/scripting-1/the-template-element/template-table-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/sections/headingoffset-nested-shadow-roots-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/selectors/case-sensitivity/values.window.js @wpt.html 276 tests, 184 passed, 92 failed, 0 timed out, 0.9s
-fail html/semantics/selectors/pseudo-classes/autofill.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.4s
 skip html/semantics/selectors/pseudo-classes/checked-001-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/selectors/pseudo-classes/checked-002.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/checked-indeterminate.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/checked-type-change.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail html/semantics/selectors/pseudo-classes/checked.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 0.6s
-fail html/semantics/selectors/pseudo-classes/default.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.7s
-fail html/semantics/selectors/pseudo-classes/disabled-fieldset-dynamic.html @wpt.html 9 tests, 3 passed, 6 failed, 0 timed out, 0.5s
 skip html/semantics/selectors/pseudo-classes/focus-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/selectors/pseudo-classes/focus.html @wpt.html 5 tests, 1 passed, 4 failed, 0 timed out, 3.7s
 skip html/semantics/selectors/pseudo-classes/indeterminate-radio-group.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/selectors/pseudo-classes/indeterminate-type-change.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail html/semantics/selectors/pseudo-classes/indeterminate.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/input-checkbox-switch.window.js @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/inrange-outofrange-time-reversed.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/inrange-outofrange-type-change.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/inrange-outofrange.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/selectors/pseudo-classes/invalid-after-clone.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/placeholder-shown-type-change.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/readwrite-readonly-type-change.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/selectors/pseudo-classes/readwrite-readonly.html @wpt.html 25 tests, 4 passed, 21 failed, 0 timed out, 1.1s
-fail html/semantics/selectors/pseudo-classes/required-optional-hidden.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail html/semantics/selectors/pseudo-classes/required-optional.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/valid-invalid.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/tabular-data/processing-model-1/col-span-limits.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/tabular-data/processing-model-1/rowspan-0-quirks.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.7s
 fail html/semantics/tabular-data/processing-model-1/rowspan-0.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.6s

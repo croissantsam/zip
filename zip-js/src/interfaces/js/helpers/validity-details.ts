@@ -2,15 +2,14 @@
 import { host as zipHost } from 'zip:host';
 import {
   PARSER_FORMS,
-  PSEUDO_TOKEN,
   defaultActive,
   parsePseudoSelector,
   plainGet,
+  plainHas,
   previousMatches,
   rawProperty,
   splitSelectorList,
   topLevelMask,
-  topLevelMatch,
 } from './core-types';
 import { CUSTOM_ERRORS, LISTED_FORM, SUBMITTING, asciiLower } from './tables-data';
 import { STEP_TYPES, isValidFloat, trustedEvent } from './form-state';
@@ -19,10 +18,11 @@ import { VALIDITY_OWNERS, VALIDITY_STATES, ValidityState, stepAligned } from './
 import type { Doc } from './core-types';
 import { windowState } from '../../../shared/window-state';
 import type { El } from './focus-inert';
-import { inputType, matchesFocus, shadowRootOf } from './focus-inert';
+import { inputType, isDisabledControl, matchesFocus, shadowRootOf } from './focus-inert';
 import { BAD_INPUT, USER_MODIFIED } from './interfaces-core';
 import {
   activeOf,
+  checkedOf,
   focusVisibleOf,
   formOwner,
   headingLevelOf,
@@ -33,12 +33,15 @@ import { labeledControl, submitButton } from './links-activation';
 import { formValidates } from './forms-submit';
 import { POPOVER_OPEN } from './popovers-dialog';
 import { controlValue, isInput, isTextControl } from './form-controls';
-import { directionalityOf } from './select-tables';
+import { indeterminateOf } from './select-output';
+import { directionalityOf, optionSelected } from './select-tables';
 import {
+  isMutableControl,
   isValidationCandidate,
   patternMismatchOf,
   rangeOverflowOf,
   rangeUnderflowOf,
+  tooLongOf,
   typeMismatchOf,
   valueMissingOf,
 } from './validation-validity';
@@ -60,17 +63,111 @@ export function selectorValid(element: El) {
     }
     return true;
   }
-  if ((LISTED_FORM as Record<string, boolean>)[name] !== true) return true;
-  if (element['willValidate'] !== true) return true;
   return isValidControl(element);
 }
 
+function validityApplies(element: El) {
+  var name = element.localName;
+  if (name === 'form' || name === 'fieldset') return true;
+  if (name !== 'input' && name !== 'select' && name !== 'textarea') return false;
+  return element['willValidate'] === true;
+}
+
 export function valueMatchesValid(element: El) {
-  return element.localName !== 'output' && selectorValid(element);
+  if (!validityApplies(element)) return false;
+  return selectorValid(element);
 }
 
 export function valueMatchesInvalid(element: El) {
-  return element.localName !== 'output' && !selectorValid(element);
+  if (!validityApplies(element)) return false;
+  return !selectorValid(element);
+}
+
+var REQUIRED_INPUT_TYPES: Record<string, boolean> = {
+  text: true,
+  search: true,
+  url: true,
+  tel: true,
+  email: true,
+  password: true,
+  date: true,
+  month: true,
+  week: true,
+  time: true,
+  'datetime-local': true,
+  number: true,
+  checkbox: true,
+  radio: true,
+  file: true,
+};
+
+function takesRequired(element: El) {
+  var name = element.localName;
+  if (name === 'select' || name === 'textarea') return true;
+  if (name !== 'input') return false;
+  return REQUIRED_INPUT_TYPES[inputType(element)] === true;
+}
+
+function rangeHasLimits(element: El) {
+  if (!isInput(element) || !isValidationCandidate(element)) return false;
+  if (!isMutableControl(element)) return false;
+  var kind = inputType(element);
+  if ((STEP_TYPES as Record<string, boolean>)[kind] !== true) return false;
+  if (kind === 'range') return true;
+  return plainHas(element, 'min') || plainHas(element, 'max');
+}
+
+var PLACEHOLDER_INPUT_TYPES: Record<string, boolean> = {
+  text: true,
+  search: true,
+  url: true,
+  tel: true,
+  email: true,
+  password: true,
+  number: true,
+};
+
+function placeholderShown(element: El) {
+  var name = element.localName;
+  if (isDisabledControl(element)) return false;
+  if (name === 'input') {
+    if (PLACEHOLDER_INPUT_TYPES[inputType(element)] !== true) return false;
+    return plainHas(element, 'placeholder') && controlValue(element) === '';
+  }
+  if (name === 'textarea') {
+    return plainHas(element, 'placeholder') && controlValue(element) === '';
+  }
+  return false;
+}
+
+function isDefaultButton(element: El) {
+  var form = formOwner(element);
+  if (form === null || form === undefined || form.localName !== 'form') return false;
+  var document_ = element.ownerDocument;
+  if (
+    document_ === null ||
+    document_ === undefined ||
+    typeof document_.querySelectorAll !== 'function'
+  ) {
+    return false;
+  }
+  var all = document_.querySelectorAll('button, input');
+  for (var index = 0; index < all.length; index++) {
+    var candidate = all[index] as unknown as El;
+    if (submitButton(candidate) && formOwner(candidate) === form) return candidate === element;
+  }
+  return false;
+}
+
+function isDefaultControl(element: El) {
+  var name = element.localName;
+  if (name === 'option') return optionSelected(element);
+  if (name === 'button') return submitButton(element) && isDefaultButton(element);
+  if (name !== 'input') return false;
+  var kind = inputType(element);
+  if (kind === 'checkbox' || kind === 'radio') return plainHas(element, 'checked');
+  if (kind === 'submit' || kind === 'image') return isDefaultButton(element);
+  return false;
 }
 
 export function pseudoCondition(element: El, pseudo: unknown, argument: unknown) {
@@ -86,7 +183,30 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
     var document_ = element.ownerDocument;
     if (document_ === null || document_ === undefined) return false;
     var active = activeOf(document_ as unknown as Doc);
-    return matchesFocus(element, active as unknown as El);
+    if (!matchesFocus(element, active as unknown as El)) return false;
+    if (element.localName === 'iframe' || element.localName === 'frame') {
+      var child = (
+        element as unknown as {
+          contentDocument?: {
+            activeElement?: El | null;
+            body?: El | null;
+            documentElement?: El | null;
+          };
+        }
+      ).contentDocument;
+      if (child !== null && child !== undefined) {
+        var childActive = child.activeElement;
+        if (
+          childActive !== null &&
+          childActive !== undefined &&
+          childActive !== child.body &&
+          childActive !== child.documentElement
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
   if (pseudo === 'focus-within') {
     var owner = element.ownerDocument;
@@ -106,8 +226,36 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
   if (pseudo === 'popover-open') return POPOVER_OPEN.has(element);
   if (pseudo === 'valid') return valueMatchesValid(element);
   if (pseudo === 'invalid') return valueMatchesInvalid(element);
+  if (pseudo === 'user-valid' || pseudo === 'user-invalid') return false;
   if (pseudo === 'read-only') return selectorReadOnly(element);
   if (pseudo === 'read-write') return !selectorReadOnly(element);
+  if (pseudo === 'indeterminate') {
+    if (isInput(element)) return indeterminateOf(element);
+    return element.localName === 'progress' && !plainHas(element, 'value');
+  }
+  if (pseudo === 'checked') {
+    if (isInput(element)) {
+      var checkedKind = inputType(element);
+      return (checkedKind === 'checkbox' || checkedKind === 'radio') && checkedOf(element);
+    }
+    return element.localName === 'option' && optionSelected(element);
+  }
+  if (pseudo === 'default') return isDefaultControl(element);
+  if (pseudo === 'required') return takesRequired(element) && plainHas(element, 'required');
+  if (pseudo === 'optional') {
+    var optionalName = element.localName;
+    if (optionalName !== 'input' && optionalName !== 'select' && optionalName !== 'textarea') {
+      return false;
+    }
+    return !(takesRequired(element) && plainHas(element, 'required'));
+  }
+  if (pseudo === 'in-range') {
+    return rangeHasLimits(element) && !rangeUnderflowOf(element) && !rangeOverflowOf(element);
+  }
+  if (pseudo === 'out-of-range') {
+    return rangeHasLimits(element) && (rangeUnderflowOf(element) || rangeOverflowOf(element));
+  }
+  if (pseudo === 'placeholder-shown') return placeholderShown(element);
   if (pseudo === 'lang') return languageCondition(element, argument);
   if (pseudo === 'dir') {
     var wanted = String(argument).trim().toLowerCase();
@@ -220,31 +368,264 @@ function parseComplex(selector: string) {
   return { compounds: compounds, combinators: combinators };
 }
 
-// Removes the dynamic pseudo-classes of one compound and returns them.
-function peelPseudo(compound: string) {
-  var remaining = compound;
-  var pseudos: string[] = [];
-  for (;;) {
-    var found = topLevelMatch(remaining, PSEUDO_TOKEN);
-    if (found === null) break;
-    pseudos.push(String(found[1]).toLowerCase());
-    remaining = remaining.slice(0, found.index) + remaining.slice(found.index + found[0].length);
+var DYNAMIC_PSEUDO_NAMES: Record<string, boolean> = {
+  hover: true,
+  invalid: true,
+  valid: true,
+  'user-invalid': true,
+  'user-valid': true,
+  'read-only': true,
+  'read-write': true,
+  active: true,
+  'focus-visible': true,
+  'focus-within': true,
+  focus: true,
+  'popover-open': true,
+  'placeholder-shown': true,
+  'out-of-range': true,
+  'in-range': true,
+  indeterminate: true,
+  checked: true,
+  required: true,
+  optional: true,
+  default: true,
+};
+
+function isIdentCode(code: string) {
+  return /[A-Za-z0-9_-]/.test(code);
+}
+
+function closingParen(text: string, open: number) {
+  var depth = 0;
+  var quote = '';
+  for (var index = open; index < text.length; index++) {
+    var code = text.charAt(index);
+    if (quote !== '') {
+      if (code === '\\') index += 1;
+      else if (code === quote) quote = '';
+      continue;
+    }
+    if (code === '"' || code === "'") {
+      quote = code;
+      continue;
+    }
+    if (code === '(') depth += 1;
+    else if (code === ')') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
   }
-  return { base: remaining.trim() === '' ? '*' : remaining.trim(), pseudos: pseudos };
+  return -1;
+}
+
+// Finds the dynamic pseudo-classes of a selector at the top level, including
+// `:not()`, `:is()`, `:where()` and `:has()` when their arguments hold one.
+function scanCompound(compound: string) {
+  var pseudos: string[] = [];
+  var functions: Array<{ name: string; args: string }> = [];
+  var base = '';
+  var quote = '';
+  var brackets = 0;
+  for (var index = 0; index < compound.length; index++) {
+    var code = compound.charAt(index);
+    if (quote !== '') {
+      base += code;
+      if (code === '\\' && index + 1 < compound.length) {
+        base += compound.charAt(index + 1);
+        index += 1;
+      } else if (code === quote) quote = '';
+      continue;
+    }
+    if (code === '"' || code === "'") {
+      quote = code;
+      base += code;
+      continue;
+    }
+    if (code === '[') {
+      brackets += 1;
+      base += code;
+      continue;
+    }
+    if (code === ']') {
+      brackets = Math.max(0, brackets - 1);
+      base += code;
+      continue;
+    }
+    if (code !== ':' || brackets > 0 || compound.charAt(index + 1) === ':') {
+      base += code;
+      continue;
+    }
+    var end = index + 1;
+    while (end < compound.length && isIdentCode(compound.charAt(end))) end += 1;
+    var name = compound.slice(index + 1, end).toLowerCase();
+    if (compound.charAt(end) === '(') {
+      var close = closingParen(compound, end);
+      if (close < 0) {
+        base += compound.slice(index);
+        break;
+      }
+      var args = compound.slice(end + 1, close);
+      if (
+        (name === 'not' || name === 'is' || name === 'where' || name === 'has') &&
+        containsDynamic(args)
+      ) {
+        functions.push({ name: name, args: args });
+      } else {
+        base += compound.slice(index, close + 1);
+      }
+      index = close;
+      continue;
+    }
+    if (DYNAMIC_PSEUDO_NAMES[name] === true) {
+      pseudos.push(name);
+    } else {
+      base += compound.slice(index, end);
+    }
+    index = end - 1;
+  }
+  var trimmed = base.trim();
+  return {
+    base: trimmed === '' ? '*' : trimmed,
+    pseudos: pseudos,
+    functions: functions,
+    dynamic: pseudos.length > 0 || functions.length > 0,
+  };
+}
+
+function containsDynamic(text: string) {
+  var quote = '';
+  var brackets = 0;
+  for (var index = 0; index < text.length; index++) {
+    var code = text.charAt(index);
+    if (quote !== '') {
+      if (code === '\\') index += 1;
+      else if (code === quote) quote = '';
+      continue;
+    }
+    if (code === '"' || code === "'") {
+      quote = code;
+      continue;
+    }
+    if (code === '[') {
+      brackets += 1;
+      continue;
+    }
+    if (code === ']') {
+      brackets = Math.max(0, brackets - 1);
+      continue;
+    }
+    if (code !== ':' || brackets > 0 || text.charAt(index + 1) === ':') continue;
+    var end = index + 1;
+    while (end < text.length && isIdentCode(text.charAt(end))) end += 1;
+    var name = text.slice(index + 1, end).toLowerCase();
+    if (text.charAt(end) === '(') {
+      var close = closingParen(text, end);
+      if (close < 0) return false;
+      var args = text.slice(end + 1, close);
+      if (name === 'not' || name === 'is' || name === 'where' || name === 'has') {
+        if (containsDynamic(args)) return true;
+      }
+      index = close;
+      continue;
+    }
+    if (DYNAMIC_PSEUDO_NAMES[name] === true) return true;
+    index = end - 1;
+  }
+  return false;
+}
+
+function descendantsOf(element: El) {
+  var found: El[] = [];
+  var stack: El[] = [];
+  var children = element.children;
+  for (var index = 0; children !== undefined && index < children.length; index++) {
+    stack.push(children[index] as unknown as El);
+  }
+  while (stack.length > 0) {
+    var current = stack.pop()!;
+    found.push(current);
+    var nested = current.children;
+    for (var child = 0; nested !== undefined && child < nested.length; child++) {
+      stack.push(nested[child] as unknown as El);
+    }
+  }
+  return found;
+}
+
+function matchesHas(element: El, args: string) {
+  var branches = splitSelectorList(args);
+  for (var branch = 0; branch < branches.length; branch++) {
+    var text = branches[branch]!.trim();
+    if (text === '') continue;
+    var combinator = ' ';
+    if (text.charAt(0) === '>' || text.charAt(0) === '+' || text.charAt(0) === '~') {
+      combinator = text.charAt(0);
+      text = text.slice(1).trim();
+    }
+    var candidates: El[] = [];
+    if (combinator === '>') {
+      var children = element.children;
+      for (var index = 0; children !== undefined && index < children.length; index++) {
+        candidates.push(children[index] as unknown as El);
+      }
+    } else if (combinator === '+') {
+      var next = element.nextElementSibling as unknown as El | null;
+      if (next !== null && next !== undefined) candidates.push(next);
+    } else if (combinator === '~') {
+      var sibling = element.nextElementSibling as unknown as El | null;
+      while (sibling !== null && sibling !== undefined) {
+        candidates.push(sibling);
+        sibling = sibling.nextElementSibling as unknown as El | null;
+      }
+    } else {
+      candidates = descendantsOf(element);
+    }
+    for (var at = 0; at < candidates.length; at++) {
+      if (matchesSelectorBranch(candidates[at]!, text)) return true;
+    }
+  }
+  return false;
 }
 
 function compoundMatchesPseudo(element: El, compound: string): boolean {
-  var parts = peelPseudo(compound);
-  if (parts.pseudos.length > 0) {
-    for (var index = 0; index < parts.pseudos.length; index++) {
-      if (!pseudoCondition(element, parts.pseudos[index], '')) return false;
+  var parts = scanCompound(compound);
+  for (var index = 0; index < parts.pseudos.length; index++) {
+    if (!pseudoCondition(element, parts.pseudos[index], '')) return false;
+  }
+  for (var fn = 0; fn < parts.functions.length; fn++) {
+    var entry = parts.functions[fn]!;
+    if (entry.name === 'has') {
+      if (!matchesHas(element, entry.args)) return false;
+      continue;
+    }
+    var list = splitSelectorList(entry.args);
+    var any = false;
+    for (var part = 0; part < list.length; part++) {
+      var inner = list[part]!.trim();
+      if (inner !== '' && matchesSelectorBranch(element, inner)) {
+        any = true;
+        break;
+      }
+    }
+    if (entry.name === 'not') {
+      if (any) return false;
+    } else if (!any) {
+      return false;
     }
   }
   if (parts.base === '*') return true;
-  return previousMatches.call(element, parts.base);
+  try {
+    return previousMatches.call(element, parts.base);
+  } catch (error) {
+    return false;
+  }
 }
 
-function matchComplexFrom(element: El, parsed: ReturnType<typeof parseComplex>, index: number): boolean {
+function matchComplexFrom(
+  element: El,
+  parsed: ReturnType<typeof parseComplex>,
+  index: number,
+): boolean {
   if (parsed === null) return false;
   if (!compoundMatchesPseudo(element, parsed.compounds[index]!)) return false;
   if (index === 0) return true;
@@ -255,7 +636,9 @@ function matchComplexFrom(element: El, parsed: ReturnType<typeof parseComplex>, 
   }
   if (combinator === '+') {
     var previous = element.previousElementSibling as unknown as El | null;
-    return previous !== null && previous !== undefined && matchComplexFrom(previous, parsed, index - 1);
+    return (
+      previous !== null && previous !== undefined && matchComplexFrom(previous, parsed, index - 1)
+    );
   }
   if (combinator === '~') {
     var sibling = element.previousElementSibling as unknown as El | null;
@@ -273,17 +656,31 @@ function matchComplexFrom(element: El, parsed: ReturnType<typeof parseComplex>, 
   return false;
 }
 
+function matchesSelectorBranch(element: El, selector: string): boolean {
+  var trimmed = selector.trim();
+  if (trimmed === '') return false;
+  if (!containsDynamic(trimmed)) {
+    try {
+      return previousMatches.call(element, trimmed);
+    } catch (error) {
+      return false;
+    }
+  }
+  var parsed = parseComplex(trimmed);
+  if (parsed === null) return false;
+  return matchComplexFrom(element, parsed, parsed.compounds.length - 1);
+}
+
 // Matches a selector that holds a dynamic pseudo-class in any compound, and
 // returns null when no compound has one, so the engine handles the selector.
 export function matchesWithPseudo(element: El, selector: string): boolean | null {
-  var parsed = parseComplex(selector);
-  if (parsed === null) return null;
-  var dynamic = false;
-  for (var index = 0; index < parsed.compounds.length; index++) {
-    if (peelPseudo(parsed.compounds[index]!).pseudos.length > 0) dynamic = true;
+  var text = String(selector);
+  if (!containsDynamic(text)) return null;
+  var branches = splitSelectorList(text);
+  for (var index = 0; index < branches.length; index++) {
+    if (matchesSelectorBranch(element, branches[index]!)) return true;
   }
-  if (!dynamic) return null;
-  return matchComplexFrom(element, parsed, parsed.compounds.length - 1);
+  return false;
 }
 
 export function selectWithPseudo(
@@ -291,73 +688,44 @@ export function selectWithPseudo(
   selector: string,
   queryAll: (this: El, selector: string) => NodeListOf<Element>,
 ) {
-  // An invalid selector falls through to the engine query, which throws.
-  var parse = (zipHost as unknown as { __zipParseSelector?: (value: string) => unknown })
-    .__zipParseSelector;
-  if (typeof parse === 'function' && typeof parse(String(selector)) !== 'string') return null;
   var text = String(selector);
   var parts = splitSelectorList(text);
-  var parsedParts = [];
   var hasPseudo = false;
-  var sanitized = [];
   for (var index = 0; index < parts.length; index++) {
-    var branch = parts[index]!;
-    var dynamic = parseComplex(branch);
-    var hasDynamic = false;
-    if (dynamic !== null) {
-      for (var at = 0; at < dynamic.compounds.length; at++) {
-        var peeled = peelPseudo(dynamic.compounds[at]!);
-        if (peeled.pseudos.length > 0) {
-          hasDynamic = true;
-          dynamic.compounds[at] = peeled.base;
-        }
-      }
-    }
-    if (hasDynamic && dynamic !== null) {
+    var branch = parts[index]!.trim();
+    if (containsDynamic(branch) || parsePseudoSelector(branch) !== null) {
       hasPseudo = true;
-      parsedParts.push({ dynamicPseudo: true, base: dynamic.compounds.join(' ') });
-      sanitized.push(dynamic.compounds.join(' '));
-      continue;
-    }
-    var parsed = parsePseudoSelector(branch);
-    if (parsed !== null) {
-      hasPseudo = true;
-      parsedParts.push(parsed);
-      sanitized.push(parsed.base);
-    } else {
-      parsedParts.push(null);
-      sanitized.push(branch);
+      break;
     }
   }
   if (!hasPseudo) return null;
   // Validate the whole selector first, so a bad selector still throws.
-  try {
-    queryAll.call(root, sanitized.length > 0 ? sanitized.join(', ') : '*');
-  } catch (error) {
+  var parse = (zipHost as unknown as { __zipParseSelector?: (value: string) => unknown })
+    .__zipParseSelector;
+  if (typeof parse === 'function') {
+    if (typeof parse(text) !== 'string') queryAll.call(root, text);
+  } else {
     queryAll.call(root, text);
-    throw error;
   }
   var candidates = queryAll.call(root, '*');
   var found = [];
   for (var candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
     var element = candidates[candidateIndex] as unknown as El;
     for (var branchIndex = 0; branchIndex < parts.length; branchIndex++) {
-      var rule = parsedParts[branchIndex] as {
-        base?: string;
-        pseudo?: unknown;
-        argument?: unknown;
-        dynamicPseudo?: boolean;
-      } | null;
+      var rawBranch = parts[branchIndex]!;
+      var branchText = rawBranch.trim();
       var matched = false;
-      if (rule !== null && rule.dynamicPseudo === true) {
-        var direct = matchesWithPseudo(element, parts[branchIndex]!);
-        matched = direct === true;
-      } else if (rule !== null) {
-        matched =
-          previousMatches.call(element, rule.base!) &&
-          pseudoCondition(element, rule.pseudo, rule.argument);
+      if (containsDynamic(branchText)) {
+        matched = matchesSelectorBranch(element, branchText);
       } else {
-        matched = previousMatches.call(element, parts[branchIndex]!);
+        var parsed = parsePseudoSelector(branchText);
+        if (parsed !== null) {
+          matched =
+            previousMatches.call(element, parsed.base) &&
+            pseudoCondition(element, parsed.pseudo, parsed.argument);
+        } else {
+          matched = previousMatches.call(element, rawBranch);
+        }
       }
       if (matched) {
         found.push(element);
@@ -495,6 +863,7 @@ export function isValidControl(element: El) {
     valueMissingOf(element) ||
     typeMismatchOf(element) ||
     patternMismatchOf(element) ||
+    tooLongOf(element) ||
     tooShortOf(element) ||
     rangeUnderflowOf(element) ||
     rangeOverflowOf(element) ||
