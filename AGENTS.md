@@ -109,6 +109,10 @@ benchmark run in the engine repository's CI
 
 ## Git workflow
 
+Agents develop on the `dev` branch. Do not commit or push to `main`. The owner
+merges `dev` into `main` from time to time. If `dev` does not exist, create it
+from `main`; if it exists, work on it and do not recreate it.
+
 Before starting, inspect the current branch with `git branch --show-current`,
 run `git status`, and inspect existing uncommitted changes. Never overwrite or
 discard work that belongs to another agent.
@@ -121,7 +125,7 @@ After a logical task:
 3. Verify that no unrelated change was introduced. Stage only the files of the
    change.
 4. Create a meaningful commit with a Conventional Commits message.
-5. Push the completed commit to the appropriate remote branch.
+5. Push the completed commit to `dev`.
 
 For engine changes, follow the engine repository's git workflow, including
 `tests/tools/pre-push.sh`, and update the submodule pointer here in the same
