@@ -6233,8 +6233,6 @@ skip html/semantics/embedded-content/the-video-element/video_initially_paused.ht
 fail html/semantics/embedded-content/the-video-element/video_size_preserved_after_ended.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/semantics/embedded-content/the-video-element/video_timeupdate_on_seek.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 skip html/semantics/forms/attributes-common-to-form-controls/dirname-rtl-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/constraints/form-validation-checkValidity.html @wpt.html timed out after 180s, 0 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/forms/constraints/form-validation-reportValidity.html @wpt.html timed out after 180s, 0 tests, 0 passed, 0 failed, 1 timed out
 skip html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/constraints/reportValidity-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/constraints/tooLong-input-email-delete-manual.html @wpt.html manual test: needs a user
