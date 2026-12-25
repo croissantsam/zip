@@ -15,7 +15,12 @@ use zip_layout::{BorderStyle, Layout, Rule};
 /// A rule of zero width, of style `none` or of a transparent color paints
 /// nothing, and a coordinate that is not finite paints nothing either.
 pub(crate) fn paint(image: &mut RgbaImage, layout: &Layout) {
-    for rule in layout.rules() {
+    paint_rules(image, layout.rules());
+}
+
+/// Paints a slice of gap rules over the canvas, in order.
+pub(crate) fn paint_rules(image: &mut RgbaImage, rules: &[Rule]) {
+    for rule in rules {
         paint_rule(image, rule);
     }
 }

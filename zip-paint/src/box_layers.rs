@@ -14,7 +14,7 @@ use zip_layout::{BlendMode, BlockBox};
 /// initial value of `background-color` is transparent. The background and the
 /// gradient cover the whole border box, which is what `background-clip:
 /// border-box` means, and the border frame paints over them.
-pub(super) fn paint_box(
+pub(crate) fn paint_box(
     image: &mut RgbaImage,
     block: &BlockBox,
     assets: &asset::Assets<'_>,

@@ -55,6 +55,53 @@ impl GradientStop {
             wide: None,
         }
     }
+
+    /// Creates a stop from a position, an 8-bit sRGB color and optional
+    /// wide-gamut channels kept before the sRGB mapping.
+    #[must_use]
+    pub const fn with_wide_channels(
+        position: f32,
+        color: [u8; 4],
+        wide: Option<WideChannels>,
+    ) -> Self {
+        Self {
+            position,
+            color,
+            wide: match wide {
+                Some(channels) => Some(WideColor {
+                    space: channels.space,
+                    channels: channels.channels,
+                    alpha: channels.alpha,
+                }),
+                None => None,
+            },
+        }
+    }
+
+    /// Returns the wide-gamut channels of the stop, when it carries them.
+    #[must_use]
+    pub fn wide_channels(&self) -> Option<WideChannels> {
+        self.wide.map(|wide| WideChannels {
+            space: wide.space,
+            channels: wide.channels,
+            alpha: wide.alpha,
+        })
+    }
+}
+
+/// The declared wide-gamut channels of one gradient stop.
+///
+/// The channels stay in the space of the declared color until the gradient
+/// interpolates them, so a caller that copies a gradient keeps its stops
+/// exact.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WideChannels {
+    /// Gradient interpolation space code of the declared channels.
+    pub space: u8,
+    /// Three color channels in that space.
+    pub channels: [f64; 3],
+    /// Alpha from 0 to 1.
+    pub alpha: f64,
 }
 
 /// A color stop before it is mapped to 8-bit sRGB.
@@ -136,6 +183,32 @@ impl Space {
             Self::Hwb => 17,
         }
     }
+
+    /// Returns the space of one interpolation code, or `None` when the code
+    /// is unknown.
+    fn from_code(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::Srgb,
+            1 => Self::Hsl,
+            2 => Self::Oklab,
+            3 => Self::Oklch,
+            4 => Self::Lab,
+            5 => Self::Lch,
+            6 => Self::SrgbLinear,
+            7 => Self::DisplayP3,
+            8 => Self::DisplayP3Linear,
+            9 => Self::A98Rgb,
+            10 => Self::A98RgbLinear,
+            11 => Self::ProphotoRgb,
+            12 => Self::ProphotoRgbLinear,
+            13 => Self::Rec2020,
+            14 => Self::Rec2020Linear,
+            15 => Self::XyzD65,
+            16 => Self::XyzD50,
+            17 => Self::Hwb,
+            _ => return None,
+        })
+    }
 }
 
 /// How a gradient travels around the hue wheel between two stops.
@@ -149,6 +222,20 @@ enum Hue {
     Increasing,
     /// The arc that turns counterclockwise.
     Decreasing,
+}
+
+impl Hue {
+    /// Returns the hue method of one code, or `None` when the code is
+    /// unknown.
+    fn from_code(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::Shorter,
+            1 => Self::Longer,
+            2 => Self::Increasing,
+            3 => Self::Decreasing,
+            _ => return None,
+        })
+    }
 }
 
 /// The element context a gradient is read in.
@@ -352,6 +439,32 @@ impl Gradient {
         self.space = space;
         self.hue = hue;
         self
+    }
+
+    /// Rebuilds a gradient from its parts, as a recorded display list keeps
+    /// them.
+    ///
+    /// `interpolation` and `hue_method` take the codes of
+    /// [`Gradient::interpolation`] and [`Gradient::hue_method`]; an unknown
+    /// code falls back to sRGB and the shorter hue arc. Extra stops past
+    /// [`MAX_GRADIENT_STOPS`] are dropped.
+    #[allow(clippy::too_many_arguments)]
+    #[must_use]
+    pub fn from_parts(
+        angle_deg: f32,
+        radial: Option<Radial>,
+        conic: bool,
+        conic_center: Option<[f32; 2]>,
+        repeating: bool,
+        stops: &[GradientStop],
+        interpolation: u8,
+        hue_method: u8,
+    ) -> Self {
+        let mut gradient = Self::build(angle_deg, radial, repeating, conic, stops);
+        gradient.conic_center = conic_center.map(|[x, y]| (x, y));
+        gradient.space = Space::from_code(interpolation).unwrap_or(Space::Srgb);
+        gradient.hue = Hue::from_code(hue_method).unwrap_or(Hue::Shorter);
+        gradient
     }
 
     /// Builds a gradient from its geometry in one place, so the stops are

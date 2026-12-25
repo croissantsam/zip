@@ -66,7 +66,7 @@ impl Page {
             scaled_dim(self.viewport.height(), scale),
         );
         let started = Instant::now();
-        let painted = zip_paint::paint_with_images(&layout, size, &fonts, &images);
+        let painted = zip_paint::paint_recorded(&layout, size, &fonts, &images);
         self.metrics.borrow_mut().paint_us = elapsed_us(started.elapsed());
         painted
     }
@@ -86,7 +86,7 @@ impl Page {
         layout.scale(scale);
         let size = ViewportSize::new(scaled_dim(self.viewport.width(), scale), height);
         let started = Instant::now();
-        let painted = zip_paint::paint_with_images(&layout, size, &fonts, &images);
+        let painted = zip_paint::paint_recorded(&layout, size, &fonts, &images);
         self.metrics.borrow_mut().paint_us = elapsed_us(started.elapsed());
         painted
     }

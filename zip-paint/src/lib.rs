@@ -74,15 +74,7 @@ use zip_layout::{FontSet, Layout};
 #[must_use]
 pub fn paint(layout: &Layout, viewport: ViewportSize, fonts: &FontSet) -> Option<RgbaImage> {
     let images = HashMap::new();
-    paint_with_assets(
-        layout,
-        viewport,
-        fonts,
-        &asset::Assets {
-            urls: layout.image_urls(),
-            images: &images,
-        },
-    )
+    paint_recorded(layout, viewport, fonts, &images)
 }
 
 /// Paints the shapes of one SVG document onto a transparent canvas.
@@ -110,7 +102,7 @@ pub fn paint_svg_image(layout: &Layout, viewport: ViewportSize) -> Option<RgbaIm
 ///
 /// `images` maps each URL that the layout names to its decoded RGBA canvas.
 /// A URL that is absent paints nothing, which is what a failed image load
-/// does. The rest of the painting is the same as [`paint`].
+/// does. The page goes through [`paint_recorded`].
 #[must_use]
 pub fn paint_with_images(
     layout: &Layout,
@@ -118,6 +110,27 @@ pub fn paint_with_images(
     fonts: &FontSet,
     images: &HashMap<String, Arc<RgbaImage>>,
 ) -> Option<RgbaImage> {
+    paint_recorded(layout, viewport, fonts, images)
+}
+
+/// Paints one laid-out page through the display list and its CPU executor.
+///
+/// This path records the page into a [`zip_gfx::DisplayList`] and plays it
+/// back with the CPU routines. A page with a feature that the command list
+/// cannot express yet (a transform, a filter, a `backdrop-filter`, a
+/// `clip-path`, an inherited overflow or corner clip, a mask, a blend mode,
+/// group opacity below one or any SVG shape) keeps the direct painter as its
+/// fallback, so no page loses pixels while the command set grows.
+#[must_use]
+pub fn paint_recorded(
+    layout: &Layout,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    images: &HashMap<String, Arc<RgbaImage>>,
+) -> Option<RgbaImage> {
+    if let Some(list) = record(layout, viewport, images) {
+        return paint_display_list(&list, viewport, fonts, images);
+    }
     paint_with_assets(
         layout,
         viewport,
@@ -127,19 +140,4 @@ pub fn paint_with_images(
             images,
         },
     )
-}
-
-/// Paints one laid-out page through the display list and its CPU executor.
-///
-/// This path records the page into a [`zip_gfx::DisplayList`] and plays it
-/// back with the CPU routines. It is the reference path for the command list.
-#[must_use]
-pub fn paint_recorded(
-    layout: &Layout,
-    viewport: ViewportSize,
-    fonts: &FontSet,
-    images: &HashMap<String, Arc<RgbaImage>>,
-) -> Option<RgbaImage> {
-    let list = record(layout, viewport, images);
-    paint_display_list(&list, viewport, fonts, images)
 }

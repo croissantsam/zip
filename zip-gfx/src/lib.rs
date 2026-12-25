@@ -2,8 +2,8 @@
 //!
 //! `zip-paint` records a page into a [`DisplayList`]. A renderer executes the
 //! list: the CPU executor in `zip-paint` is the reference, and the GPU executor
-//! in this crate draws the same commands with `wgpu`. The command types are
-//! plain data so this crate has no platform type and no dependency on the
+//! in this crate draws the same commands with `wgpu` later. The command types
+//! are plain data so this crate has no platform type and no dependency on the
 //! layout, the DOM or the shell.
 //!
 //! Coordinates are CSS pixels in the page viewport. The device scale is applied
@@ -36,6 +36,18 @@ impl Color {
     #[must_use]
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
+    }
+
+    /// Converts a layout color to a display list color.
+    #[must_use]
+    pub const fn from_channels(channels: [u8; 4]) -> Self {
+        Self::rgba(channels[0], channels[1], channels[2], channels[3])
+    }
+
+    /// Returns the color as four 8-bit channels.
+    #[must_use]
+    pub const fn channels(self) -> [u8; 4] {
+        [self.r, self.g, self.b, self.a]
     }
 }
 
@@ -81,15 +93,46 @@ impl Rect {
 /// bottom-left. Each corner is `[horizontal, vertical]` radius in CSS pixels.
 pub type CornerRadii = [[f32; 2]; 4];
 
-/// Line style of one border side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Shape of the corners of a box, from `corner-shape`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CornerShape {
+    /// A circular arc, the default.
+    #[default]
+    Round,
+    /// The corner cut by one straight line.
+    Bevel,
+    /// One arc that bends the corner inward.
+    Scoop,
+    /// Two inward arcs that meet in a point.
+    Notch,
+    /// A square corner that ignores the radius.
+    Square,
+    /// A superellipse, approximated by the painter.
+    Squircle,
+}
+
+/// Line style of one border side or an outline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BorderStyle {
+    /// No border.
+    #[default]
+    None,
     /// Continuous line.
     Solid,
     /// Dashes with gaps.
     Dashed,
     /// Small dots.
     Dotted,
+    /// Two solid lines with a gap between them.
+    Double,
+    /// A carved frame.
+    Groove,
+    /// A raised frame.
+    Ridge,
+    /// A frame that looks pressed in.
+    Inset,
+    /// A frame that looks raised.
+    Outset,
 }
 
 /// Border frame of a box.
@@ -103,6 +146,17 @@ pub struct Border {
     pub color: Color,
 }
 
+/// Declared wide-gamut channels of one gradient stop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WideStop {
+    /// Gradient interpolation space code of the declared channels.
+    pub space: u8,
+    /// Three color channels in that space.
+    pub channels: [f64; 3],
+    /// Alpha from 0 to 1.
+    pub alpha: f64,
+}
+
 /// One color stop of a gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GradientStop {
@@ -110,43 +164,35 @@ pub struct GradientStop {
     pub offset: f32,
     /// Color at that position.
     pub color: Color,
+    /// Declared wide-gamut channels kept before the sRGB mapping.
+    pub wide: Option<WideStop>,
 }
 
-/// Geometry of a gradient.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum GradientKind {
-    /// Gradient along the line from `start` to `end`.
-    Linear {
-        /// Start point of the gradient line.
-        start: [f32; 2],
-        /// End point of the gradient line.
-        end: [f32; 2],
-    },
-    /// Elliptical gradient around `center`.
-    Radial {
-        /// Center of the gradient.
-        center: [f32; 2],
-        /// Horizontal and vertical radius.
-        radius: [f32; 2],
-    },
-    /// Conic gradient that turns clockwise around `center` from the top.
-    Conic {
-        /// Center of the gradient.
-        center: [f32; 2],
-        /// Start angle in degrees clockwise from the top.
-        angle: f32,
-    },
-}
-
-/// A linear or radial gradient.
+/// A linear, radial or conic gradient, as layout read it.
+///
+/// The geometry stays in the fractions that layout produces, so the executor
+/// rebuilds the gradient with its interpolation space, hue method and
+/// wide-gamut stops unchanged.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gradient {
-    /// Shape and direction of the gradient.
-    pub kind: GradientKind,
+    /// Direction of a linear gradient line, in degrees clockwise from `to top`.
+    pub angle_deg: f32,
     /// Color stops in source order.
     pub stops: Vec<GradientStop>,
+    /// Radial geometry as `[center_x, center_y, radius_x, radius_y]` in
+    /// fractions of the box, or `None` for another gradient kind.
+    pub radial: Option<[f32; 4]>,
+    /// Centre of a conic gradient as fractions of the box; `None` means the
+    /// centre of the box.
+    pub conic_center: Option<[f32; 2]>,
+    /// True when the gradient turns around its centre.
+    pub conic: bool,
     /// True when the stops repeat past their ends.
     pub repeating: bool,
+    /// Interpolation space code of the gradient.
+    pub interpolation: u8,
+    /// Hue method code of the gradient.
+    pub hue_method: u8,
 }
 
 /// Filter used when an image is sampled at a size different from its source.
@@ -169,7 +215,36 @@ pub struct ImageResource {
     pub height: u32,
 }
 
-/// Placement of one image layer.
+/// Placement of one image layer inside a box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageLayer {
+    /// Index into [`DisplayList::images`].
+    pub resource: u32,
+    /// Left edge of the image destination, in viewport pixels.
+    pub x: f32,
+    /// Top edge of the image destination, in viewport pixels.
+    pub y: f32,
+    /// Width of the image destination, in CSS pixels.
+    pub width: f32,
+    /// Height of the image destination, in CSS pixels.
+    pub height: f32,
+    /// True when the layer repeats across.
+    pub repeat_x: bool,
+    /// True when the layer repeats down.
+    pub repeat_y: bool,
+    /// Area that clips the layer: `left`, `top`, `right`, `bottom`.
+    pub clip: [f32; 4],
+    /// Border box that carries the corner shape: `left`, `top`, `right`, `bottom`.
+    pub frame: [f32; 4],
+    /// Corner radius of `frame`, in CSS pixels.
+    pub radius: f32,
+    /// Shape of the corners of `frame`.
+    pub corner_shape: CornerShape,
+    /// Sampling filter.
+    pub sampling: ImageSampling,
+}
+
+/// Placement of one image layer as a simple quad.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageQuad {
     /// Index into [`DisplayList::images`].
@@ -188,13 +263,119 @@ pub struct ImageQuad {
     pub repeat: [bool; 2],
 }
 
-/// A box shadow around a rounded rectangle.
+/// A repeated background layer of one box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Background {
+    /// Left edge of the first tile, in viewport pixels.
+    pub x: f32,
+    /// Top edge of the first tile, in viewport pixels.
+    pub y: f32,
+    /// Width of one tile, in CSS pixels.
+    pub width: f32,
+    /// Height of one tile, in CSS pixels.
+    pub height: f32,
+    /// True when the tile repeats across.
+    pub repeat_x: bool,
+    /// True when the tile repeats down.
+    pub repeat_y: bool,
+    /// Area the tiles are clipped to: `left`, `top`, `right`, `bottom`.
+    pub clip: [f32; 4],
+}
+
+/// A shadow of a box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxShadow {
+    /// Offset of the shadow to the right, in CSS pixels.
+    pub x: f32,
+    /// Offset of the shadow down, in CSS pixels.
+    pub y: f32,
+    /// Blur radius, in CSS pixels.
+    pub blur: f32,
+    /// Spread radius, in CSS pixels.
+    pub spread: f32,
+    /// Shadow color.
+    pub color: Color,
+}
+
+/// An outline drawn around a box, outside its border.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outline {
+    /// Width of the line, in CSS pixels.
+    pub width: f32,
+    /// Distance from the border box, in CSS pixels.
+    pub offset: f32,
+    /// Color of the line.
+    pub color: Color,
+    /// Style of the line.
+    pub style: BorderStyle,
+}
+
+/// Every layer of one block box, ready for the painter.
+///
+/// The record carries the border-box rectangle, the colors, the border, the
+/// corner shape, the gradients and their layers, the images, the shadow, the
+/// outline, the clip rectangle and the four side borders of one box. The
+/// executor paints the box in the order CSS asks for: shadow, background
+/// layers, images, border, side borders and outline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxPaint {
+    /// Border box of the box, in viewport pixels.
+    pub rect: Rect,
+    /// Background color, when the box declares one.
+    pub background: Option<Color>,
+    /// Border width on the four sides, in CSS pixels.
+    pub border_width: f32,
+    /// Border color, when the box declares one.
+    pub border_color: Option<Color>,
+    /// Border style.
+    pub border_style: BorderStyle,
+    /// Scalar corner radius of the border box.
+    pub border_radius: f32,
+    /// Per-corner radii of the border box.
+    pub border_radii: CornerRadii,
+    /// Shape of the corners.
+    pub corner_shape: CornerShape,
+    /// First background gradient.
+    pub gradient: Option<Gradient>,
+    /// Second background gradient.
+    pub gradient2: Option<Gradient>,
+    /// Repeated layer of the first gradient.
+    pub layer: Option<Background>,
+    /// Repeated layer of the second gradient.
+    pub layer2: Option<Background>,
+    /// True when the background is clipped to the text.
+    pub background_clip_text: bool,
+    /// Outer shadow of the box.
+    pub shadow: Option<BoxShadow>,
+    /// Outline of the box.
+    pub outline: Option<Outline>,
+    /// Clip rectangle of the box: `left`, `top`, `right`, `bottom`.
+    pub clip: Option<[f32; 4]>,
+    /// Painted left side border: width and color.
+    pub border_left: Option<(f32, Color)>,
+    /// Painted right side border: width and color.
+    pub border_right: Option<(f32, Color)>,
+    /// Painted top side border: width and color.
+    pub border_top: Option<(f32, Color)>,
+    /// Painted bottom side border: width and color.
+    pub border_bottom: Option<(f32, Color)>,
+    /// First background image layer.
+    pub background_image: Option<ImageLayer>,
+    /// Second background image layer.
+    pub background_image2: Option<ImageLayer>,
+    /// Replaced content image of the box.
+    pub content_image: Option<ImageLayer>,
+}
+
+/// A box shadow around a rectangle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
-    /// Box the shadow is cast from.
+    /// Rectangle the shadow is cast from.
     pub rect: Rect,
-    /// Corner radii of that box.
-    pub radii: CornerRadii,
+    /// Corner radius of that rectangle, in CSS pixels.
+    pub radius: f32,
+    /// Shape of the corners.
+    pub corner_shape: CornerShape,
     /// Offset of the shadow from the box.
     pub offset: [f32; 2],
     /// Blur radius.
@@ -214,6 +395,44 @@ pub struct GlyphRef {
     pub font: u16,
 }
 
+/// The decoration lines of one text run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Decoration {
+    /// A line under the text.
+    pub underline: bool,
+    /// A line over the text.
+    pub overline: bool,
+    /// A line through the middle of the text.
+    pub line_through: bool,
+    /// Color of the lines.
+    pub color: Color,
+    /// Thickness of the lines, in CSS pixels.
+    pub thickness: f32,
+    /// Vertical shift of the underline and the overline, in CSS pixels.
+    pub offset: f32,
+    /// `[start, end]` shortening of the lines, in CSS pixels.
+    pub inset: [f32; 2],
+}
+
+/// What an inline element paints behind its text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InlinePaint {
+    /// Background color, when it paints.
+    pub background: Option<Color>,
+    /// Width of the border on each side: top, right, bottom, left.
+    pub border_widths: [f32; 4],
+    /// Border color of each side: top, right, bottom, left.
+    pub border_colors: [Option<Color>; 4],
+    /// Style of the border on each side: top, right, bottom, left.
+    pub border_styles: [BorderStyle; 4],
+    /// Padding of the fragment: top, right, bottom, left, in CSS pixels.
+    pub padding: [f32; 4],
+    /// Owning element identifier, zero for ordinary text runs.
+    pub owner: u32,
+    /// Outline of the inline element.
+    pub outline: Option<Outline>,
+}
+
 /// One stretch of text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextRun {
@@ -223,8 +442,37 @@ pub struct TextRun {
     pub glyph: Option<GlyphRef>,
     /// Text color.
     pub color: Color,
+    /// Decoration lines of the run, when it declares one.
+    pub decoration: Option<Decoration>,
     /// Clip rectangle, `left, top, right, bottom`; absent when nothing clips it.
     pub clip: Option<[f32; 4]>,
+    /// Inline background and border painted behind the run.
+    pub paint: Option<InlinePaint>,
+    /// `z-index` of the block that holds the run.
+    pub z_index: i32,
+    /// Index in the box list of the block that owns the run.
+    pub owner: Option<u32>,
+}
+
+/// One gap rule of a flex container.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rule {
+    /// Distance from the left edge of the viewport, in CSS pixels.
+    pub x: f32,
+    /// Distance from the top edge of the viewport, in CSS pixels.
+    pub y: f32,
+    /// Width of the gap rectangle, in CSS pixels.
+    pub width: f32,
+    /// Height of the gap rectangle, in CSS pixels.
+    pub height: f32,
+    /// True for a rule between rows, false for a rule between columns.
+    pub horizontal: bool,
+    /// Thickness of the rule line, in CSS pixels.
+    pub line_width: f32,
+    /// Color of the rule line.
+    pub color: Color,
+    /// Style of the rule line.
+    pub style: BorderStyle,
 }
 
 /// One filled or stroked outline, such as an SVG shape.
@@ -311,6 +559,8 @@ pub enum Command {
         line: Rect,
         /// Corner radii of that area.
         radii: CornerRadii,
+        /// Shape of those corners.
+        corner_shape: CornerShape,
         /// Gradient to paint.
         gradient: Gradient,
     },
@@ -324,10 +574,29 @@ pub enum Command {
         /// Shadow geometry and color.
         shadow: Shadow,
     },
-    /// Draws one stretch of text.
+    /// Draws one layer stack of a block box.
+    Box {
+        /// Every layer of the box.
+        paint: BoxPaint,
+    },
+    /// Draws the background of boxes clipped to the glyphs of text runs.
+    ClipText {
+        /// Root box of the page, when it clips its background to text.
+        root: Option<BoxPaint>,
+        /// Box list of the page: the body and its block descendants.
+        boxes: Vec<BoxPaint>,
+        /// Text runs of the page.
+        runs: Vec<TextRun>,
+    },
+    /// Draws one stretch of text, inline fragments and decorations.
     Text {
-        /// Text run to draw.
-        run: TextRun,
+        /// Runs to draw in order.
+        runs: Vec<TextRun>,
+    },
+    /// Draws the gap rules of the page.
+    Rules {
+        /// Rules in paint order.
+        rules: Vec<Rule>,
     },
     /// Draws a filled or stroked outline.
     Path {

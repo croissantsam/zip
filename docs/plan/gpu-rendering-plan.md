@@ -93,13 +93,21 @@ with its comparison against the CPU reference.
 
 ## Status
 
-Phase 1 is in progress. `zip-paint` can record a page and execute the list on
-CPU (`paint_recorded`), but `Page::render` still uses the direct painter.
+Phase 1 is in progress. `Page::render`, `Page::render_at` and
+`Page::render_full` now render through `zip-paint::paint_recorded`: the page is
+recorded into a `zip-gfx::DisplayList` and executed by the CPU executor, which
+rebuilds the layout paint structures and calls the same pixel routines as the
+direct painter. A box is recorded as one `BoxPaint` layer stack (background,
+background layers, images, border, side borders, shadow, outline, corner shape
+and `background-clip: text`), text runs carry their inline paint, decorations
+and clip, gradient stops keep their interpolation space, hue method and
+wide-gamut channels, and the canvas, root and body propagation and box paint
+order follow the direct painter.
 
-On the `css/css-backgrounds` reftests, the recorded path passes 354 of the 370
-cases that the direct painter passes. The remaining gaps are `background-clip:
-
-text`, gradient interpolation spaces other than sRGB, some `background-size`
-and `background-position` cases, layered background corner radii and two body
-propagation cases. Transforms, filters, clips, outlines, side borders and
-text decorations are not recorded yet.
+A page with a feature that the command list cannot express yet keeps the direct
+painter as its fallback: transforms, filters, `backdrop-filter`, `clip-path`,
+inherited overflow or corner clips, masks, blend modes, group opacity below one
+and SVG shapes. Outlines, side borders, text decorations, inline text paint and
+`background-clip: text` are recorded. The recorded path has no known pixel loss
+against the direct painter; reftest numbers are confirmed by the CI reftest job,
+never by a local run.

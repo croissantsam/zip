@@ -15,7 +15,7 @@ use zip_layout::{BlockBox, FontSet, TextRun};
 /// The background paints into a temporary canvas, then only the pixels of the
 /// runs inside the box copy onto the page. That keeps gradients in the box
 /// geometry and clips each line to its glyphs.
-pub(super) fn paint_clip_text(
+pub(crate) fn paint_clip_text(
     image: &mut RgbaImage,
     runs: &[TextRun],
     boxes: &[BlockBox],

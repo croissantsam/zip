@@ -85,15 +85,15 @@ mod transform;
 mod types;
 mod woff;
 
-pub use color::{Gradient, GradientStop, Radial};
+pub use color::{Gradient, GradientStop, Radial, WideChannels};
 pub use font::FontSet;
 pub use page::{ImageSize, layout_page, layout_page_with_animations, layout_page_with_images};
 pub use svg::SvgAnimations;
 pub use types::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock,
-    CornerShape, Decoration, FilterOp, Glyph, ImageLayer, ImageRendering, Layout, LineCap,
-    LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgForeign, SvgGradient, SvgGroup,
-    SvgImage, SvgMask, SvgPattern, SvgPatternRect, SvgShape, SvgStop, TextRun, Transform,
+    CornerShape, Decoration, FilterOp, Glyph, ImageLayer, ImageRendering, InlinePaint, Layout,
+    LineCap, LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgForeign, SvgGradient,
+    SvgGroup, SvgImage, SvgMask, SvgPattern, SvgPatternRect, SvgShape, SvgStop, TextRun, Transform,
     TransformBox,
 };
 

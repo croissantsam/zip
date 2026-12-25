@@ -228,8 +228,9 @@ part of the embedding API yet. DOM documents stay private to pages.
   `display: block`. A body with `height: auto` has a content height of zero.
   `zip-style` has no user agent origin, so a zero margin counts as undeclared.
   Layout types stay private.
-- `Page::render` hands the layout to `zip-paint`, which owns the canvas and the
-  box painter. See `zip-paint/AGENTS.md`. The render cache keeps the decoded
+- `Page::render` hands the layout to `zip-paint`, which records the page into a
+  display list and executes it on CPU, with the direct painter as fallback for
+  features the list cannot express yet. See `zip-paint/AGENTS.md`. The render cache keeps the decoded
   still images and the GIF, AVIF and APNG animations of the document; each render
   composes or decodes the animated frame for the requested time, so a later
   time never reuses an earlier frame. There is no wall-clock time and no

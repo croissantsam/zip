@@ -11,6 +11,14 @@ one geometry produces the same pixels in any host.
 - `paint(layout, viewport) -> Option<RgbaImage>`: paints one laid-out page into
   a new canvas. `paint_with_images` takes the decoded resources as shared
   `Arc<RgbaImage>` values, so the caller can cache them without a copy.
+- `paint_recorded(layout, viewport, fonts, images) -> Option<RgbaImage>`: the
+  render path of the engine. It records the page through `record` into a
+  `zip_gfx::DisplayList` and executes it with `paint_display_list`; a page with
+  a feature the list cannot express yet (transform, filter, `backdrop-filter`,
+  `clip-path`, inherited overflow or corner clip, mask, blend mode, group
+  opacity below one or any SVG shape) falls back to the direct painter.
+- `record(layout, viewport, images) -> Option<DisplayList>`: returns `None` when
+  the page needs the direct painter fallback.
 - `RgbaImage`: the canvas. Four bytes per pixel, row-major, red, green, blue,
   alpha; the first row is the top of the page.
 - `decode_gif_animation(data) -> Option<GifAnimation>`: decodes a GIF file into
