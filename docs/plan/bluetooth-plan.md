@@ -40,7 +40,7 @@ Taken from `tests/zip-expectations/wpt.bluetooth.expectations` and
 - **156 recorded fail lines** cover every file the harness runs in
   `bluetooth/bidi/` (`.https.window.js` and `.https.html`): `adapter/`,
   `characteristic/`, `descriptor/`, `device/`, `getDevices/`, `idl/`,
-  `requestDevice/`, `server/` and `service/`. The whole area is at zero.
+  `requestDevice/`, `server/` and `service/`. The recorded area is at zero.
 - The IDL files are the closest to pass:
   - `idl/idl-BluetoothUUID.window.js` (`14 tests, 0 passed, 14 failed`): pure
     static UUID canonicalization, no device and no driver needed.
@@ -86,9 +86,9 @@ Taken from `tests/zip-expectations/wpt.bluetooth.expectations` and
 - The spec is `https://bluetooth.spec.whatwg.org/` (Web Bluetooth) and the
   automated-testing section is
   `https://webbluetoothcg.github.io/web-bluetooth/#automated-testing`.
-- `bluetooth` runs through `tests/tools/run-longtail.sh` and
-  `tests/tools/run-subdir.sh` (`tests/tools/longtail-areas.txt`, 20 second
-  per-file limit; the files carry `META: timeout=long`).
+- `bluetooth` runs through `tests/tools/run-subdir.sh` one scope at a time
+  (`tests/tools/longtail-areas.txt`, 20 second per-file limit; the files carry
+  `META: timeout=long`).
 
 ## Phases
 

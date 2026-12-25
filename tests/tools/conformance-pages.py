@@ -8,13 +8,13 @@ Usage:
 
 The generated docs are only output. Never edit them by hand. The inputs are:
 
-- `tests/tools/conformance-record.tsv`: the area totals of the last full run
+- `tests/tools/conformance-record.tsv`: the area totals of the recorded run
   and the whole-suite totals. Update a row from a new run, never from memory.
 - `tests/tools/conformance-prose/<area>.md`: the prose notes of an area.
 - `tests/tools/conformance-subfolders.json`: the per-subfolder tables of the
-  last full area runs. `--refresh` rebuilds it from the results files in
-  `target/`; a normal run and `--check` only read it, so they need no
-  `target/` (for example in CI).
+  recorded run. `--refresh` rebuilds it from the results files in `target/`; a
+  normal run and `--check` only read it, so they need no `target/` (for example
+  in CI).
 
 The checker `--check` regenerates the pages in memory from the committed
 sources and compares them with the files on disk. Run it before a commit;
@@ -86,8 +86,8 @@ def load_record():
 
 RECORD, GLOBAL = load_record()
 
-# Results files that hold the full area run, per area. An area may have several
-# (the harness and the reftest runner own different files).
+# Results files that hold the recorded area run, per area. An area may have
+# several (the harness and the reftest runner own different files).
 SOURCES = {
     "apng": [
         ("testharness", "wpt.apng.harness.results"),
@@ -223,14 +223,13 @@ def scope_table(area, entries, out):
     folded = count > 11
     if folded:
         out.append("<details>")
-        out.append(f"<summary>{count} scopes (from the last full area run)</summary>")
+        out.append(f"<summary>{count} scopes (from the last area run)</summary>")
         out.append("")
-    sources = " and ".join(f"`target/{entry['filename']}`" for entry in entries)
     out.append(
-        f"From {sources} (the last full area run). Each scope runs alone with "
-        "`tests/tools/run-subdir.sh SCOPE`. The results file credits every "
-        "file the runner saw, support files included, so the total can differ "
-        "from the score above."
+        "From the recorded area results. Each scope runs alone with "
+        "`tests/tools/run-subdir.sh SCOPE`. The results credit every file the "
+        "runner saw, support files included, so the total can differ from the "
+        "score above."
     )
     out.append("")
     if len(entries) == 1:
@@ -495,7 +494,6 @@ def render_index(areas):
     out.append("| `zip-wpt-harness` | Runs the `testharness.js` cases over loopback HTTP and HTTPS; `--list` lists the scopes of one zone |")
     out.append("| `zip-wpt-reftest` | Renders and compares the reftests, and records the reason of every skip |")
     out.append("| `tests/tools/run-subdir.sh` | Runs one scope with every runner that owns it, then compares with `--scope --complete` |")
-    out.append("| `tests/tools/merge-scoped.sh` | Merges the scope results of one area per runner and compares the whole area with `--complete` |")
     out.append("")
     out.append("## The suite parts")
     out.append("")
@@ -512,8 +510,8 @@ def render_index(areas):
         "`wpt.html.expectations`, `wpt.css.expectations`, "
         "`wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run "
         "compares against the file owned by its runner with `--scope SCOPE "
-        "--complete`; a full area run merges the scope results with "
-        "`zip-conformance merge` and compares with `--complete`. The format is "
+        "--complete`. CI runs one shard per subfolder scope and never merges "
+        "them into a full area run. The format is "
         "in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md)."
     )
     out.append("")

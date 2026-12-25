@@ -226,8 +226,9 @@ Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the TypeScript checks in `zip-js/`
 (`npm run build`, `npm run check`, `npm run lint`, `npm run format:check`,
 `npm run typecheck`, `npm run size`), `cargo fmt --all -- --check`,
-`cargo clippy -p zip-js --all-targets -- -D warnings`, a full area run and
-`zip-conformance compare --complete`, and the expectation file, the record
+`cargo clippy -p zip-js --all-targets -- -D warnings`, the affected subfolder
+scope with `tests/tools/run-subdir.sh SCOPE` and its scoped compare, and the
+expectation file, the record
 pages in `docs/conformance/` (`viewport.md`, `visual-viewport.md`,
 `viewport-segments.md`, `css.md`, and the global table in `README.md` when the
 whole score moves) and the invariants in `zip-js/agents/window.md` and

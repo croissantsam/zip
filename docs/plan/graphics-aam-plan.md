@@ -73,10 +73,8 @@ What the 6 files expect, on both an HTML element and an SVG element:
 No behavior change. Only the stale counts.
 
 - Precondition: `cargo build -p zip-wpt-harness` succeeds.
-- Run `tests/tools/run-subdir.sh graphics-aam/`, then run the whole area:
-  `cargo run -p zip-wpt-harness -- graphics-aam --out target/wpt.graphics-aam.results`
-  and
-  `cargo run -p zip-conformance -- compare --expectations tests/zip-expectations/wpt.graphics-aam.expectations --results target/wpt.graphics-aam.results --complete`.
+- Run `tests/tools/run-subdir.sh graphics-aam/`; the scope compares alone with
+  `--scope graphics-aam/ --complete`, with no whole-area run.
 - Confirm the 6 `skip` lines with reason `manual test: needs a user` are in
   `tests/zip-expectations/wpt.graphics-aam.expectations` and that no `fail`
   line remains. Match the format used by another manual-only area (for example

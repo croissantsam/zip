@@ -19,7 +19,7 @@ Taken from the record at pin
   (`fetch/api/headers/`, `fetch/content-length/`, `fetch/content-disposition/`,
   `fetch/content-encoding/`) and `fetch/http-cache/` passes every file except
   the popup and post-patch cases.
-- The harness runs the whole area: `.any.js` and `.any.worker.js` variants,
+- The harness runs the area's files: `.any.js` and `.any.worker.js` variants,
   `.https.` files over the HTTPS listener, `.headers` sidecars and the Python
   handlers under `fetch/`.
 
@@ -200,8 +200,9 @@ The largest group. Work by element family, not by file:
 
 ## Phase 7: completion
 
-- Run the full area, compare with `--complete`, and update the `fetch/` row,
-  the totals and the `fetch/` text in
+- Run each `fetch/` scope with `tests/tools/run-subdir.sh SCOPE`, compare each
+  with `--scope SCOPE --complete`, and update the `fetch/` row, the totals and
+  the `fetch/` text in
   [`conformance/README.md`](../conformance/README.md) from that run.
 - Update `zip-net/AGENTS.md`, `zip-js/AGENTS.md` and
   `tests/tools/wpt-harness/AGENTS.md` for any new invariant.
@@ -213,14 +214,14 @@ The largest group. Work by element family, not by file:
 
 | Step | Gate (run before and after) | Expected gain |
 |---|---|---|
-| 0. Fresh baseline | full `fetch` run and compare | exact counts |
+| 0. Fresh baseline | `fetch/` scope run and scoped compare | exact counts |
 | 1. Small API gaps | `fetch/api/request/`, touched files | ~8 files |
 | 2. Connections and streams | `connection-pool/`, `api/abort/` | ~5 files |
 | 3. MIME/CORB/ORB | `content-type/`, `corb/`, `orb/`, `nosniff/` | ~20 files |
 | 4. Metadata families | `fetch/metadata/` | ~55 files |
 | 5. FetchLater and dictionaries | `fetch-later/`, `compression-dictionary/` | ~65 files |
 | 6. Workers, SW and popups | one file or family at a time | ~25 files |
-| 7. Completion | full run and all checks | 100 % or explained lines |
+| 7. Completion | scope runs and all checks | 100 % or explained lines |
 
 Every step uses the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks, a full

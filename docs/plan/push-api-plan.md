@@ -182,8 +182,8 @@ What the cases depend on in the page that exists or is missing:
 No push behavior yet. Record the truth and make the skipped files runnable so
 their failures are visible.
 
-- Re-run `tests/tools/run-longtail.sh push-api` (or the two commands with
-  `--timeout 20 --details`), record the wall time and first failure per file,
+- Re-run `tests/tools/run-subdir.sh push-api/ --timeout 20 --details`,
+  record the wall time and first failure per file,
   and replace the expectation lines from the run. Keep the area page's 2-file
   score: it counts documents only.
 - Fix `tests/tools/wpt-harness/src/scripts.rs`: treat `window-module` as a
@@ -377,13 +377,14 @@ their failures are visible.
   flag. If a cross-origin case needs partitioned permission state, put the
   top-level site in the key and let the same store serve both areas.
 - Gate: each of the three files before and after, then
-  `tests/tools/run-subdir.sh push-api/` if needed for the whole scope, and
-  `zip-conformance compare --complete`.
+  `tests/tools/run-subdir.sh push-api/` if needed, and
+  `zip-conformance compare --scope push-api/ --complete`.
 
 ## Phase 7: convergence and record
 
-- Run `tests/tools/run-longtail.sh push-api` once more, take every number from
-  that run, and remove passing lines from
+- Run `tests/tools/run-subdir.sh push-api/` once more, compare with
+  `--scope push-api/ --complete`, take every number from that run, and remove
+  passing lines from
   `tests/zip-expectations/wpt.push-api.expectations`. Any remaining fail or
   skip line names a concrete missing behavior or owning area; a bare timeout
   is not acceptable.
@@ -405,20 +406,20 @@ their failures are visible.
 
 | Step | Gate (run before and after) | Expected result |
 |---|---|---|
-| 0. Baseline + harness | full `push-api` run, compare | fresh lines; `window-module`, variant and `.sub.window.js` files run instead of skip |
+| 0. Baseline + harness | `push-api/` scope run, scoped compare | fresh lines; `window-module`, variant and `.sub.window.js` files run instead of skip |
 | 1. IDL + encodings | `supported-encodings`, non-secure page, `idlharness` | interfaces and frozen array exist, non-secure page still passes |
 | 2. Permissions + driver | `permission.https.html`, helper `trySettingPermission` | `permissions.query({name:"push"})` and `Notification.permission` read the store; driver writes it |
 | 3. Subscription + keys | `subscribe-with-faulty-applicationServerKey`, `permission` subscribe tests | subscribe/get/unsubscribe/toJSON/getKey work; bad keys reject with the right DOMException |
 | 4. Worker + window sharing | `worker-subscribe`, `window-pushManager` (subscription part), `idlharness` | module worker subscribes; window and scope `/` worker share one subscription |
 | 5. Push endpoint + event | `push-event` both variants, `window-pushManager` message | encrypted POST decrypts and fires `PushEvent` with `PushMessageData` |
 | 6. Cross-origin tail | three `cross-origin-*` files | nested/same-site/cross-origin subscriptions report the right result |
-| 7. Convergence | full run + compare, record sync | all 11 lines pass or carry an explained fail/skip |
+| 7. Convergence | scope run + compare, record sync | all 11 lines pass or carry an explained fail/skip |
 
 Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks
 (`cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`,
 `cargo test` for the touched crate, `npm run build` in `zip-js/` when its
-fragments change), a full `push-api` run, and the expectation file and record
+fragments change), a `push-api/` scope run, and the expectation file and record
 updated in the same change. The two fast suites stay green before every
 commit.
 

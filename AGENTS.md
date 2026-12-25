@@ -95,57 +95,15 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
-cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.dom.expectations \
-  --results target/wpt.dom.results --complete
-cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.domparsing.expectations \
-  --results target/wpt.domparsing.results --complete
-cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.mathml.expectations \
-  --results target/wpt.mathml.results --complete
-for area in svg referrer-policy content-security-policy mixed-content \
-  service-workers shadow-dom navigation-api webvtt; do
-  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
-  cargo run -p zip-conformance -- compare \
-    --expectations "tests/zip-expectations/wpt.$area.expectations" \
-    --results "target/wpt.$area.results" --complete
-done
-for area in html css; do
-  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
-  cargo run -p zip-conformance -- compare \
-    --expectations "tests/zip-expectations/wpt.$area.expectations" \
-    --results "target/wpt.$area.results" --complete
-done
-cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.conformance-checkers.expectations \
-  --results target/wpt.conformance-checkers.results --complete
+# WPT harness areas run one subfolder scope at a time, locally and in CI.
+tests/tools/run-subdir.sh --list html
+tests/tools/run-subdir.sh html/semantics
+tests/tools/run-subdir.sh url/
+tests/tools/run-subdir.sh conformance-checkers/
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
-cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.url-harness.expectations \
-  --results target/wpt.url-harness.results --complete
-cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.fetch.expectations \
-  --results target/wpt.fetch.results --complete
-cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.wasm.expectations \
-  --results target/wpt.wasm.results --complete
-cargo run -p zip-wpt-harness -- webaudio --out target/wpt.webaudio.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.webaudio.expectations \
-  --results target/wpt.webaudio.results --complete
-# Every top-level area without a dedicated runner (tests/tools/longtail-areas.txt).
-tests/tools/run-longtail.sh
 # Reftests (mathml, gif, avif, apng, png, webvtt, svg, css) run only in CI;
 # never run zip-wpt-reftest or a reftest scope locally.
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
@@ -201,7 +159,7 @@ test and level 2 is an integration test; Zip has neither.
   one WPT directory. `tests/tools/run-subdir.sh --list html` lists the scopes
   of a zone, and `tests/tools/run-subdir.sh html/canvas` runs the scope with
   every runner that owns it and compares it alone with `--scope --complete`.
-  Run a whole root area only for a regression pass or in CI.
+  Do not run a whole root area; run one subfolder scope at a time.
 - Never edit an upstream test. Record a known failure in
   `tests/zip-expectations/` with a reason and an owner.
 - Reftests run only in CI. Do not run them locally; push a branch and select a
@@ -247,30 +205,26 @@ git push -u origin agent/mon-sujet          # all jobs on the branch
 gh workflow run ci.yml --ref agent/mon-sujet -f job=conformance-wpt-html
 gh run list --branch agent/mon-sujet --limit 5
 gh run watch <run-id>
-gh run download <run-id> -n wpt-html-results
 ```
 
 The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
 `typescript`, `conformance`, `conformance-wpt`, `conformance-wpt-url`,
-`conformance-wpt-dom-plan`, `conformance-wpt-dom`, `conformance-wpt-dom-compare`,
+`conformance-wpt-dom-plan`, `conformance-wpt-dom`,
 `conformance-wpt-domparsing`, `conformance-wpt-html-plan`,
-`conformance-wpt-html`, `conformance-wpt-html-compare`,
-`conformance-wpt-mathml-plan`, `conformance-wpt-mathml`,
-`conformance-wpt-mathml-compare`, `conformance-wpt-areas-plan`,
-`conformance-wpt-areas`, `conformance-wpt-areas-compare`,
-`conformance-wpt-longtail-plan`, `conformance-wpt-longtail-0`,
-`conformance-wpt-longtail-1`, `conformance-wpt-longtail-2`,
-`conformance-wpt-longtail-3`, `conformance-wpt-longtail-compare`,
+`conformance-wpt-html`, `conformance-wpt-mathml-plan`,
+`conformance-wpt-mathml`, `conformance-wpt-areas-plan`,
+`conformance-wpt-areas`, `conformance-wpt-longtail-plan`,
+`conformance-wpt-longtail-0`, `conformance-wpt-longtail-1`,
+`conformance-wpt-longtail-2`, `conformance-wpt-longtail-3`,
 `conformance-wpt-reftest`, `c-abi` or `benchmark`. An empty `job` runs all jobs. The branch must contain
 the current workflow file; rebase on `main` first when it does not.
 
-Every WPT harness area runs one shard per subfolder scope: a plan job lists the
-scopes with `tests/tools/wpt-scopes.py ZONE... --json`, the matrix runs
-`tests/tools/run-subdir.sh SCOPE` on each scope, and the compare job merges the
-shard results with `tests/tools/merge-scoped.sh AREA PARTS_DIR` and compares
-the whole area with `--complete`. A scope shard compares only its own subfolder
-with `--scope --complete`. The long-tail plan splits its scopes into four
-chunks because one matrix holds at most 256 jobs.
+Every WPT harness area runs one shard per subfolder scope: a plan job lists
+the scopes with `tests/tools/wpt-scopes.py ZONE... --json`, and the matrix runs
+`tests/tools/run-subdir.sh SCOPE` on each scope. A scope shard runs and
+compares only its own subfolder with `--scope --complete`. There is no full
+area run. The long-tail plan splits its scopes into four chunks because one
+matrix holds at most 256 jobs.
 
 Every job in `.github/workflows/ci.yml` must stay selectable. A new job
 needs the condition below and its id added to this list, so future work keeps
@@ -456,9 +410,10 @@ usual cause of a failure or a time out. The baselines live in
 not count as their final state). `zip-wpt-reftest` also renders the `css/`
 reftests and compares the pixels, with `wpt.reftest.expectations`. Every other
 top-level WPT area runs through `zip-wpt-harness` with its own expectation
-file; `tests/tools/run-longtail.sh` runs the areas in
-`tests/tools/longtail-areas.txt` with a 20 second per-file limit and records
-hardware, worker and WebDriver cases as failures or skips with their reason.
+file; the areas in `tests/tools/longtail-areas.txt` run through
+`tests/tools/run-subdir.sh` one subfolder scope at a time with a 20 second
+per-file limit and record hardware, worker and WebDriver cases as failures or
+skips with their reason.
 The counts live in `docs/conformance/README.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64

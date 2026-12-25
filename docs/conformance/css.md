@@ -11,9 +11,9 @@ The `css/` area has two runners: `zip-wpt-harness` runs the testharness files an
 ## By subfolder
 
 <details>
-<summary>86 scopes (from the last full area run)</summary>
+<summary>86 scopes (from the last area run)</summary>
 
-From `target/wpt.reftest.results` and `target/wpt.css.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
+From the recorded area results. Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results credit every file the runner saw, support files included, so the total can differ from the score above.
 
 | Scope | Reftests (pass / fail / skip) | Testharness (pass / fail / skip) |
 |---|---:|---:|

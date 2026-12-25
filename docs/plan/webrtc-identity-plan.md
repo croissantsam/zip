@@ -25,8 +25,8 @@ Taken from the record at pin
     (`6 tests, 0 passed, 6 failed, 0 timed out, 0.2s`).
   - `webrtc-identity/idlharness.https.window.js`
     (`49 tests, 21 passed, 28 failed, 0 timed out, 0.3s`).
-- The area runs through `tests/tools/run-longtail.sh`
-  (`tests/tools/longtail-areas.txt`) and `tests/tools/run-subdir.sh`.
+- The area runs through `tests/tools/run-subdir.sh` one scope at a time
+  (`tests/tools/longtail-areas.txt` lists the area).
 - The spec is Identity for WebRTC 1.0
   (`https://w3c.github.io/webrtc-identity/`). The IDL in
   `tests/wpt/interfaces/webrtc-identity.idl` has:
@@ -302,7 +302,7 @@ No behavior change. Confirm the numbers and the first failure.
 | 3. Assertion and `a=identity:` | `getIdentityAssertion.sub.https.html` | 12/12 tests, 1 file pass |
 | 4. Verification and `peerIdentity` | `peerIdentity.https.html` | 6/6 tests, 1 file pass |
 | 5. IDL convergence | `idlharness.https.window.js` | 49/49 tests |
-| 6. Convergence | full area run and workspace checks | record matches the run |
+| 6. Convergence | scope runs and workspace checks | record matches the runs |
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then the touched crate's checks (`cargo fmt --check`,

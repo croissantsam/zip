@@ -41,8 +41,8 @@ Done on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   dispose, delay, play count, cICP Display P3 to sRGB, the three caps) and
   reaches painting through `ImageAnimation::Png` in `zip-engine`.
 - `apng` and `png` are dual-runner areas in `run-subdir.sh`,
-  `merge-scoped.sh`, `conformance-pages.py` and the CI `conformance-wpt-areas`
-  list, and are no longer in `longtail-areas.txt`. The reftest script limit
+  `conformance-pages.py` and the CI `conformance-wpt-areas` list, and are no
+  longer in `longtail-areas.txt`. The reftest script limit
   `MAX_FRAMES` is 320 frames (about 5.1 s of page time) so the 5,000 ms
   `acTL-plays-two` timer fires.
 - The remaining limits are in [`conformance/gaps.md`](../conformance/gaps.md).
@@ -73,8 +73,8 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   every APNG file goes through `zip-wpt-harness` (in
   `tests/tools/longtail-areas.txt`) and is skipped as a non-testharness file.
 - Both `apng` and `png` are in `tests/tools/longtail-areas.txt`. Neither has a
-  branch in `run-subdir.sh`, `merge-scoped.sh` or `conformance-pages.py`
-  (`SOURCES`, `DEDICATED_JOBS`, expectation mapping), and neither is in the
+  branch in `run-subdir.sh` or `conformance-pages.py` (`SOURCES`,
+  `DEDICATED_JOBS`, expectation mapping), and neither is in the
   `conformance-wpt-areas` list of `.github/workflows/ci.yml`.
 - No reftest expectation file exists for either scope. `apng/` has a harness
   expectation file `tests/zip-expectations/wpt.apng.expectations`.
@@ -180,7 +180,7 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
      `tests/zip-expectations/wpt.png-reftest.expectations`. The non-APNG
      reftests were already skipped; their new result (pass, fail or skip with
      reason) is recorded honestly and does not lower the pass count.
-   - Add `apng` and `png` branches to `run-subdir.sh` and `merge-scoped.sh`,
+   - Add `apng` and `png` branches to `run-subdir.sh`,
      add both to `conformance-pages.py` (`SOURCES`, `DEDICATED_JOBS`, the
      expectation mapping and the result-file names), add both to the CI
      `conformance-wpt-areas` list and remove both from `longtail-areas.txt`.
@@ -285,8 +285,8 @@ No behaviour change. Only honest numbers and verified facts.
   the new expectation files; allow the direct-in-root guard for `apng` if the
   area root holds the reftest (the guard currently special-cases `gif` and
   `avif`). Keep the harness branch for both areas.
-- Edit `tests/tools/merge-scoped.sh`: add `apng` and `png` to the reftest
-  case, the expectation list and the no-results check.
+- Each scope compares alone with `--scope --complete`; there is no full-area
+  merge step to edit.
 - Edit `tests/tools/conformance-pages.py`: add both to `SOURCES` (harness file
   plus `wpt.<area>-reftest.results`), `DEDICATED_JOBS` (`conformance-wpt-areas`)
   and the expectation-name mapping. Keep the existing `wpt.apng.expectations`
@@ -371,7 +371,7 @@ No behaviour change. Only honest numbers and verified facts.
   `png/apng` lines from `wpt.png.expectations` / `wpt.png-reftest.expectations`
   only for files the fresh run reports as `pass`. Leave one skip line with
   reason `manual` for each of the 8 `png/apng/manual/` files.
-- Run the full `apng` and `png` areas (both runners) and regenerate
+- Run the `apng` and `png` scopes (both runners) and regenerate
   `docs/conformance/apng.md` and `docs/conformance/png.md` with
   `tests/tools/conformance-pages.py`. Update the global table in
   `docs/conformance/README.md` only with the numbers from those runs.
@@ -401,8 +401,8 @@ No behaviour change. Only honest numbers and verified facts.
 | 1. Reftest scopes | `apng` and `png/apng` scope runs and compares | each file runs through the right runner; no other area moves |
 | 2. Source type | `run-subdir.sh apng` harness, picture/source subset | `supported-in-source-type.html` passes; no other `html/` line moves |
 | 3. APNG decoder | filtered `apng` and `png/apng` runs, still `png/`, CSS image subset | frames composed; cases fail or pass on real pixels; no still-image regression |
-| 4. Engine wiring | `apng` and `png/apng` full scopes, `gif`, `avif`, CSS image subset | `apng/`: 2 pass; `png/apng`: 29 pass, 0 fail, 0 skip; no regression |
-| 5. Record sync | full `apng` and `png` runs, workspace checks | pages, record, expectations and gaps match the run; `png/apng` shows 29 pass and 8 manual skip |
+| 4. Engine wiring | `apng` and `png/apng` scopes, `gif`, `avif`, CSS image subset | `apng/`: 2 pass; `png/apng`: 29 pass, 0 fail, 0 skip; no regression |
+| 5. Record sync | `apng` and `png` scope runs, workspace checks | pages, record, expectations and gaps match the runs; `png/apng` shows 29 pass and 8 manual skip |
 
 Every step follows the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks
@@ -445,10 +445,10 @@ change. The two fast suites stay green before every commit.
   the clock step for other areas without checking that their results do not
   move.
 - **The promise of a dual-runner area.** Editing `run-subdir.sh`,
-  `merge-scoped.sh`, `conformance-pages.py` and CI for `apng` and `png` moves
-  both areas out of the long-tail list. An incomplete edit leaves a scope with
-  no runner or a duplicate pass. Mirror the `css`/`svg` entries exactly,
-  check the `merge-scoped.sh` no-results guard, and run the scope list
+  `conformance-pages.py` and CI for `apng` and `png` moves both areas out of
+  the long-tail list. An incomplete edit leaves a scope with no runner or a
+  duplicate pass. Mirror the `css`/`svg` entries exactly, keep each scope
+  comparison scoped with `--scope --complete`, and run the scope list
   (`run-subdir.sh --list apng` and `--list png`) before and after.
 - **Memory on a hostile APNG.** A file can claim many frames or a large
   canvas. Enforce the frame, canvas and decoded-pixel caps before allocation
@@ -459,16 +459,16 @@ change. The two fast suites stay green before every commit.
 
 ## Done when
 
-- `apng/` has **2 pass, 0 fail, 0 skip, 0 remaining** in its fresh full run
+- `apng/` has **2 pass, 0 fail, 0 skip, 0 remaining** in its recorded run
   and both expectation files are line-free for passed files.
 - `png/apng/` has **29 pass, 0 fail, 0 skip, 8 manual skip** with a reason on
-  every manual line, and `png/` as a whole is re-recorded from its full run.
+  every manual line, and `png/` is re-recorded from its scope runs.
 - `docs/conformance/apng.md`, `docs/conformance/png.md` and the global table
   carry counts from the fresh runs; the expectation files, record and gaps
   agree.
 - `run-subdir.sh apng` and `run-subdir.sh png/apng` run both runners through
   `zip-wpt-reftest`, the long-tail list names neither area, and CI's
-  `conformance-wpt-areas` list and `merge-scoped.sh` include both.
+  `conformance-wpt-areas` list includes both and compares each scope alone.
 - The APNG chunk rules, composition invariants and caps are in the topic docs
   that own them, and `docs/conformance/gaps.md` states the manual-file,
   colour-management and no-real-time-loop limits.
@@ -533,8 +533,8 @@ Not started. Recorded on 2026-12-23 at pin
   fail**. No `image-animation` property, no `:animated-image` pseudo-class
   and no per-element image time exists in `zip-style`, `zip-engine` or
   `zip-js`.
-- `largest-contentful-paint/animated`: 7 test files, 0 pass. The whole area is
-  0 of 75.
+- `largest-contentful-paint/animated`: 7 test files, 0 pass. The recorded
+  area is 0 of 75.
 
 ### What 100 % means
 
@@ -549,7 +549,7 @@ Not started. Recorded on 2026-12-23 at pin
 
 ### Where the scope stands
 
-From `docs/conformance/css.md` and `target/wpt.reftest.results`:
+From `docs/conformance/css.md` and the recorded reftest scope runs:
 
 - `image-animation-paused-exact-frame.html` passes today.
 - 15 reftests fail on pixels: `img-paused`, `img-paused-normal-mixed`,
@@ -765,8 +765,8 @@ No behaviour change. Only honest numbers and verified facts.
 | 1. Property and pseudo-class | scope harness file, selector and CSSOM subset | `image-animation` parsed and computed; `:animated-image` matches and updates |
 | 2. Per-element timeline | `img-*`, `paused-exact-frame`, `stopped-reset-frame` reftests | frames selected from page time; no other area moves |
 | 3. Backgrounds and lifecycle | background, root/body, repeat, display-none, pseudo reftests | 0 skip in the scope |
-| 4. Runner gaps | full scope run and neighbouring CSS scopes | 23 pass, 0 fail, 0 skip; no unrelated movement |
-| 5. Record sync | full `css/` or scope runs, workspace checks | pages, record, expectations and gaps match the run |
+| 4. Runner gaps | scope run and neighbouring CSS scopes | 23 pass, 0 fail, 0 skip; no unrelated movement |
+| 5. Record sync | `css/` scope runs, workspace checks | pages, record, expectations and gaps match the runs |
 
 Every step follows the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks

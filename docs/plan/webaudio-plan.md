@@ -327,7 +327,7 @@ lands. None blocks phases 0–5.
 
 | Step | Gate (run before and after) | Result |
 |---|---|---|
-| 0. Record sync | `webaudio` full run | expectations current, record and AGENTS updated, compare green |
+| 0. Record sync | `webaudio` scope runs | expectations current, record and AGENTS updated, scoped compares green |
 | 1. Pump and lifecycle | audionode, audiocontext, processing-model | state, suspend and ended files pass |
 | 2. AudioParam | audioparam, k-rate files | 38 files shrink, k-rate helpers work |
 | 3a. Sources and simple nodes | eight node directories | sample-exact source and simple node files pass |
@@ -339,8 +339,8 @@ lands. None blocks phases 0–5.
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then `cargo fmt --check` and
-`cargo clippy -p zip-js --all-targets -- -D warnings`, a full `webaudio`
-compare, and the expectation file, [`conformance/README.md`](../conformance/README.md)
+`cargo clippy -p zip-js --all-targets -- -D warnings`, the affected `webaudio`
+scope compares, and the expectation file, [`conformance/README.md`](../conformance/README.md)
 and `zip-js/AGENTS.md` updated in the same change. Keep the two fast suites
 (`url/`, html5lib) green before every commit.
 

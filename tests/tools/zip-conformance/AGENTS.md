@@ -41,7 +41,7 @@ Suite runners live in `tests/tools`.
   as `skipped_by_runner`, and a recorded skip that the runner executed is
   counted as a stale skip; both are reported and neither fails the run.
 - A recorded expectation without a result fails only a complete run. Pull
-  request subsets stay green; the nightly full run uses `--complete`.
+  request subsets stay green; each nightly scope run uses `--complete`.
 - `update` keeps an entry whose path has no result in the new run, so an update
   from a filtered run does not drop other entries. It needs `--owner` when the
   run has a failing or skipped path that is not in the file yet.

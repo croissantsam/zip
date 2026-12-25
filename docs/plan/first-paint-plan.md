@@ -121,10 +121,11 @@ Reftests run only in CI, never locally. The commands below are CI-only:
 
 ```sh
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds \
-  --out target/wpt.reftest.results
+  --out target/wpt.reftest.css-backgrounds.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/wpt.reftest.results --complete
+  --results target/wpt.reftest.css-backgrounds.results \
+  --scope css/css-backgrounds --complete
 ```
 
 - A case is found by its `<link rel="match">` or `<link rel="mismatch">`. A
@@ -229,7 +230,7 @@ The chronological record of runs and lots is in
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance/README.md` says which scope it uses.
-- The full run of the pin gives 13,309 pass, 10,414 fail and 2,877 skip.
+- The recorded run of the pin gives 13,309 pass, 10,414 fail and 2,877 skip.
   13,309 of 26,600 files is 50.0%, and every other file carries a stated reason
   in the expectation file, as §16 requires.
 
@@ -244,8 +245,8 @@ The chronological record of runs and lots is in
   size differs.
 - **Runtime.** Two renders per case and 25,955 cases is a nightly job. A pull
   request runs `--filter` on one directory only.
-- **Pin moves.** The expectation file pins the revision, so a pin move needs a
-  new full run and a new skip list.
+- **Pin moves.** The expectation file pins the revision, so a pin move needs
+  new scope runs and a new skip list.
 
 ## Done when
 

@@ -16,7 +16,7 @@ text in Ahem metrics or in the suite's default Lato face, outlines, box shadows
 and text decoration, so a case reaches the comparison when neither page needs a
 resource or an element the engine cannot paint, or holds text in another font.
 A page with a script runs it in the engine realm, waits for `load` and
-`reftest-wait`, and paints the final state. The full run of `css/` gives 4,452
+`reftest-wait`, and paints the final state. The recorded `css/` run gives 4,452
 pass, 8,902 fail and 5,636 skip. On `css/css-text` the 1,547 cases give 504
 pass, 438 fail and 605 skip. `--verify-passes --jobs 4` replays the passes
 with Chromium: a pass is a candidate until the browser agrees, because two
@@ -147,7 +147,7 @@ The commands below document what CI runs; do not run them on a local machine:
 
 ```sh
 cargo run -p zip-wpt-reftest -- --filter css/css-color --jobs 4 \
-  --out target/wpt.reftest.results --details
+  --out target/wpt.reftest.css-color.results --details
 cargo run -p zip-wpt-reftest -- --filter css/css-color --chromium auto \
   --references target/reftest-references \
   --out target/wpt.reftest.chromium.results --details
@@ -160,7 +160,8 @@ cargo run -p zip-wpt-reftest -- --cases tests/tools/wpt-reftest/smoke.txt \
   --out target/wpt.reftest.smoke.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/wpt.reftest.results
+  --results target/wpt.reftest.css-color.results \
+  --scope css/css-color --complete
 ```
 
 `--jobs N` defaults to one worker per core. Each worker has its own page and
@@ -181,8 +182,8 @@ There is no test of this tool. The suite is its check, and it runs only in CI.
 ## Testing discipline
 
 - Track pass, fail and skip counts separately; never count a skip as a pass.
-- Never run a reftest locally. CI runs one dump case, a focused `--filter`
-  subset, and the full scope.
+- Never run a reftest locally. CI runs one dump case and focused `--filter`
+  subsets, one subfolder scope at a time.
 - Investigate every new failure, skip and time-out; never change a test or a
   reference to hide a bug.
 - Preserve reproducible results by recording the filter, revision, jobs,

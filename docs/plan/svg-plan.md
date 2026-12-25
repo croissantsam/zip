@@ -73,7 +73,7 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
   zero-delay steps (`step_timeout(..., 0)` in the animation tests). The loop now
   counts a zero-delay timer that ran as progress and caps a busy zero-delay
   timer at 1,000 turns. `correct-events-for-short-animations-with-syncbases.html`
-  also passes. The full harness run has 827 passed, 16 failed and 863 skipped
+  also passes. The recorded harness run has 827 passed, 16 failed and 863 skipped
   rows, 16 failed case files in the record plus `idlharness.window.js`, which
   is outside the test-file scope.
 
@@ -110,8 +110,8 @@ SVG resource images (`img` and CSS background-image with `.svg` URLs, including
 media fragments and fragment directives), markers and marker properties,
 `transform-origin`/`transform-box`, nested `<svg>` sizing, viewport units,
 `var()` on geometry attributes, CSS `d`/`path-length`, rectangular `clip-path`,
-and SVG `color()` spaces are in the layout and paint slices. The full filtered
-`svg/` reftest run at pin `3d7a5a5` on 2026-12-22 reached 743 case files: 415
+and SVG `color()` spaces are in the layout and paint slices. The recorded
+filtered `svg/` reftest run at pin `3d7a5a5` on 2026-12-22 reached 743 case files: 415
 passed, 112 failed, 216 skipped.
 
 The two `use` event-handling files in `svg/struct/scripted` and
@@ -124,7 +124,7 @@ reported, stopped after 186.7 s). Both are timing-sensitive under contention;
 `correct-events-for-short-animations-with-syncbases.html` passes alone when
 the machine is quieter. `FILE_TIME_LIMIT` is now 300 seconds. The remaining
 skips are the reftests, which need SVG layout and paint slices. Each slice
-changes one behavior, runs the filtered case, then a full `svg/` run, then
+changes one behavior, runs the filtered case or affected subfolder scope, then
 updates the expectation file and the record.
 
 Done in the 2026-12-17 pass: text metrics and character queries (items 1, 2),
@@ -223,15 +223,16 @@ for the next pin change.
    `docs/plan/html-plan.md`, `tests/tools/wpt-harness/` and the `tests/wpt`
    submodule. Commit or restore them before measuring, so a count belongs to a
    known commit.
-2. Run the whole area and compare it with the expectation file. Take every
-   number from that run, then update the two tables of
+2. Run each subfolder scope with `tests/tools/run-subdir.sh SCOPE` and compare
+   it alone with `--scope SCOPE --complete`. Take every number from those scope
+   runs, then update the record tables of
    [`conformance/README.md`](../conformance/README.md) and the expectation entries
    in the same change.
 3. Decide who owns the `svg/` reftests. `zip-wpt-reftest` can now run a
    filtered `svg/` scope and render root `.svg` documents, but the full set is
    still recorded as skips in `wpt.svg.expectations` through the harness run.
-   Move that ownership only with a full reftest baseline, so the `svg/` row and
-   the expectation file keep agreeing on the paths.
+   Move that ownership only with recorded reftest scope runs, so the `svg/` row
+   and the expectation file keep agreeing on the paths.
 
 ```sh
 cargo run -p zip-wpt-harness -- svg --out target/wpt.svg.results \
@@ -557,9 +558,10 @@ in the brick, suite first.
 
 Goal: turn the 261 remaining files into named causes, one line per file.
 
-1. Settle the tree on a branch. Run the full `svg/` harness with the default
-   worker count; run the full `svg/` reftest in CI (`gh workflow run`). Store
-   both results files and take the counts from them.
+1. Settle the tree on a branch. Run each `svg/` harness subfolder scope with
+   the default worker count; run the `svg/` reftest scopes in CI
+   (`gh workflow run`). Store the scope results files and take the counts from
+   them.
 2. Name the 2 scored harness skips and the 2 harness files that fail on
    timing under load (`stroke-dasharray-composition`,
    `correct-events-for-short-animations-with-syncbases` if they appear again).
@@ -637,7 +639,7 @@ one branch per group.
    outside the score.
 6. The 2 scored harness skips: fix the reason or record it.
 
-Done 2026-12-24: a full `svg/` harness run has 842 scored files pass, 0 fail
+Done 2026-12-24: a recorded `svg/` harness run has 842 scored files pass, 0 fail
 and 2 skip, and `svg/idlharness.window.js` passes. The fixes are the
 `transformedBox` scroll overflow in
 `zip-js/src/svg/geometry_layout/box-helpers/metrics.ts`, the SVG never-rendered
@@ -721,8 +723,8 @@ skip has a written reason.
 
 ### Phase 4 — close the record
 
-1. Full harness run of `svg/`, full reftest run in CI, compare both with
-   `--complete`.
+1. Run every `svg/` harness and reftest subfolder scope, compare each with
+   `--scope SCOPE --complete`.
 2. Run `--verify-passes` with `--chromium` on one sample per directory that
    moved, so passes are confirmed against a real browser paint, not only the
    engine against itself.
@@ -788,8 +790,8 @@ at pin `3d7a5a5`, the results in `target/reftest.svg5.results` and
   (8, 8)); `svg/layout` 4; `svg/linking/reftests` 5; `svg/struct/reftests` 3;
   `svg/pservers/reftests` 3. The rest are single files in `svg/painting` and
   `svg/styling`, many about masks, clip paths and `use` transitions.
-- The full `svg/` reftest run still does not own the 748 skips of the harness
-  run: `wpt.svg.expectations` still records them as harness skips.
+- The recorded `svg/` reftest scopes still do not own the 748 skips of the
+  harness run: `wpt.svg.expectations` still records them as harness skips.
 
 ### Why it is slow
 
@@ -798,10 +800,10 @@ at pin `3d7a5a5`, the results in `target/reftest.svg5.results` and
    dirty submodules. A result cannot be tied to a commit, a rollback is hard,
    and every edit rebuilds a large set of crates. The 2026-12-18 progress
    (390 passes, 110 failures) is not in one commit.
-2. **One change costs several full runs.** The rhythm of this plan runs the
-   filtered case, then all of `svg/`, then the workspace checks. The full
-   harness run is serial by default (`--jobs` defaults to 1 in
-   `zip-wpt-harness`). Two time-out files cost 300 s each in every full run.
+2. **One change used to cost several full runs.** The earlier rhythm ran the
+   filtered case, then all of `svg/`, then the workspace checks. The whole
+   harness run was serial by default (`--jobs` defaults to 1 in
+   `zip-wpt-harness`). Two time-out files cost 300 s each in every run.
    The full reftest run was serial until the uncommitted `--jobs` work.
 3. **Work is picked by file, not by cluster.** The 20 `css-linked-parameters`
    failures share one cause (parameters passed to an SVG used as an image or
@@ -819,7 +821,7 @@ at pin `3d7a5a5`, the results in `target/reftest.svg5.results` and
    to support stroke styles", 52 files and 6,000 lines) mix many changes. A
    regression is hard to bisect and the expectation diff is hard to read.
 7. **The two time-out files are timing-sensitive.** They cost the most wall
-   time in every full harness run and often pass alone.
+   time in every harness scope run and often pass alone.
 
 ### The plan
 
@@ -831,16 +833,15 @@ Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
 
 1. Commit the 2026-12-18 work in small, coherent commits, or park it on a
    branch. State which commit the numbers belong to.
-2. Run one baseline of the `svg/` harness with `--jobs` equal to the core
-   count, and one filtered `svg/` reftest run with `--jobs` equal to the core
-   count. Record the wall time of each and check the reftest results file is
-   identical to `target/reftest.svg5.results`.
+2. Run the `svg/` harness subfolder scopes with `--jobs` equal to the core
+   count, and the `svg/` reftest subfolder scopes in CI with `--jobs` equal to
+   the core count. Record the wall time of each scope and check every reftest
+   results file matches the recorded run.
 3. Move the `svg/` reftests out of `wpt.svg.expectations` into their own
    expectation file, so the harness run stops listing 748 skips that belong to
-   the reftest runner. Do it only with the full reftest baseline, so the
+   the reftest runner. Do it only with recorded reftest scope runs, so the
    paths agree.
-4. Write the time of one full harness run and one full reftest run in this
-   plan.
+4. Write the time of the recorded harness and reftest runs in this plan.
 
 #### Phase 1: cut the cost of one iteration
 
@@ -854,14 +855,13 @@ Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
 3. **Gate each change with two runs.** The directory that holds the fix, and
    a fixed SVG smoke set of about 100 cases from the large directories, to
    catch a loss outside the directory. Reftests run only in CI, never locally:
-   run the full `svg/` harness in CI and the full `svg/` reftest only in CI at
-   the end of a phase.
-4. **Gate the harness with a filter, not a short time limit.** A full harness
-   run with `--timeout 30` took 4 m 33 s and 15 m 19 s of CPU at 10 jobs, and
+   CI runs the `svg/` harness scopes and the `svg/` reftest scopes.
+4. **Gate the harness with a filter, not a short time limit.** A recorded full
+   harness run with `--timeout 30` took 4 m 33 s and 15 m 19 s of CPU at 10 jobs, and
    14 files hit the 30 s limit, including files that pass alone. Run the
    affected directory or filter while iterating, and keep the 300 s limit for
-   the end-of-phase full run. Record the time-out files as timing-sensitive,
-   not as work.
+   the affected scope runs. Record the time-out files as timing-sensitive, not
+   as work.
 5. **Triage with `--fail-causes` and `--summary`.** Use them on one directory
    to list failures by first difference. Keep a per-directory note of counts
    and the top difference bucket.
@@ -871,9 +871,9 @@ Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
 7. **One cause per commit.** Never mix a refactor with a behavior change.
    Each commit names the behavior and the files it moves.
 
-Gate: one filtered directory reftest run finishes in under a minute, one full
-`svg/` reftest run fits in a work session, and one full harness run stops
-being dominated by the two time-outs.
+Gate: one filtered directory reftest run finishes in under a minute, the
+`svg/` reftest scope runs fit in a work session, and the harness scope runs
+stop being dominated by the two time-outs.
 
 #### Phase 2: unlock the reftest skips that hide the most cases
 
@@ -941,15 +941,15 @@ CSS plan uses 25 pages for its larger clusters.
   file as a serial run.
 - The reftest worker pool gives about seven times the speed on a small SVG
   directory (56 cases: 9.2 s serial, 1.3 s parallel).
-- A full `svg/` reftest run at 10 jobs takes 13.0 s for 743 cases. The run
+- A recorded full `svg/` reftest run at 10 jobs takes 13.0 s for 743 cases. The run
   gave 407 pass, 93 fail and 243 skip, but other uncommitted engine changes
   were in the tree at that time, so take the official counts from a quiet
-  tree. The wall time is the useful number: a full reftest run is cheap
+  tree. The wall time is the useful number: a reftest scope run is cheap
   enough to run after every change.
-- A full `svg/` harness run at 10 jobs with `--timeout 30` took 4 m 33 s of
+- A recorded `svg/` harness run at 10 jobs with `--timeout 30` took 4 m 33 s of
   wall time and 15 m 19 s of CPU, over 2,449 files. Fourteen files hit the
-  30 s limit. The harness loop must use a filter; the full run is for the end
-  of a phase only.
+  30 s limit. The harness loop must use a filter or one subfolder scope; the
+  whole area never runs.
 - **Do not measure under load.** The machine had a load average of 56 on 10
   cores from other runs at the same time. Under that load a file that
   normally takes about 1 s hit a 20 s time limit. Two more files in

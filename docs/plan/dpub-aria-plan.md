@@ -88,9 +88,8 @@ No behavior change. Only the stale counts and expectation lines.
 
 - Run `tests/tools/run-subdir.sh dpub-aria/` and
   `tests/tools/run-subdir.sh dpub-aam/role` and
-  `tests/tools/run-subdir.sh dpub-aam/manual` first, then the whole areas
-  (`cargo run -p zip-wpt-harness -- dpub-aria --out target/wpt.dpub-aria.results`
-  and the same for `dpub-aam`, plus `zip-conformance compare --complete`).
+  `tests/tools/run-subdir.sh dpub-aam/manual`; each scope compares alone with
+  `--scope --complete`, with no whole-area run.
 - Replace the `fail` lines in `tests/zip-expectations/wpt.dpub-aria.expectations`
   with `skip dpub-aria/inuse-manual.html @wpt.dpub-aria manual test: needs a user`.
 - In `tests/zip-expectations/wpt.dpub-aam.expectations`, replace the 39
@@ -120,7 +119,7 @@ No behavior change. Only the stale counts and expectation lines.
   [`conformance/gaps.md`](../conformance/gaps.md) and keep the role in the
   shared concrete set.
 - Update `dpub-aam/role/roles.html`'s expectation line from `fail` to pass
-  (remove the line), then rerun the whole `dpub-aam` area and regenerate the
+  (remove the line), then rerun the `dpub-aam` scopes and regenerate the
   area page and global table.
 - After this phase `dpub-aam/` passes its 1 automateable file and
   `dpub-aria/` stays 1 skip.

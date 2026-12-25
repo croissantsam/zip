@@ -221,9 +221,10 @@ without a grant. `cookies/` still matches its expectations.
   storage manager, Web Locks), decide per case whether the missing surface
   belongs to this plan or to the owning area's plan, and record that in the
   expectation line.
-- Regenerate the full baseline with `tests/tools/run-longtail.sh
-  storage-access-api` (or the two commands with `--timeout 20 --details`),
-  compare with `--complete`, and update the `storage-access-api/` page, the
+- Regenerate the baseline from the scope runs (`tests/tools/run-subdir.sh
+  --list storage-access-api`, then `run-subdir.sh SCOPE` for each scope with
+  `--timeout 20 --details`), compare each with `--scope SCOPE --complete`, and
+  update the `storage-access-api/` page, the
   global table in [`conformance/README.md`](../conformance/README.md) when the
   whole score moves, and the expectation file from that run. State the counts
   in the task report.
@@ -244,14 +245,14 @@ without a grant. `cookies/` still matches its expectations.
 | 5. Storage access headers | `storage-access-headers` (17 tests) + `fetch/metadata` | field state machine, `load` grant, `retry` and redirect rules pass |
 | 6. `StorageAccessHandle` | `storage-access-beyond-cookies.*` one member family at a time, then `idlharness` | handle exists, each member exposes the unpartitioned origin store; timeouts diagnosed first |
 | 7. Worker files | `requestStorageAccess-service-worker`, `requestStorageAccess-shared-worker` | worker script load and worker fetch follow the creating document's state |
-| 8. Completion | full run + compare, record sync | all 42 lines pass or carry an explained fail/skip |
+| 8. Completion | scope runs + compares, record sync | all 42 lines pass or carry an explained fail/skip |
 
 Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks
 (`cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`,
 `cargo test` for the touched crate, `npm run build` in `zip-js/` when its
-fragments change), a full `storage-access-api` run, and the expectation file
-and record updated in the same change. The two fast suites stay green before
+fragments change), the affected `storage-access-api` scope runs, and the
+expectation file and record updated in the same change. The two fast suites stay green before
 every commit.
 
 ## Risks

@@ -8,7 +8,7 @@ Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance 
 
 ## By subfolder
 
-From `target/wpt.png.harness.results` and `target/wpt.png.reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
+From the recorded area results. Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results credit every file the runner saw, support files included, so the total can differ from the score above.
 
 | Scope | Testharness (pass / fail / skip) | Reftests (pass / fail / skip) |
 |---|---:|---:|

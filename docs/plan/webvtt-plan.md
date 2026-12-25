@@ -302,7 +302,7 @@ beside a CSS-only reference page, so this phase is the prerequisite for phase
 | 3. Cue text | `parsing/cue-text-parsing/` 6 files | done: 6 files, 79 checks pass |
 | 4. Cue layout and `::cue` | rendering families by directory, Chromium sample | cue boxes match their references |
 | 5. Video paint and reftests | `--filter webvtt` full mapping | reftest scope runs with named reasons, no blanket skip |
-| 6. Convergence | both full runs, record | 328 of 328 pass, 100 % |
+| 6. Convergence | scope runs, record | 328 of 328 pass, 100 % |
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then `cargo fmt --check` and

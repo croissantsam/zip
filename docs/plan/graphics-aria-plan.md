@@ -85,9 +85,8 @@ What the engine already has:
 No behavior change. Only the stale counts and expectation lines.
 
 - Run `tests/tools/run-subdir.sh graphics-aria/` and
-  `tests/tools/run-subdir.sh graphics-aam/`, then run the whole areas
-  (`cargo run -p zip-wpt-harness -- graphics-aria --out target/wpt.graphics-aria.results`
-  and the same for `graphics-aam`, plus `zip-conformance compare --complete`).
+  `tests/tools/run-subdir.sh graphics-aam/`; each scope compares alone with
+  `--scope --complete`, with no whole-area run.
 - Remove the `fail` line for `graphics-aria/graphics-roles.html` from
   `tests/zip-expectations/wpt.graphics-aria.expectations` (leave the header
   lines). Replace the 6 `fail` lines in

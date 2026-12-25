@@ -251,7 +251,7 @@ Missing:
     `docs/conformance/window-management.md` (and the global table when the
     whole score moves) with `tests/tools/conformance-pages.py` from the fresh
     results. Keep `window-management` in `tests/tools/longtail-areas.txt`; no
-    dedicated runner, CI list or `merge-scoped.sh` change is needed.
+    dedicated runner or CI list change is needed.
 11. **Honest limits stay written down.**
     - `docs/conformance/gaps.md`: the headless dual-screen host is a virtual
       desktop; the window manager has no real OS window, no compositor/DPI
@@ -470,7 +470,7 @@ No behaviour change. Only honest numbers and the facts the phases depend on.
 | 2. `WindowManagerHost` and dual-screen harness host | scratch popup placement, denied permission, one-screen probe; `dom/` and viewport subsets | screens, bounds, placement, activation and fullscreen state are host-driven |
 | 3. Popup state, features, always-on-top | `always-on-top...window.js`; popup-related subsets | 11/11 pass; permission/policy fallback proven |
 | 4. Fullscreen screen target and controls | `multi-screen-fullscreen-*`, `multi-screen-window-open`, `additional-windowing-controls` | all pass; `fullscreen/` area not regressed |
-| 5. Record, docs and checks | full scope run, workspace checks, fast suites | area page 5 pass, 0 fail, 0 skip (plus script test green), expectations empty, topic docs updated |
+| 5. Record, docs and checks | scope run, workspace checks, fast suites | area page 5 pass, 0 fail, 0 skip (plus script test green), expectations empty, topic docs updated |
 
 Every step follows the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks

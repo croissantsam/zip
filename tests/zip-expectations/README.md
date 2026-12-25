@@ -76,9 +76,10 @@ Every other top-level WPT area has its own `wpt.<area>.expectations` file,
 with the lowercase area name as slug (for example `wpt.wai-aria.expectations`,
 `wpt.scroll-animations.expectations` and `wpt.fileapi.expectations`). The
 areas are listed in `tests/tools/longtail-areas.txt` and run through
-`zip-wpt-harness` by `tests/tools/run-longtail.sh` with a 20 second per-file
-limit. Some of their files need hardware, a worker runtime, a network service
-or WebDriver; the harness records them as a failure or skip with a reason.
+`zip-wpt-harness` by `tests/tools/run-subdir.sh` one subfolder scope at a time
+with a 20 second per-file limit. Some of their files need hardware, a worker
+runtime, a network service or WebDriver; the harness records them as a failure
+or skip with a reason.
 
 ## Why these files exist
 
@@ -178,17 +179,18 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results
 
-# Nightly full run: every recorded expectation must have a result.
+# Complete scope run: every recorded expectation of the scope must have a result.
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results \
   --complete
 
-# Run the dom testharness.js cases, then compare them with their expectations.
-cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
+# Run one dom testharness.js scope, then compare it alone with --scope --complete.
+cargo run -p zip-wpt-harness -- dom/nodes --out target/wpt.dom.nodes.harness.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
-  --results target/wpt.dom.results --complete
+  --results target/wpt.dom.nodes.harness.results \
+  --scope dom/nodes --complete
 ```
 
 Exit codes: `0` success, `1` unexpected failure, missing result in a complete

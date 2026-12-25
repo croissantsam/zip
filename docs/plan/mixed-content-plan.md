@@ -9,7 +9,7 @@ state, the shell sees nothing new, and no `zip-ffi` surface is needed.
 
 ## Where mixed-content stands
 
-From the last full run (`target/wpt.mixed-content.results`, 2026-12-21,
+From the recorded run (2026-12-21,
 WPT pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`):
 
 - 387 test files in scope: **385 pass, 2 fail, 0 skip**.
@@ -50,18 +50,19 @@ bytes, not from the canvas domain.
 
 | Step | Gate (run before and after) | Expected result |
 |---|---|---|
-| 0. Clean baseline | full `mixed-content` run with `tests/tools/baseline-areas.sh mixed-content`, compare `--complete` | confirm 385/387 on the branch, record wall time |
+| 0. Clean baseline | `tests/tools/run-subdir.sh mixed-content/` and `mixed-content/tentative`, compare each with `--scope --complete` | confirm 385/387 on the branch, record wall time |
 | 1. Lazy canvas trigger for image size | `tests/tools/run-subdir.sh mixed-content/tentative` | before: 2 fail; after: 4 files pass |
 | 2. Fallback if step 1 is not enough | same scope | see below |
-| 3. Full area and record sync | full area run + compare `--complete` | 387/387, expectation file without the two fail lines |
+| 3. Scope and record sync | rerun the affected scopes with `--scope --complete` | 387/387, expectation file without the two fail lines |
 | 4. Docs and checks | workspace checks + fast suites | fmt, clippy, `url/`, html5lib green |
 | 5. Commit and push | branch CI if needed | `fix:` commit on its own branch |
 
 ### Step 0: branch and baseline
 
 The working tree may carry another agent's uncommitted work. Do not touch or
-commit it. Start a branch from `main`, run the full area once, and confirm the
-real counts and the run time before changing code.
+commit it. Start a branch from `main`, run the `mixed-content/` and
+`mixed-content/tentative` scopes, and confirm the real counts and the run time
+before changing code.
 
 ### Step 1: the size getters
 
@@ -88,10 +89,11 @@ Check the image request itself, in order:
 
 Each fallback is a small, focused change; do not widen it.
 
-### Step 3: full area and record sync
+### Step 3: scope and record sync
 
-- Run the full area, then
-  `cargo run -p zip-conformance -- compare --expectations tests/zip-expectations/wpt.mixed-content.expectations --results target/wpt.mixed-content.results --complete`.
+- Run the affected scopes (`tests/tools/run-subdir.sh mixed-content/` and
+  `tests/tools/run-subdir.sh mixed-content/tentative`), then compare each alone
+  with `zip-conformance compare --scope SCOPE --complete`.
 - Delete the two `fail` lines from
   `tests/zip-expectations/wpt.mixed-content.expectations` when they pass.
 - Run `tests/tools/conformance-pages.py` to regenerate

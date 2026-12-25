@@ -70,10 +70,8 @@ No behavior change. Only confirm the baseline.
 
 - Run `tests/tools/run-subdir.sh --list accessibility`, then
   `tests/tools/run-subdir.sh accessibility/` and
-  `tests/tools/run-subdir.sh accessibility/crashtests`, then the whole area
-  (`cargo run -p zip-wpt-harness -- accessibility --out
-  target/wpt.accessibility.results --details` plus
-  `zip-conformance compare --complete`).
+  `tests/tools/run-subdir.sh accessibility/crashtests`; each scope compares
+  alone with `--scope --complete`, with no whole-area run.
 - Record the skip reason of each crashtest family in
   `tests/zip-expectations/wpt.accessibility.expectations` only if it is not
   the `not a testharness test` reason; keep the `fail` line for
@@ -141,8 +139,8 @@ This is the larger step: 59 documents the harness never loads.
   outcomes, regenerate `docs/conformance/accessibility.md` and the global
   table, and add one paragraph to `docs/conformance/gaps.md` that says what a
   crashtest pass does and does not prove.
-- Gate: `zip-conformance compare --complete` is green for the whole area,
-  every crashtest has a real outcome line, and no upstream file was edited.
+- Gate: every scope compares green with `--scope --complete`, every crashtest
+  has a real outcome line, and no upstream file was edited.
 
 ## Phase 3: write down the boundary with the AAM areas
 
@@ -335,7 +333,7 @@ element -> { role, name, description, properties, nodeId, children }.
 3. Record in `gaps.md` that this is a DOM-derived summary in the harness, not an
    engine accessible tree, and that it is not exposed to pages.
 
-Gates: the three scopes above, then `wai-aria/` whole area.
+Gates: the three scopes above, then the `wai-aria/` scopes one at a time.
 
 #### Phase 4: ARIA IDL reflection in `zip-js`
 
@@ -364,7 +362,7 @@ fast suites.
    (an honest answer for the crash page, not a stub), or the file keeps its
    recorded failure with the Chromium-only reason. Do not fake the command.
 
-Gate: `accessibility/crashtests` scope and the whole `accessibility/` area.
+Gate: the `accessibility/crashtests` and `accessibility/` scopes.
 
 #### Phase 6: close the record
 
@@ -402,7 +400,8 @@ Gate: `accessibility/crashtests` scope and the whole `accessibility/` area.
   visibility or generated-content rule is missing in the engine, fix the cause or
   record the gap; do not approximate it in the bridge silently.
 - **Scope budget.** Do not run the whole WPT suite locally per step. Use the
-  subfolder scope, the two fast suites, and CI on a branch for a whole area.
+  subfolder scopes, the two fast suites, and CI on a branch for the same
+  scopes.
 - **Manual files stay manual.** Reaching 100 % never includes the 606 manual
   files (and the 10 `arianotify` ones). Any claim of "100 %" must say
   "100 % of automated files".

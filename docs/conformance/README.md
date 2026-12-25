@@ -51,7 +51,6 @@ One page per root WPT directory, with its totals and its per-subfolder table:
 | `zip-wpt-harness` | Runs the `testharness.js` cases over loopback HTTP and HTTPS; `--list` lists the scopes of one zone |
 | `zip-wpt-reftest` | Renders and compares the reftests, and records the reason of every skip |
 | `tests/tools/run-subdir.sh` | Runs one scope with every runner that owns it, then compares with `--scope --complete` |
-| `tests/tools/merge-scoped.sh` | Merges the scope results of one area per runner and compares the whole area with `--complete` |
 
 ## The suite parts
 
@@ -63,4 +62,4 @@ One page per root WPT directory, with its totals and its per-subfolder table:
 
 ## The expectation files
 
-`tests/zip-expectations/` holds one file per suite runner (for example `wpt.html.expectations`, `wpt.css.expectations`, `wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run compares against the file owned by its runner with `--scope SCOPE --complete`; a full area run merges the scope results with `zip-conformance merge` and compares with `--complete`. The format is in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md).
+`tests/zip-expectations/` holds one file per suite runner (for example `wpt.html.expectations`, `wpt.css.expectations`, `wpt.reftest.expectations` and `wpt.<area>.expectations`). A scope run compares against the file owned by its runner with `--scope SCOPE --complete`. CI runs one shard per subfolder scope and never merges them into a full area run. The format is in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md).

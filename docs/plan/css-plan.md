@@ -4,8 +4,8 @@ This plan continues the CSS work with one person and small steps, like
 [`svg-plan.md`](svg-plan.md). It covers both `css/` rows of the record: the
 `css/` reftests through `zip-wpt-reftest` and the `css/` testharness files
 through `zip-wpt-harness css`. The goal is zero remaining files in both rows:
-no fail, no skip and no not-run file. The gate is a full run of each row that
-compares green with `--complete`.
+no fail, no skip and no not-run file. The gate is every subfolder scope of
+each row comparing green with `--scope --complete`; there is no full-area run.
 
 Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
 
@@ -90,14 +90,14 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
 
 ## Step 0: baseline and queue (already done)
 
-The tree is clean and the baseline is current at pin `3d7a5a5`: the full
-reftest and testharness comparisons are green against their expectation
-files. Start directly at the first work step below. Take a fresh baseline
-only when the pin moves or a wide change makes the queue stale: rebuild the
-release runners in `target/release`, run both full scopes with `--jobs 4`,
-compare with `--complete`, and rewrite the working queue under
-`target/css-queue/` (not committed), grouping every remaining file by
-directory and naming one shared cause per group.
+The tree is clean and the baseline is current at pin `3d7a5a5`: the reftest and
+testharness scope comparisons are green against their expectation files. Start
+directly at the first work step below. Take fresh scope baselines only when
+the pin moves or a wide change makes the queue stale: rebuild the release
+runners in `target/release`, run the affected subfolder scopes with
+`--jobs 4`, compare each with `--scope SCOPE --complete`, and rewrite the
+working queue under `target/css-queue/` (not committed), grouping every
+remaining file by directory and naming one shared cause per group.
 
 Reftests run only in CI, never locally. CI uses
 `tests/tools/wpt-reftest/smoke.txt` as the fast gate for every layout or print
@@ -118,7 +118,7 @@ change; do not run it locally.
    `zip-layout`, `zip-paint`, `zip-js`, `zip-engine`, or a runner in
    `tests/tools`).
 4. Rebuild release, run the harness directory, and check the reftests and the
-   smoke set in CI. Run the full affected row when the change is wide.
+   smoke set in CI. Run the affected subfolder scopes when the change is wide.
 5. Run the checks: `cargo fmt --all -- --check`,
    `cargo clippy --workspace --all-targets -- -D warnings`,
    `cargo test --workspace`, `cargo run -p zip-conformance -- check`, the
@@ -348,17 +348,17 @@ remaining part of each item.
     align abspos geometry, CSSOM/CSS values, selectors, and Typed OM.
 
 Then the rest of the Phase 2 order, and the testharness row in its own order
-(Phase 3). Take the next steps from the queue after each full run. The queue
-for the 2026-12-23 pin is in the expectation files:
+(Phase 3). Take the next steps from the queue after the affected scope runs.
+The queue for the 2026-12-23 pin is in the expectation files:
 `tests/zip-expectations/wpt.reftest.expectations` and
 `tests/zip-expectations/wpt.css.expectations`. Rebuild the working queue
-(`target/css-queue/queue.md`, not committed) after a full run that moves a
+(`target/css-queue/queue.md`, not committed) after scope runs that move a
 large cluster or after a pin move.
 
 ## Done when
 
 - Both `css/` rows of the record have zero fail, zero skip and zero not-run
-  files, and both full runs compare green with `--complete`.
+  files, and every subfolder scope compares green with `--scope --complete`.
 - `wpt.reftest.expectations` and `wpt.css.expectations` hold no `css/` line
   left for work, and the skip reasons that remain are documented limits only.
 - `cargo fmt --all -- --check`,
@@ -376,11 +376,11 @@ large cluster or after a pin move.
   regression; record it.
 - **Some cases need a missing subsystem.** Do not hide a skip or edit a case.
   Open a feature track and keep the record honest.
-- **The full harness run is long.** Run filtered directories while iterating
-  and the full rows only at phase boundaries.
+- **The whole-area run is long.** Run only the affected subfolder scopes
+  while iterating.
 - **Another agent may edit the same files.** Check `git status` first, keep
   one writer per file, and never discard uncommitted work.
-- **A pin move resets the baseline.** Take a new full run and a new queue.
+- **A pin move resets the baseline.** Take new scope runs and a new queue.
 
 ---
 
@@ -465,15 +465,16 @@ These files have one writer only:
 | `tests/tools/**` | `runtime-harness` |
 
 The integration agent does not write engine code. It resolves merge order,
-runs full gates, and updates the record from the final run.
+runs the scope gates, and updates the record from those runs.
 
 ### Phases
 
 #### Phase 0: baseline and queue (one integration agent)
 
-1. Take one fresh full reftest run and one fresh full testharness run with
+1. Take fresh runs of the affected reftest scopes and testharness scopes with
    `--jobs` and per-case details.
-2. Compare both runs with their expectation files using `--complete`.
+2. Compare each scope run with its expectation file using `--scope SCOPE
+   --complete`.
 3. Group every remaining case by lane, then by directory, then by first
    difference or first failed test. Use `--fail-causes` for reftests and
    `--details` or `--failures` for the harness.
@@ -585,27 +586,23 @@ ownership table; the lead lane asks owners for the layout, paint or script part.
 - Update `tests/zip-expectations/`, `docs/conformance/README.md` and the log in
   `docs/first-paint-log.md` in the same integration change.
 - Close the plan only when both CSS coverage rows have no remaining files and
-  the full comparisons pass with `--complete`.
+  every subfolder scope passes with `--scope --complete`.
 
 ### Commands
 
 Build the runners in release mode first. The debug runner is about 50 times
-slower on cases that wait for a test timeout, so a full baseline takes hours
-instead of minutes:
+slower on cases that wait for a test timeout, so a scope run takes minutes
+instead of seconds:
 
 ```sh
 cargo build --release -p zip-wpt-reftest -p zip-wpt-harness -p zip-conformance
 ```
 
-Baseline and final gates (the reftest part is CI only, never local):
+Scope gates (the reftest part is CI only, never local):
 
 ```sh
-./target/release/zip-wpt-harness css --jobs 4 \
-  --out target/css-full/wpt.css.results --details \
-  2>target/css-full/css-harness.log
-./target/release/zip-conformance compare \
-  --expectations tests/zip-expectations/wpt.css.expectations \
-  --results target/css-full/wpt.css.results --complete
+# One subfolder scope at a time, with a scoped comparison.
+tests/tools/run-subdir.sh css/css-grid
 ```
 
 Reftest gate (CI only, never local): CI runs the focused reftest directory
@@ -623,7 +620,7 @@ Worker gate for one harness directory:
 ```
 
 Do not use `--complete` on a filtered result. It fails when a result is missing.
-The full baseline and final gate use `--complete`.
+A scope gate uses `--scope SCOPE --complete`.
 
 Rebuild the release binaries after an engine change before a runner gate;
 `cargo run` builds the debug binary, which is correct but much slower.
@@ -665,13 +662,9 @@ the integration agent if the fix needs a file outside your lane.
 - **Some CSS tests need a missing browser subsystem.** Do not mark them done by
   editing the case or by hiding the skip. Open a feature track and keep the
   record honest.
-- **The full run is expensive.** Run focused directories while iterating, the
-  smoke set on every merge, and the full CSS scope only at phase boundaries.
-  On the current tree the full reftest baseline takes about 11 minutes at 4
-  jobs, and the full harness baseline can take hours at 9 jobs: cases that
-  earlier stopped at a script error now run every test to the quiet-turn
-  limit. Start the harness baseline in the background, from a release build,
-  and do not start Wave 1 until it finishes.
+- **The whole-area run is expensive.** Run only the affected subfolder scopes
+  while iterating, with the smoke set on every merge, and use CI for the
+  reftest scopes.
 
 ---
 
@@ -685,7 +678,8 @@ The multi-agent plan to fix all remaining CSS cases is above.
 
 ### Where CSS stands
 
-From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
+From the runs of 2026-12-17 at pin `3d7a5a5`, the last recorded `css/` reftest
+run:
 
 - 18,990 case files: 5,668 pass, 9,858 fail, 3,464 skip. 29.8 % pass.
 - The 9,858 failures are concentrated. The top 20 directories hold about 6,900
@@ -703,8 +697,8 @@ From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
 
 1. **The run is serial.** `run_suite` in `zip-wpt-reftest` walks the files one
    by one. `--jobs` only splits the Chromium pass of `--verify-passes` and the
-   downloads of `--fail-causes`. One full `css/` run is a long wait, so each
-   change gets few runs, and each run covers too much.
+   downloads of `--fail-causes`. A run over the whole `css/` area is a long
+   wait, so each change gets few runs, and each run covers too much.
 2. **Work is picked by property, not by failure cluster.** A lot often fixes
    two or three pages in a directory and moves a few in others. `css-text`
    took many lots to move from 185 to 644 passes. The failures left in the big
@@ -738,7 +732,7 @@ Reftests run only in CI, never locally.
    Measured on 2026-12-18 at pin `3d7a5a5`: `css/css-grid` (1,835 files) fell
    from 52.5 s with `--jobs 1` to 16.1 s with 10 workers, and its results file
    is byte-identical to the serial run. `css/css-color` fell from 1.7 s to
-   0.5 s, also identical. The full `css/` run took 6 min 28 s with 10 workers
+   0.5 s, also identical. The recorded `css/` run took 6 min 28 s with 10 workers
    under shared machine load. That run found 26,600 case files, because the
    current tree also runs the `CSS2` `.xht` pages (6,312 files in `CSS2`); the
    18,990 count above is from the older scope.
@@ -749,14 +743,14 @@ Reftests run only in CI, never locally.
    lists 300 fixed cases across the 15 largest `css/` directories (104 pass,
    173 fail, 23 skip at the pin). `zip-wpt-reftest --cases FILE` runs an
    explicit case list. The 300-case smoke gate takes 8.1 s with 10 workers and
-   matched the full run on every case. Run the full `css/` only at the end of
-   a phase, in CI.
+   matched the recorded full run on every case. Run only the affected `css/`
+   subfolder scopes; the whole area never runs.
 4. **Parallel agents on separate files.** Split independent causes across
    subagents (the rules in `AGENTS.md` already allow this), one crate and one
    file area each. Merge only after the directory runs of each agent.
 
-Gate: one full `css/` run finishes in a time that allows several runs a day on
-the development machine, and one directory run finishes in under a minute.
+Gate: one subfolder scope run finishes in under a minute, and the recorded
+`css/` run stays fast enough for several runs a day on the development machine.
 
 #### Phase 2: unlock the skips that hide the most cases
 

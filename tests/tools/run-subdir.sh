@@ -13,9 +13,9 @@
 # restricted to the scope with `compare --scope`, and `--complete` makes every
 # expectation of the scope count. Results go to
 # target/wpt.<scope-slug>.results, where the scope slug joins path parts with
-# `.` (for example `html.canvas`). Use tests/tools/merge-scoped.sh AREA DIR to
-# merge the scopes of one area and compare the whole area with --complete.
-# Extra options go to the harness, such as `--jobs 4` or `--timeout 60`.
+# `.` (for example `html.canvas`). Each scope result is compared alone; there
+# is no whole-area merge. Extra options go to the harness, such as `--jobs 4`
+# or `--timeout 60`.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)

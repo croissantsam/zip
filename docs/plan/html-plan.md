@@ -9,10 +9,10 @@ edited, and the numbers come from a run.
 
 Measured from `wpt.html.expectations` on 2026-12-18:
 
-1. **One full run takes about 80 minutes.** The listed test time is 4,745 s and
-the harness runs one file at a time. 852 files wait out the 20 s timeout. The
-plan asks for a full run at the end of every step, so most of a session is wait
-time.
+1. **One whole-area run would take about 80 minutes.** The listed test time is
+4,745 s and the harness runs one file at a time. 852 files wait out the 20 s
+timeout. This plan runs only the affected subfolder scopes; there is no
+full-area run.
 2. **The big failures are not in this plan.** `html/` has 3,565 fail lines. Of
 them 409 are `canvas/`, 298 are `media-elements`, 107 are `editing/dnd` and 250
 are `browsers/browsing-the-web`; they need a canvas rasterizer, a media stack or
@@ -23,8 +23,8 @@ done one file at a time, so a shared cause was fixed many times.
 4. **There is no triage list.** The expectation file holds counts, not causes.
 Each session runs `--failures` and finds the causes again.
 5. **Work is serial and bookkeeping is manual.** One session, one crate at a
-time, and every full run is followed by hand edits to the expectations and the
-two tables.
+time, and every scope run is followed by hand edits to the expectations and
+the record.
 
 ## The faster loop
 
@@ -41,10 +41,10 @@ Do these before the next workstream step:
    Report the in-plan remaining number so progress is visible.
 4. **Parallel workstreams with agents.** One agent per workstream, each in its
    own files: forms, elements/focus, resource loads. One integration session owns
-   the full runs, the expectations and the tables. No two agents edit one file.
+   the scope runs, the expectations and the tables. No two agents edit one file.
 5. **Batch, then verify once.** Finish 3 to 5 independent fixes in a workstream,
-check each with a filtered run, then do one full run and one record update.
-Never run the full area per single fix.
+check each with a filtered run, then rerun the affected subfolder scopes and
+update the record. Never run the full area.
 6. **Script the record update. Done.** `zip-conformance update` rewrites one
    expectation file from a results file and keeps existing reasons;
    `zip-conformance baseline` writes a new one.
@@ -99,7 +99,7 @@ target/debug/zip-wpt-harness html --out target/wpt.html.inplan.results \
 
 The run records 1,023 failed files. The other 135 already pass in the working
 number so progress is visible; the working tree of that date held uncommitted
-changes in `zip-js`, `zip-dom` and `zip-layout`, so a full run after a clean
+changes in `zip-js`, `zip-dom` and `zip-layout`, so a scope run after a clean
 commit can move those files. The log is `target/wpt.html.inplan.log`; it is not
 kept. The table groups files by
 directory and gives the most common cause: `mismatch` is a failed assertion,
@@ -457,14 +457,11 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 4. Fix the cause in the crate that owns it. A parser change goes in
    `third-party/html5lib-parser`, suite first, and is committed in the brick.
    A `dom-tree` change follows the same rule.
-5. Run each filtered group again. When the batch is green, run the whole area
-   (`html`) once and compare with the expectation file:
+5. Run each filtered group again. When the batch is green, rerun each affected
+   subfolder scope and compare it alone with `--scope SCOPE --complete`:
 
    ```sh
-   cargo run -p zip-wpt-harness -- html --out target/wpt.html.results --details
-   cargo run -p zip-conformance -- compare \
-     --expectations tests/zip-expectations/wpt.html.expectations \
-     --results target/wpt.html.results --complete
+   tests/tools/run-subdir.sh html/semantics
    ```
 
 6. Write the record in the same change: remove the entries that now pass, add
@@ -483,7 +480,7 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
   a subsystem named above; each of those carries a fail line whose reason names
   the missing subsystem.
 - Steps 1–8 each show their gate passing in `wpt.html.expectations` and the
-  counts in `conformance/README.md` come from the last full run.
+  counts in `conformance/README.md` come from the recorded scope runs.
 - No upstream case is edited, the parser suite stays green in its brick, and
   the workspace checks pass.
 
@@ -578,9 +575,9 @@ missing.
 - Phase I: `browsers/` keeps only files that need WebDriver or a second
   process, each with a precise reason.
 - Phase J: every remaining skip line names the runner capability it waits for.
-- End: one full `html` run, `compare --complete` green, the counts in
-  `docs/conformance/README.md` from that run, and every remaining file a skip
-  with a reason that names a subsystem.
+- End: every `html` subfolder scope compares green with `--scope SCOPE
+  --complete`, the counts in `docs/conformance/README.md` come from those runs,
+  and every remaining file is a skip with a reason that names a subsystem.
 
 ---
 
@@ -604,11 +601,11 @@ The goal is the `html/` row of [`conformance/README.md`](../conformance/README.m
   green in its own `cargo test`.
 - Every expectation line that stays carries a reason and an owner.
 - The counts in `docs/conformance/html.md` and `docs/conformance/README.md`
-  come from the last full `html` run.
+  come from the recorded `html` run.
 
 ### Where HTML stands
 
-From the record of 2026-12-23 and the full run of 2026-12-22 at pin `3d7a5a5`
+From the record of 2026-12-23 and the recorded run of 2026-12-22 at pin `3d7a5a5`
 (`docs/conformance/html.md`):
 
 - 8,949 in-scope files: **3,714 pass (41.5 %), 3,269 fail, 1,966 skip**.
@@ -653,8 +650,8 @@ loader in `zip-js/src/connection/`.
 
 1. **One cause per batch.** A batch picks 3 to 5 files that fail for the same
    reason, reproduces them with `--filter`, fixes the cause in the owning crate,
-   and reruns the filter. A full `html` run happens once per 3 to 5 batches,
-   not per fix.
+   and reruns the filter. The affected subfolder scopes rerun once per 3 to 5
+   batches, not per fix; the whole area never runs.
 2. **Fix the shared blocker before the directory.** `testdriver` and the
    script/document lifecycle unlock files in every other wave, so they run
    first and in parallel.
@@ -889,7 +886,7 @@ Wave 8 (canvas)      ||  Wave 9 (media)     || Wave 10 (workers/reftests)
 Wave 11 (new APIs)
 ```
 
-One integration session owns full runs, the expectation file and the
+One integration session owns scope runs, the expectation file and the
 conformance pages. Each worker owns its files and its crates; no two workers
 edit the same file.
 
@@ -912,15 +909,15 @@ edit the same file.
 
 For each batch: pick 3 to 5 files with one cause, run
 `cargo run -p zip-wpt-harness -- html --filter <part> --out target/wpt.one.results --details --failures`,
-fix the cause, rerun, then after the fourth or fifth batch run the whole area
-once, compare with `--complete`, and update the expectation file and pages from
-that run.
+fix the cause, rerun, then after the fourth or fifth batch rerun the affected
+subfolder scopes, compare each with `--scope --complete`, and update the
+expectation file and pages from those runs.
 
 ### Risks and limits
 
-- **A full `html` run takes about 80 minutes.** Use filtered runs for every
-  batch and one full run per batch group; use `--jobs` and the short limits
-  for known timeouts.
+- **A whole-area run would take about 80 minutes.** Run only the affected
+  subfolder scopes with `--jobs` and the short limits for known timeouts; never
+  run the whole area.
 - **Manual tests cannot pass.** The 96 manual files stay skips; reaching
   "100 %" means no fail and no unexplained skip, not counting a skip as a pass.
 - **Out-of-scope work is large.** Media, canvas, workers and cross-origin

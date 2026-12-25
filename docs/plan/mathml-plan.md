@@ -311,7 +311,7 @@ Now make the engine paint MathML boxes so the reftest half of the score moves.
   `--chromium auto` on a sample (fractions, scripts, operators, tables,
   radicals, css-styling) so a pass is not two equally wrong paints.
 
-Gate: run the whole reftest scope by directory:
+Gate: run the reftest subfolder scopes:
 `relations/css-styling/` (incl. `floats`, `out-of-flow`,
 `padding-border-margin`, `writing-mode`), `relations/html5-tree/`,
 `relations/text-and-math/`, `presentation-markup/direction/`,
@@ -337,13 +337,13 @@ and after its supporting change.
 
 | Step | Gate (run before and after) | Result |
 |---|---|---|
-| 0. Baseline and scope | both full mathml runs, compare | one owning runner per file, real counts, record and AGENTS updated |
+| 0. Baseline and scope | mathml scope runs, scoped compares | one owning runner per file, real counts, record and AGENTS updated |
 | 1. Fonts and MathML DOM | idlharness, html5-tree testharness, font probes | `loadAllFonts` works; `MathMLElement`/anchor interfaces exist |
 | 2. CSS and attributes | css-styling testharness, simple html5-tree reftests | computed values and attribute mapping match Core |
 | 3. Box layout | presentation-markup testharness by directory | `getBoundingClientRect` answers math boxes; feature detection true |
 | 4. Operators | operators/ by family | spacing, largeop, stretchy, accents and limits pass |
 | 5. Paint and reftests | reftests by directory, Chromium sample | all 283 reftests pass whole |
-| 6. Convergence | both full runs, record | 500 of 500 pass, 100 % |
+| 6. Convergence | scope runs, record | 500 of 500 pass, 100 % |
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then the touched crate's checks (`cargo fmt --check`,

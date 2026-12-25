@@ -9,9 +9,9 @@ Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance 
 ## By subfolder
 
 <details>
-<summary>12 scopes (from the last full area run)</summary>
+<summary>12 scopes (from the last area run)</summary>
 
-From `target/wpt.navigation-api.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
+From the recorded area results. Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results credit every file the runner saw, support files included, so the total can differ from the score above.
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|

@@ -141,7 +141,7 @@ transport must be composable without changing its page contract.
 | 1. API surface | `webrtc-ice/` (31 tests), `idlharness` smoke | WebIDL metadata and server validation in place |
 | 2. Connectivity core | ICE transport cases in `webrtc/`, timing measurement | timers, IPv6, role conflict, `failed` state |
 | 3. Reuse in `webrtc/` | `webrtc/` owned cases | transport composed under `RTCPeerConnection` |
-| 4. Convergence | full `webrtc-ice/` run and workspace checks | record matches a real run |
+| 4. Convergence | `webrtc-ice/` scope run and workspace checks | record matches a real run |
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then `cargo fmt --check` and

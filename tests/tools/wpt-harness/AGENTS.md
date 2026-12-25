@@ -341,17 +341,16 @@ runs promise jobs between steps and page network work advances.
 - `--shards N --shard K` splits a run into shards that keep every directory
   whole: a directory and its subdirectories go to one shard, the largest
   directory first to the lightest shard, so the shards hold about the same
-  number of files. The shards are disjoint and cover every candidate; merge
-  their results files with `zip-conformance merge` for a full compare. A shard
+  number of files. The shards are disjoint and cover every candidate. A shard
   with no directory writes a results file with no outcome.
 - A file listed in `src/short-limits.txt` waits on a capability the harness
   lacks (a worker, a popup, a second origin, the top layer, layout) and never
-  settles. It is stopped after 5 seconds instead of the run limit, so a full
-  area run does not spend the file limit on it. The entries match the `fail`
+  settles. It is stopped after 5 seconds instead of the run limit, so a scope
+  run does not spend the file limit on it. The entries match the `fail`
   lines of the expectation file whose reason names that capability; remove an
   entry when the capability arrives.
 - The console log of a page prints only when it is not empty; an empty log
-  prints nothing, so a full run does not write a line on every event-loop turn.
+  prints nothing, so a scope run does not write a line on every event-loop turn.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
   A `promise_test` can therefore make progress between steps. A test that waits
   for a page API the engine lacks still times out.
@@ -434,16 +433,16 @@ runs promise jobs between steps and page network work advances.
   `tests/wpt/tools/webtransport/requirements.txt`. `ZIP_WEBTRANSPORT_PYTHON`
   names the interpreter with that package. `tests/tools/webtransport-python.sh`
   builds the pinned environment under `target/webtransport-venv` and prints its
-  interpreter path; `run-longtail.sh`, `run-subdir.sh` and the CI long-tail job
-  use it for the `webtransport` area. Without the variable the harness tries
+  interpreter path; `run-subdir.sh` and the CI long-tail job use it for the
+  `webtransport` area. Without the variable the harness tries
   `python3`, and a missing server leaves the network cases waiting.
 
 ## Reporting discipline
 
 - Track passed, failed, skipped and timed-out files separately. Never count a
   skipped or unexecuted file as passed.
-- Run the smallest filtered case first, then the affected area before a commit;
-  full area runs and the full suite run in CI or nightly.
+- Run the smallest filtered case first, then the affected scope before a commit;
+  every subfolder scope runs in CI.
 - Never edit a test or an expectation just to hide a harness bug. Investigate
   every unexpected failure and every new time-out.
 - Preserve reproducible results by recording the filter, revision, jobs and
@@ -500,21 +499,18 @@ runs promise jobs between steps and page network work advances.
 ```sh
 cargo test -p zip-wpt-harness
 cargo clippy -p zip-wpt-harness --all-targets -- -D warnings
-cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
-cargo run -p zip-wpt-harness -- dom --failures
+cargo run -p zip-wpt-harness -- dom/nodes --out target/wpt.dom.nodes.harness.results --details
+cargo run -p zip-wpt-harness -- dom/nodes --failures
 
 # One scope, the list of scopes, and one group with filters.
-cargo run -p zip-wpt-harness -- html/canvas --out target/wpt.html-canvas.results
+cargo run -p zip-wpt-harness -- html/canvas --out target/wpt.html.canvas.harness.results
 cargo run -p zip-wpt-harness -- --list html
 cargo run -p zip-wpt-harness -- html --filter html/semantics/forms \
   --filter html/semantics/document-metadata --timeout 20
 
 # Run with fewer or more worker threads.
-cargo run -p zip-wpt-harness -- html --jobs 8 --out target/wpt.html.results
-
-# Run one shard of a directory-balanced split, and merge the shards.
-cargo run -p zip-wpt-harness -- html --shards 12 --shard 0 --out target/wpt.html.0.results
-cargo run -p zip-conformance -- merge --out target/wpt.html.results target/wpt.html.*.results
+cargo run -p zip-wpt-harness -- html/semantics --jobs 8 \
+  --out target/wpt.html.semantics.harness.results
 
 # Serve the checkout and read one resource with curl, before a case uses it.
 cargo run -p zip-wpt-harness -- --serve

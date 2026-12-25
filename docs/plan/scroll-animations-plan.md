@@ -163,13 +163,13 @@ What the area needs that Zip does not have anywhere yet:
 
 No engine code. The probes above show the mechanics work.
 
-- Run the whole area and keep the results:
-  `tests/tools/baseline-areas.sh scroll-animations` writes
-  `tests/zip-expectations/wpt.scroll-animations.expectations` with owner
+- Run each subfolder scope and keep the results:
+  `tests/tools/run-subdir.sh --list scroll-animations`, then
+  `tests/tools/run-subdir.sh SCOPE` for each scope. The expectation file
+  `tests/zip-expectations/wpt.scroll-animations.expectations` carries owner
   `@wpt.scroll-animations`. Files that await a timeline promise nothing
-  settles take the harness timeout path; run per directory with
-  `--filter` if the full run is slow, and record the wall time in the
-  report.
+  settles take the harness timeout path; run per directory with `--filter` if
+  a scope run is slow, and record the wall time in the report.
 - Add the commands beside the other areas: the loop in the root
   `AGENTS.md`, the reproduce block and the suite table in
   [`conformance/README.md`](../conformance/README.md), and the
@@ -461,8 +461,8 @@ and define the scrolling accessors unconditionally. The lazy geometry list in
 `parse()`, the `percent` unit name, angle/time unit factories and the removal
 of the canvas `CSS.deg`/`CSS.percent` stubs complete the typed-value half.
 Checked on `css/cssom-view/scrollLeftTop.html` (fully passing),
-`client-props-root.html` (passing) and the full `scroll-animations` run
-(compare green, counts unchanged at 4 pass).
+`client-props-root.html` (passing) and the recorded `scroll-animations` scope
+runs (compare green, counts unchanged at 4 pass).
 
 Still open in phase 1, to pick up with the cases that need them: `offsetWidth`
 and `offsetLeft` read transformed border boxes rather than offset parents, and
@@ -492,8 +492,8 @@ from the real run.
 Every step keeps the same ritual as the other areas: the filtered run
 before the change is the failing test (§16), then `cargo fmt --check`
 and `cargo clippy -p zip-js --all-targets -- -D warnings` (plus the
-touched crate), a full `scroll-animations` compare, and the expectation
-file, the record in [`conformance/README.md`](../conformance/README.md)
+touched crate), the affected `scroll-animations` scope compares, and the
+expectation file, the record in [`conformance/README.md`](../conformance/README.md)
 and the invariants in `zip-js/AGENTS.md` updated in the same change.
 The two fast suites (`url/`, html5lib) stay green before every commit.
 

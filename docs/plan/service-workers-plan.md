@@ -433,9 +433,10 @@ dependency file before and after its supporting change.
 
 ## Phase 6: convergence to 100 %
 
-- Run the whole area, take counts from that run, remove every passing line from
-  `wpt.service-workers.expectations`, and keep only lines whose reason names a
-  concrete missing behavior. The target is no `fail` and no `skip` line for
+- Run each `service-workers/` scope with `tests/tools/run-subdir.sh SCOPE` and
+  compare each alone with `--scope --complete`; take counts from those scope
+  runs, remove every passing line from `wpt.service-workers.expectations`, and
+  keep only lines whose reason names a concrete missing behavior. The target is no `fail` and no `skip` line for
   `service-workers/` in scope.
 - Update the `service-workers/` row and the totals in
   [`conformance/README.md`](../conformance/README.md) from the final runs; name the
@@ -449,13 +450,13 @@ dependency file before and after its supporting change.
 
 | Step | Gate (run before and after) | Result |
 |---|---|---|
-| 0. Fresh baseline, harness | full `service-workers` run, compare | real counts, worker test result import, `.sub` and worker-only `.any.js` classified |
+| 0. Fresh baseline, harness | `service-workers/` scope run, scoped compare | real counts, worker test result import, `.sub` and worker-only `.any.js` classified |
 | 1. Cache Storage | `--filter cache-storage` per family | `caches`/`Cache` pass in window and worker; store exists |
 | 2. IDL, registration, lifecycle | idlharness, registration/ready/update/global scope files | worker registers, installs, activates, updates, unregisters |
 | 3. Clients and messaging | clients-*, postmessage*, controller-on-* | client table, claims, ports and messages work |
 | 4. Fetch interception | fetch-event*, fetch-request*, claim-*, navigation-preload | controlled requests are answered by the worker |
 | 5. Static routing and tail | static-router, partitioned, remaining files | every file passes or names its missing API |
-| 6. Convergence | full run, record | 278 of 278 pass, 100 % |
+| 6. Convergence | scope runs, record | 278 of 278 pass, 100 % |
 
 Every step keeps the same ritual: the filtered run before the change is the
 failing test (§16), then the touched crate's checks (`cargo fmt --check`,

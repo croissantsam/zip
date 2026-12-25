@@ -185,16 +185,15 @@ rule is re-run and either passes or gets a fresh expectation line.
   backing-store rules on the page side.
 - `legacy-callback-interface-object` and `legacy-factor-function-subclass`.
 - `no-regexp-special-casing`.
-- Re-run the whole `webidl/` area and the `dom/` files with shared bindings.
+- Re-run the `webidl/` subfolder scopes and the `dom/` files with shared bindings.
 - **Exit:** `webidl/` has 28 of 28 files passing and the expectation file is
   empty of real failures.
 
 ### Phase 6 — Convergence and record
 
-- Run `tests/tools/run-subdir.sh js` and `tests/tools/run-subdir.sh webidl`
-  (full areas), then regenerate the pages with
-  `tests/tools/conformance-pages.py` and compare against the expectation
-  files with `--complete`.
+- Run the affected subfolder scopes of `js` and `webidl` with
+  `tests/tools/run-subdir.sh SCOPE`, compare each with `--scope SCOPE --complete`,
+  then regenerate the pages with `tests/tools/conformance-pages.py`.
 - Check the `dom/` regression subset for the binding changes (events, nodes,
   named access) and update its expectation file only from the run.
 - Update `zip-js/AGENTS.md` and its topic files for every invariant changed.
@@ -220,7 +219,7 @@ rule is re-run and either passes or gets a fresh expectation line.
 | 7. Legacy platform objects | `legacy-platform-object/*`, `window-named-properties-object`, `class-string-named-properties-object`, `observable-array-*` | 8 files pass |
 | 8. Iterators, conversions, setters | `iterator-*`, `sequence-conversion`, `setter-argument`, `replaceable-setter-*`, `put-forwards` | 8 files pass |
 | 9. Small cases | `allow-resizable`, `allow-shared`, `legacy-callback-*`, `legacy-factor-*`, `no-regexp-special-casing` | 5 files pass |
-| 10. Convergence | full `js/` and `webidl/` runs, `dom/` regression subset, workspace checks | 100 %, record updated |
+| 10. Convergence | `js/` and `webidl/` scope runs, `dom/` regression subset, workspace checks | 100 %, record updated |
 
 Lanes: steps 1–3 (`js/` realm and harness) and steps 4–6 (WebIDL shared rules)
 are independent. Steps 7–8 both touch named properties and wrappers; run them
@@ -286,8 +285,8 @@ conformance pages at the end.
 - `webidl/` moves from 6 to 10 passing in-scope files: the four new passes
   are `replaceable-setter-throws-if-defineownproperty-fails`,
   `interface-object-set-receiver`, `interface-prototype-constructor-set-receiver`
-  and `legacy-callback-interface-object`. The full area run is 20 pass of 48
-  files counted by the runner (28 in the score) and 416 of 511 checks pass.
+  and `legacy-callback-interface-object`. The recorded area run is 20 pass of
+  48 files counted by the runner (28 in the score) and 416 of 511 checks pass.
 - `[Replaceable]` window attributes share `zip-js/src/shared/replaceable.ts`.
   `self`, `top`, `parent`, `length`, `origin`, `screen`, `screenX`, `screenY`,
   `screenLeft`, `screenTop`, `event` and the viewport sizes use it. The
@@ -306,7 +305,7 @@ conformance pages at the end.
 - Four more in-scope `webidl/` files pass: `DOMException-audioworklet.https.html`,
   `idlharness.any.js`, `legacy-platform-object/OwnPropertyKeys.html` and
   `legacy-platform-object/Set.html`. The score is now 14 of 28 files; the
-  full area run is 24 of 48 files and 437 of 511 checks.
+  recorded area run is 24 of 48 files and 437 of 511 checks.
 - `QuotaExceededError` exists with its `quota` and `requested` attributes and
   is exposed in the audio worklet scope with `DOMException`; the worklet port
   clone keeps both error classes. `DOMException` now has `length` 0 and named
@@ -330,8 +329,8 @@ conformance pages at the end.
   enumerable and configurable, `@@toStringTag` is `URLSearchParams Iterator`)
   over the live pair list, and `forEach` follows the live list and keeps the
   cursor when the current pair is removed.
-- Score: 18 of 28 in-scope `webidl/` files pass; the full area run is 28 of
-  48 files and 445 of 511 checks.
+- Score: 18 of 28 in-scope `webidl/` files pass; the recorded area run is 28
+  of 48 files and 445 of 511 checks.
 - Next: `constructors` (6 fails), `current-realm` (18), iterators are done,
   `window-named-properties-object` (10), `legacy-platform-object` last cases.
 
@@ -427,7 +426,7 @@ Gate: both files, then `legacy-platform-object/OwnPropertyKeys.html`,
    `rusty_v8` 158.1.0 (no `Error.prototype.stack` accessor control, no
    `HostEnsureCanAddPrivateElement` hook, no `GetIncumbentContext`). Check
    whether a newer `rusty_v8` wraps those hooks; if yes, plan the upgrade as
-   its own change with a full `js/`, `webidl/` and `dom/` run. If no, keep
+   its own change with scope runs of `js/`, `webidl/` and `dom/`. If no, keep
    them in `gaps.md` and stop spending passes on them.
 3. Weakrefs: the 9 remaining `weakrefs/*.optional.*` files need
    `TestUtils.gc` in the harness page so `/common/gc.js` triggers a real GC,
@@ -570,7 +569,7 @@ rest: `Error.prototype.stack` accessor control
 (`DOMException-stack-accessor.any.js`), `HostEnsureCanAddPrivateElement`
 (`js/behaviours/`), `GetIncumbentContext`
 (`js/builtins/Promise-incumbent-global.sub.html`). If yes, plan the upgrade
-as its own change with a full `js/`, `webidl/` and `dom/` run. If no, keep
+as its own change with scope runs of `js/`, `webidl/` and `dom/`. If no, keep
 the lines in `gaps.md` and stop spending passes on them.
 3. Weakrefs (9 files): add the `TestUtils.gc` bridge in
 `tests/tools/wpt-harness` so `/common/gc.js` triggers a real GC instead of
@@ -646,8 +645,8 @@ table says 24 pass / 4 fail; fix that from a fresh run first.
      `rusty_v8` 158.1.0; if one exists, set it in the realm flags and re-run
      the file;
    - a newer `rusty_v8` that wraps the proposal or the needed hooks; if yes,
-     plan the upgrade as its own change with full `js/`, `webidl/` and `dom/`
-     runs;
+     plan the upgrade as its own change with scope runs of `js/`, `webidl/` and
+     `dom/`;
    - if neither is possible, delete the failing checks' expectation line only
      after the file is recorded in `docs/conformance/gaps.md` with the exact
      V8 limit, so the remaining failure is an explained gap and not a silent
@@ -657,10 +656,9 @@ table says 24 pass / 4 fail; fix that from a fresh run first.
 
 ### Pass 11 — convergence and record
 
-1. Run the full areas: `tests/tools/run-subdir.sh webidl` and
-   `tests/tools/run-subdir.sh js`, then regenerate the pages with
-   `tests/tools/conformance-pages.py` and compare with `--complete` against both
-   expectation files. The score on `docs/conformance/webidl.md` must match the
+1. Run the affected subfolder scopes: `tests/tools/run-subdir.sh SCOPE` for
+   each `webidl` and `js` scope, compare each with `--scope SCOPE --complete`,
+   then regenerate the pages with `tests/tools/conformance-pages.py`. The score on `docs/conformance/webidl.md` must match the
    run (and the 23/24 inconsistency must be gone).
 2. Run the `dom/` regression subset for shared bindings (events, nodes, named
    access, cross-realm) and update only the lines the run moves.

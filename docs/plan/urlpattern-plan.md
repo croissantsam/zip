@@ -50,8 +50,8 @@ Taken from `target/wpt.urlpattern.results` and
 - There is no `idlharness` file in this pin, so the IDL descriptor shapes are
   checked only by what the data tests read.
 - `urlpattern` has no dedicated runner: it runs through
-  `tests/tools/run-longtail.sh` (`tests/tools/longtail-areas.txt`) and
-  `tests/tools/run-subdir.sh urlpattern/`.
+  `tests/tools/run-subdir.sh urlpattern/` (it is listed in
+  `tests/tools/longtail-areas.txt`).
 - The spec is the URL Pattern Standard, `https://urlpattern.spec.whatwg.org/`
   (`META.yml`).
 
@@ -187,7 +187,7 @@ No behavior change. Only honest numbers and the first failure message.
   modifier groups). Use the data file entries as the oracle; never special-case
   a test entry.
 - Gate, before and after: `urlpattern.any.js` and `urlpattern.https.any.js`
-  (370 tests each), then the whole `urlpattern` scope.
+  (370 tests each), then the `urlpattern/` scope.
 
 ## Phase 3: `compareComponent` and `hasRegExpGroups`
 
@@ -244,7 +244,7 @@ No behavior change. Only honest numbers and the first failure message.
 | 2. `test`/`exec` corpus | `urlpattern.any.js`, `urlpattern.https.any.js` | 370 tests each pass |
 | 3. Compare and `hasRegExpGroups` | `urlpattern-hasregexpgroups.any.js`, both compare files | 1/1 and 26 tests each pass |
 | 4. `ignoreCase` and detached realm | `urlpattern-generate.tentative.any.js`, `urlpattern-detached-frame-regexp.html` | 20 tests and 4/4 pass |
-| 5. Record sync | whole `urlpattern` run and compare | 2/2 documents, 0 fail lines; limits recorded |
+| 5. Record sync | `urlpattern/` scope run and scoped compare | 2/2 documents, 0 fail lines; limits recorded |
 
 Every step follows the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks

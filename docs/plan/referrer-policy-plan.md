@@ -167,9 +167,10 @@ What the probes show is missing:
 No referrer behavior yet, only honest numbers and the two harness facts the
 probes exposed.
 
-- Regenerate the baseline with a full run (`tests/tools/baseline-areas.sh
-  referrer-policy` with `FORCE=1`), record the wall time, and update the
-  `referrer-policy/` row and expectation file in the same change. The stale
+- Regenerate the baseline from the scope run (`tests/tools/run-subdir.sh
+  referrer-policy/`), compare it alone with `--scope referrer-policy/ --complete`,
+  record the wall time, and update the `referrer-policy/` row and expectation
+  file in the same change. The stale
   `0 tests` lines disappear; the probe subset already shows some passes, so
   the row moves above 0 pass without code changes.
 - Skip the 4 support files under `resources/` in discovery or do not emit
@@ -303,7 +304,7 @@ by the files that need it.
 
 | Step | Gate (run before and after) | Expectation |
 |---|---|---|
-| 0. Fresh baseline | full `referrer-policy` run, compare | green baseline, real counts, 4 in-scope skips |
+| 0. Fresh baseline | `referrer-policy/` scope run, scoped compare | green baseline, real counts, 4 in-scope skips |
 | 1. Referrer + state machine | `top.http-rp`, `top.meta`, `req.attr`, `4K*` | simple fetch/xhr/script history cases pass |
 | 2. Navigation + subresources | one `gen/*` directory per family | category 1 and category 2 agree on referrer |
 | 3. Page API reports | image, CSS directories, subresource-test | reports reach the server; referrer assertions run |
@@ -312,8 +313,8 @@ by the files that need it.
 Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks
 (`cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`,
-`cargo test` for the touched crate), a full `referrer-policy` compare, and the
-expectation file, the record in
+`cargo test` for the touched crate), the affected `referrer-policy` scope
+compares, and the expectation file, the record in
 [`conformance/README.md`](../conformance/README.md) and the invariants in the
 touched `AGENTS.md` updated in the same change. The two fast suites (`url/`,
 html5lib) stay green before every commit.

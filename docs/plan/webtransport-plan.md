@@ -43,7 +43,7 @@ State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
      `webtransport/handlers` at pin `3d7a5a5` (404).
 - Server environment: `tests/tools/webtransport-python.sh` builds the pinned
   `aioquic==1.2.0` environment under `target/webtransport-venv` and prints the
-  interpreter; `run-longtail.sh`, `run-subdir.sh` and CI set
+  interpreter; `run-subdir.sh` and CI set
   `ZIP_WEBTRANSPORT_PYTHON` for the `webtransport` area.
 - Dependent cases: CSP `connect-src` WebTransport files pass (3 files,
   8 tests). `infrastructure/server/webtransport-h3.https.sub.any.js` passes
@@ -74,10 +74,11 @@ State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
 
 ## Phase 0 — Reproducible baseline
 
-- Provision the server environment with a pinned script; run the area with
+- Provision the server environment with a pinned script; run each scope with
   `ZIP_WEBTRANSPORT_PYTHON` pointing at it, and add the same step to the CI
-  job that runs `tests/tools/run-longtail.sh`.
-- Run `tests/tools/run-longtail.sh webtransport` and compare `--complete`.
+  scope job that runs `tests/tools/run-subdir.sh SCOPE`.
+- Run each `webtransport` scope with `tests/tools/run-subdir.sh SCOPE` and
+  compare it alone with `--scope SCOPE --complete`.
 - Run the 10 failing lines with `--details` to read the first real failure of
   each group; correct the grouping above if needed.
 - **Exit:** the expectation file matches the run; CI without a local cache
@@ -179,7 +180,8 @@ State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
 
 ## Phase 7 — Convergence
 
-- Run the whole area with compare `--complete`; remove every passing line
+- Run each `webtransport` scope with `tests/tools/run-subdir.sh SCOPE` and
+  compare it alone with `--scope SCOPE --complete`; remove every passing line
   from `wpt.webtransport.expectations`.
 - Regenerate `docs/conformance/webtransport.md` with
   `tests/tools/conformance-pages.py` from the run; update the global table in
@@ -193,28 +195,28 @@ State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
   `cargo test --workspace`, the two fast suites (`url/` and html5lib), and
   confirm `tests/wpt` is unchanged.
 - Commit and push with a Conventional Commits message.
-- **Exit:** the area run is green against the expectation file, CI reproduces
-  it with the pinned server environment, and the conformance page matches
-  the run.
+- **Exit:** every scope run is green against the expectation file, CI
+  reproduces it with the pinned server environment, and the conformance page
+  matches the runs.
 
 ## Work order
 
 | Step | Gate (run before and after) | Expected gain |
 |---|---|---|
-| 0. Reproducible baseline | full `webtransport` run, CI job | exact counts, server in CI |
+| 0. Reproducible baseline | `webtransport` scope runs, CI shards | exact counts, server in CI |
 | 1. IDL and API shape | 2 idlharness files | 92 failing tests |
 | 2. Datagrams writable | `datagrams-writable` | 1 file, datagram regression |
 | 3. Keying material | `export-keying-material` | 15 tests |
 | 4. Stats | `stream-stats` | 11 tests |
 | 5. Crash and BFCache | crash file, 4 BFCache files | 1 skip + 4 timeouts |
 | 6. Dependent areas | each scope alone | CSP, allowlist, LNA, infra |
-| 7. Convergence | full run, checks, page regen | area done |
+| 7. Convergence | scope runs, checks, page regen | area done |
 
 Lanes: the `zip-net` transport parts (phases 2-4 host side, phase 6),
 the `zip-js` surface (phases 1-4), and the harness environment and crash
 runner (phases 0 and 5) touch separate files and can proceed in parallel.
 One integrator owns `wpt.webtransport.expectations` and the conformance page
-and runs the full area at the end.
+and runs the scope checks at the end.
 
 ## Risks
 

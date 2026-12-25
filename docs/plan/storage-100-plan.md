@@ -332,8 +332,8 @@ No behaviour change. Only honest numbers and the facts the phases depend on.
 - Check `git status` and do not overwrite other agents' uncommitted work.
 - Run the two scopes and compares:
   `tests/tools/run-subdir.sh webstorage/` and
-  `tests/tools/run-subdir.sh storage/` (or `run-longtail.sh webstorage
-  storage`); record the result lines and compare lines; confirm the baselines
+  `tests/tools/run-subdir.sh storage/`; record the result lines and compare
+  lines; confirm the baselines
   above (webstorage 26 lines, 4 pass, 20 fail, 2 skip, 39 expectation lines;
   storage 29 lines, 27 fail, 2 skip, 5 scored files).
 - Run both with `--details` and list the exact first failure per file; confirm
@@ -509,9 +509,9 @@ No behaviour change. Only honest numbers and the facts the phases depend on.
 
 ## Phase 7: manual persist page, record, docs and completion
 
-- Run the full `webstorage/` and `storage/` scopes with `run-subdir.sh`
-  (or `run-longtail.sh webstorage storage`), compare with `--complete`, and
-  remove expectation lines only for files the fresh run passes. For the two
+- Run the `webstorage/` and `storage/` scopes with `run-subdir.sh`, compare
+  each with `--scope SCOPE --complete`, and remove expectation lines only for
+  files the fresh scope runs pass. For the two
   skipped `webstorage` manual pages (`storage_local-manual.html`,
   `storage_session-manual.html`), either leave a skip line whose reason names
   the manual check, or drive them honestly if the suite already expects it;
@@ -549,7 +549,7 @@ No behaviour change. Only honest numbers and the facts the phases depend on.
 | 4. `StorageManager` + permission + worker | manager, permission, idlharness, opaque and inherited files; `permissions/` probe | manager lines pass in window and worker; permission store works |
 | 5. Storage Buckets core | bucket basic/names/object/policy/opaque/detached/idlharness-worker | bucket core lines pass; Cache/IDB parts wait for step 6 |
 | 6. Usage details + minimal backing stores | estimate, caches, indexeddb, service-workers, bucket IDB quota, three partitioned files; IndexedDB/service-workers probes | usage numbers move with real writes and partition correctly |
-| 7. Record, docs and checks | full scope runs, `conformance-pages.py`, workspace checks, fast suites | area pages 100 %, expectation files header-only (or documented skips), docs and gaps updated |
+| 7. Record, docs and checks | scope runs, `conformance-pages.py`, workspace checks, fast suites | area pages 100 %, expectation files header-only (or documented skips), docs and gaps updated |
 
 Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks

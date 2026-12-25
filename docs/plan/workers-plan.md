@@ -77,8 +77,9 @@ updated, and the new numbers in the report.
 - Inspect the working tree and the uncommitted worker, harness and
   expectation changes; list what is already done versus what is still
   pending.
-- Run `tests/tools/run-longtail.sh workers` and reconcile the result with the
-  record: 10 in-scope `fail` lines and the out-of-scope `fail`/`skip` lines.
+- Run the `workers/` subfolder scopes with `tests/tools/run-subdir.sh SCOPE`
+  and reconcile the results with the record: 10 in-scope `fail` lines and the
+  out-of-scope `fail`/`skip` lines.
 - Run `--filter` with `--details` on one file per group to read the real
   error.
 - **Exit:** the expectation file matches the run; the failure groups above
@@ -141,14 +142,15 @@ updated, and the new numbers in the report.
   window report.
 - Classify worker-only `.any.js` files with a worker global wrapper.
 - Gate: one `.worker.js` file, `interfaces/WorkerGlobalScope/self.any.js`,
-  then the full `workers/` run.
+  then the affected `workers/` scope runs.
 - **Exit:** the in-scope counts stay at 232 and the skip lines for real
   worker tests are gone; out-of-scope lines that remain name a concrete
   missing behavior.
 
 ### Phase 6 — Convergence to 100 %
 
-- Run `tests/tools/run-longtail.sh workers` and take the counts from the run.
+- Run the `workers/` subfolder scopes with `tests/tools/run-subdir.sh SCOPE`
+  and take the counts from those scope runs.
 - Remove every passing line from `wpt.workers.expectations`; keep only lines
   whose reason names a concrete missing behavior or a support file outside
   the score.
@@ -166,13 +168,13 @@ updated, and the new numbers in the report.
 
 | Step | Gate (run before and after) | Result |
 |---|---|---|
-| 0. Baseline | full `workers` run, compare | confirmed 222 pass / 10 fail |
+| 0. Baseline | `workers/` scope runs, scoped compares | confirmed 222 pass / 10 fail |
 | 1. Module data URL | two cross-origin html files + module variants | 2 files pass |
 | 2. Parallelism and termination | terminate-forever, parallel, postMessage_block | 5 files pass |
 | 3. Frame history navigation | navigation/001, navigation/002 | 2 files pass |
 | 4. Partitioned cookies | shared-worker-partitioned-cookies, same-site-cookies | 1 file passes |
 | 5. Harness skips | `.worker.js`, worker-only `.any.js` | skip lines drop |
-| 6. Convergence | full run, compare, checks | 232/232 pass, 100 % |
+| 6. Convergence | scope runs, compares, checks | 232/232 pass, 100 % |
 
 Lanes: phase 1 (`zip-js/src/worker/`, `es_modules.rs`) and phase 5
 (`tests/tools/wpt-harness/`) are independent. Phases 2 and 4 touch the worker

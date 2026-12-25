@@ -74,9 +74,9 @@ Taken from `tests/zip-expectations/wpt.webhid.expectations` and
     `(type, eventInitDict)` and required dictionary members.
 - The feature name is `hid` for the policy header, the `allow` attribute and
   the default allowlist (`self`). The permission name is `hid`.
-- `webhid` runs through `tests/tools/run-longtail.sh` and
-  `tests/tools/run-subdir.sh` (`tests/tools/longtail-areas.txt`, 20 second per
-  file limit). `tests/tools/run-subdir.sh --list webhid` shows its scopes.
+- `webhid` runs through `tests/tools/run-subdir.sh` one scope at a time
+  (`tests/tools/longtail-areas.txt`, 20 second per file limit).
+  `tests/tools/run-subdir.sh --list webhid` shows its scopes.
 
 What the engine already has:
 
@@ -149,7 +149,7 @@ What the engine is missing:
    that table. Do not add a WebHID-only boolean to the engine, and do not
    build the full `document.permissionsPolicy` API unless a pinned WebHID case
    needs it. Keep the `permissions-policy/` area's expectation file and page
-   untouched unless its own full run moves; use its cases only as checks.
+   untouched unless its own scope runs move; use its cases only as checks.
 5. **Follow the allowlist rules the tests express.** Default allowlist `self`;
    `Permissions-Policy: hid=*` allows the top-level document and same-origin
    frames and delegates to cross-origin frames only through `allow="hid"`; a
@@ -174,7 +174,7 @@ What the engine is missing:
 8. **Do not touch the `permissions-policy/` record, `webusb/`, `serial/` or
    `bluetooth/` expectations.** They share the policy code and the `Worker`
    realm. Use them as regression gates, and update an area only from its own
-   full run.
+   scope runs.
 
 ## Phase 0: a fresh baseline and prerequisite check
 
@@ -345,7 +345,7 @@ Gate: `hid-allowed-by-permissions-policy.https.sub.html` and
 
 ## Phase 7: record and completion
 
-- After the full `webhid` run, the area has **3 pass, 0 fail, 0 skip, 0
+- After the recorded `webhid` runs, the area has **3 pass, 0 fail, 0 skip, 0
   remaining** (100 %), and `idlharness.https.any.js` passes whole. Remove the
   four `fail` lines from `tests/zip-expectations/wpt.webhid.expectations` and
   keep `unload-iframe.https.window.js` as a passing file in the results.
@@ -380,7 +380,7 @@ Gate: `hid-allowed-by-permissions-policy.https.sub.html` and
 | 4. `getDevices`, `requestDevice`, unload | `hid-allowed-...-attribute.https.sub.html`, `unload-iframe` | 1 scored file passes |
 | 5. Workers inside iframes | both `hid-allowed-...` header and attribute files | 2 scored files pass, 6/6 and 5/5 |
 | 6. Redirect-on-load policy | `hid-allowed-...-attribute-redirect-on-load.https.sub.html` | 3 of 3 pass, 100 % |
-| 7. Record sync and checks | whole `webhid` run, fast suites, workspace checks | 3 pass, 0 fail; gaps recorded |
+| 7. Record sync and checks | `webhid` scope runs, fast suites, workspace checks | 3 pass, 0 fail; gaps recorded |
 
 Every step follows the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the touched crate's checks
@@ -402,8 +402,8 @@ stay green before every commit.
 - **Scope creep into `permissions-policy/`.** Building the full
   `document.permissionsPolicy` API, reporting or all features is a separate
   area. Add only the parse, inheritance and query that `hid` needs, and keep
-  the `permissions-policy/` expectation file and page untouched unless its own
-  full run moves.
+  the   `permissions-policy/` expectation file and page untouched unless its own
+  scope runs move.
 - **Inventing devices or events.** `HIDDevice` has no constructor and no
   device exists. Do not create fake devices to satisfy IDL checks. Only the
   object list in `idlharness` (`navigator.hid`) is built; the commented-out

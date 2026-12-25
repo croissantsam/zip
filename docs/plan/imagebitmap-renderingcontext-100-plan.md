@@ -236,7 +236,7 @@ No behavior change. Only honest numbers and confirmed failure reasons.
 
 ## Phase 4: record, docs and checks
 
-- Run the full scope with `tests/tools/run-subdir.sh
+- Run the scope with `tests/tools/run-subdir.sh
   imagebitmap-renderingcontext/`, compare with `--complete`, and remove
   expectation lines only for files the fresh run passes. Regenerate
   `docs/conformance/imagebitmap-renderingcontext.md` with
@@ -263,7 +263,7 @@ No behavior change. Only honest numbers and confirmed failure reasons.
 | 1. ImageBitmap detach + origin-clean flag | `transferFromImageBitmap-detached`; passing null/context files; imagebitmap subsets; build | detached bitmap reads 0/0, second transfer throws, flag stored and copied |
 | 2. `createImageBitmap` size + `transferToImageBitmap` | three failing files of those groups; old passing files; build | intrinsic size follows the held bitmap; renderer transfer returns pixels then black |
 | 3. Taint propagation to `convertToBlob` | `toBlob-origin-clean-offscreen.sub.html`; origin-clean/ToBlob subsets; build | cross-origin chain rejects `SecurityError`; clean chain still works |
-| 4. Record, docs and checks | full scope compare, `conformance-pages.py`, workspace checks, fast suites | area page 14/14, expectation header-only, docs updated |
+| 4. Record, docs and checks | scoped compare, `conformance-pages.py`, workspace checks, fast suites | area page 14/14, expectation header-only, docs updated |
 
 Every step keeps the §16 ritual: the filtered failing case before the change,
 then `npm run build` in `zip-js/`, the scope run, and the expectation file,
