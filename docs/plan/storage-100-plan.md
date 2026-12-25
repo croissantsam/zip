@@ -644,5 +644,5 @@ commit.
 - Real disk persistence across browser sessions, real user prompts for
   `persist()`, adaptive disk-based quotas, or a `zip-ffi`/`zip-shell` storage
   API.
-- A new suite runner, CI job or `longtail-areas.txt` change; both areas run
-  through the existing long-tail harness.
+- A new suite runner, CI scope list or `longtail-areas.txt` change; both
+  areas run through the existing long-tail harness.

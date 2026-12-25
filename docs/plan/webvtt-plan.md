@@ -98,9 +98,11 @@ the truth before any fix.
 - Remove the 254 reftest `skip` lines from `wpt.webvtt.expectations`; keep the
   out-of-scope lines (10 non-testharness documents, `idlharness.window.js`) only
   if the harness still emits them, each with a reason naming the gap.
-- Add the WebVTT reftest CI job and note in the root `AGENTS.md` and in
-  [`conformance/reproduce.md`](../conformance/reproduce.md) that it runs only in CI, add the merge rule to
-  the record, and update `webvtt/` counts from the two runs.
+- Add `webvtt` to the CI scope list (`tests/tools/ci-scopes.py` dedicated
+  areas or `tests/tools/longtail-areas.txt`) and note in the root `AGENTS.md`
+  and in [`conformance/reproduce.md`](../conformance/reproduce.md) that its
+  reftests run only in CI, add the merge rule to the record, and update
+  `webvtt/` counts from the two runs.
 - Record the first failure cause per file (`--details`): today all 43 file
   parsing files time out, and the API files fail with 0 tests because `VTTCue`
   is undefined.

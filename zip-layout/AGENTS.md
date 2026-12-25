@@ -336,8 +336,8 @@ cargo clippy -p zip-layout --all-targets -- -D warnings
 There is no unit test. The reftests are the test: a layout change shows in the
 pass and fail counts of a filtered run, and `--chromium` checks the geometry
 against a real browser. These runs happen only in CI through `zip-wpt-reftest`.
-Never run a reftest locally, including a filtered subset; push a branch and run
-the reftest job there.
+Never run a reftest locally, including a filtered subset; run a manual CI
+workflow with the scope (see the root `AGENTS.md` "CI" section).
 
 Track pass, fail and skip counts separately; never treat a skip as a pass. Do
 not change a time limit without first measuring the existing baseline.

@@ -55,7 +55,7 @@ bytes, not from the canvas domain.
 | 2. Fallback if step 1 is not enough | same scope | see below |
 | 3. Scope and record sync | rerun the affected scopes with `--scope --complete` | 387/387, expectation file without the two fail lines |
 | 4. Docs and checks | workspace checks + fast suites | fmt, clippy, `url/`, html5lib green |
-| 5. Commit and push | branch CI if needed | `fix:` commit on its own branch |
+| 5. Commit and push | manual CI run if needed | `fix:` commit on its own branch |
 
 ### Step 0: branch and baseline
 

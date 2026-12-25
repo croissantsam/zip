@@ -409,9 +409,8 @@ The record is [`conformance/README.md`](../conformance/README.md). Read the curr
 - Start each behavior change from a failing WPT case. The suite is the test; do
   not add unit tests.
 - Reftests run only in CI, never locally. A worker runs a focused harness
-  directory locally; CI runs the reftest smoke set when layout or paint
-  changes. It reports every pass that becomes a
-  failure.
+  directory locally; a manual CI run runs the reftest scope when layout or
+  paint changes. It reports every pass that becomes a failure.
 - A worker that needs a change in another lane's file sends a request to the
   integration agent. The owner makes the change; the worker does not cross the
   boundary.
@@ -605,8 +604,9 @@ Scope gates (the reftest part is CI only, never local):
 tests/tools/run-subdir.sh css/css-grid
 ```
 
-Reftest gate (CI only, never local): CI runs the focused reftest directory
-and `tests/tools/wpt-reftest/smoke.txt`, then compares against
+Reftest gate (CI only, never local): a manual scope run (or the complete run on
+`main`) runs the focused reftest directory and
+`tests/tools/wpt-reftest/smoke.txt`, then compares against
 `wpt.reftest.expectations`.
 
 Worker gate for one harness directory:

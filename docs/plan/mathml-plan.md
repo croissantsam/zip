@@ -121,9 +121,11 @@ Reftests run only in CI, never locally.
 - Stop emitting `skip` lines for the 283 reftest files in
   `wpt.mathml.expectations`, or move them to the reftest baseline, so each file
   has exactly one owning runner and one expectation line.
-- Update the record's `mathml/` row from the two runs, add the mathml reftest
-  CI job and note it runs only in CI in "Reproduce every number" in
-  [`conformance/reproduce.md`](../conformance/reproduce.md), and state the merge rule.
+- Update the record's `mathml/` row from the two runs, add `mathml` to the CI
+  scope list (`tests/tools/ci-scopes.py` dedicated areas or
+  `tests/tools/longtail-areas.txt`) and note it runs only in CI in "Reproduce
+  every number" in [`conformance/reproduce.md`](../conformance/reproduce.md),
+  and state the merge rule.
 - Fix the reftest resource resolver so a local `@font-face src: url("/fonts/...")`
   resolves against the suite root, and check `url("/mathml/...")` in styles.
 - Record the wall time of both runs; the operator files already reach 14 s in

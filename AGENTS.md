@@ -83,8 +83,8 @@ An older compiler stops with `error: edition 2024 requires rustc 1.85 or newer`.
 
 Reftests run only in CI. Never run `zip-wpt-reftest` locally, not even a
 filtered subset or `smoke.txt`, and never run `tests/tools/run-subdir.sh` on a
-scope that includes reftests. Push a branch and run the reftest job there; see
-"CI on a branch".
+scope that includes reftests. Run a manual CI workflow with the reftest scope;
+see "CI".
 
 ```sh
 cargo fmt --all -- --check
@@ -162,8 +162,8 @@ test and level 2 is an integration test; Zip has neither.
   Do not run a whole root area; run one subfolder scope at a time.
 - Never edit an upstream test. Record a known failure in
   `tests/zip-expectations/` with a reason and an owner.
-- Reftests run only in CI. Do not run them locally; push a branch and select a
-  CI job.
+- Reftests run only in CI. Do not run them locally; run a manual CI workflow
+  with the scope, as "CI" explains.
 - `cargo test` in a brick runs its suite, and it is the brick's only test.
 
 ### Testing levels
@@ -288,7 +288,8 @@ Zip is developed by AI agents. Follow these rules in every task:
   in CI.
 - If the CPU is fully in use, do not start more heavy local runs. Use the
   GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
-  runs instead. Push a branch and select one job; see "CI on a branch" below.
+  runs instead. Run the workflow manually with the scopes you need; see "CI"
+  below.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes. When a local `AGENTS.md` is an index over `agents/*.md` topic
   files, update only the topic file that owns the invariant.

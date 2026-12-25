@@ -109,5 +109,5 @@ painter as its fallback: transforms, filters, `backdrop-filter`, `clip-path`,
 inherited overflow or corner clips, masks, blend modes, group opacity below one
 and SVG shapes. Outlines, side borders, text decorations, inline text paint and
 `background-clip: text` are recorded. The recorded path has no known pixel loss
-against the direct painter; reftest numbers are confirmed by the CI reftest job,
+against the direct painter; reftest numbers are confirmed by a CI scope run,
 never by a local run.

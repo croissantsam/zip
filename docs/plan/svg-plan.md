@@ -559,8 +559,9 @@ in the brick, suite first.
 Goal: turn the 261 remaining files into named causes, one line per file.
 
 1. Settle the tree on a branch. Run each `svg/` harness subfolder scope with
-   the default worker count; run the `svg/` reftest scopes in CI
-   (`gh workflow run`). Store the scope results files and take the counts from
+   the default worker count; run the `svg/` reftest scopes with
+   `gh workflow run ci.yml --ref <branch> -f scopes="svg/shapes"` (use the
+   scopes needed). Store the scope results files and take the counts from
    them.
 2. Name the 2 scored harness skips and the 2 harness files that fail on
    timing under load (`stroke-dasharray-composition`,
@@ -751,8 +752,9 @@ skip has a written reason.
 
 ### Risks
 
-- **CI-only reftests**: each reftest cluster needs a branch push and a CI
-  job. Batch small fixes per cluster so the CI round trips stay low.
+- **CI-only reftests**: each reftest cluster needs a manual CI workflow with
+  its scopes (`workflow_dispatch`). Batch small fixes per cluster so the CI
+  round trips stay low.
 - **Timing-sensitive harness files**: do not count them as work; rerun alone
   on a quiet machine.
 - **Blank/blank skips can hide work**: a skip that becomes a rendered failure

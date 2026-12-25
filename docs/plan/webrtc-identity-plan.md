@@ -342,7 +342,8 @@ green before every commit.
   blocking the script thread.
 - **Build needs Node.js.** `zip-js/build.rs` runs `node scripts/build.mjs`; if
   the workspace was moved after a build, run `cargo clean -p zip-js` first, and
-  if Node or `npm ci` is missing, use a branch CI job.
+  if Node or `npm ci` is missing, use a manual CI workflow with the scopes you
+  need.
 
 ## Not this plan
 

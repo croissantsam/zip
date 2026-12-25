@@ -185,6 +185,7 @@ same page, so it is the suite of a paint change. This crate holds no test of its
 own; `docs/conformance/README.md` records what runs.
 
 Never run a reftest locally, including a filtered subset. Reftests run only in
-CI; push a branch and run the reftest job there. Track pass, fail and skip
-counts separately; never treat a skip as a pass. Measure a timing limit against
-the current baseline before changing it.
+CI; run a manual CI workflow with the reftest scope (see the root `AGENTS.md`
+"CI" section). Track pass, fail and skip counts separately; never treat a skip
+as a pass. Measure a timing limit against the current baseline before changing
+it.

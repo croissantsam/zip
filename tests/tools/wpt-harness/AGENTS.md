@@ -433,7 +433,7 @@ runs promise jobs between steps and page network work advances.
   `tests/wpt/tools/webtransport/requirements.txt`. `ZIP_WEBTRANSPORT_PYTHON`
   names the interpreter with that package. `tests/tools/webtransport-python.sh`
   builds the pinned environment under `target/webtransport-venv` and prints its
-  interpreter path; `run-subdir.sh` and the CI long-tail job use it for the
+  interpreter path; `run-subdir.sh` and the CI scope matrix use it for the
   `webtransport` area. Without the variable the harness tries
   `python3`, and a missing server leaves the network cases waiting.
 
@@ -442,7 +442,8 @@ runs promise jobs between steps and page network work advances.
 - Track passed, failed, skipped and timed-out files separately. Never count a
   skipped or unexecuted file as passed.
 - Run the smallest filtered case first, then the affected scope before a commit;
-  every subfolder scope runs in CI.
+  every subfolder scope runs in CI on `main` and nightly, and a manual run can
+  select scopes.
 - Never edit a test or an expectation just to hide a harness bug. Investigate
   every unexpected failure and every new time-out.
 - Preserve reproducible results by recording the filter, revision, jobs and

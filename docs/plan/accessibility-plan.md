@@ -400,7 +400,7 @@ Gate: the `accessibility/crashtests` and `accessibility/` scopes.
   visibility or generated-content rule is missing in the engine, fix the cause or
   record the gap; do not approximate it in the bridge silently.
 - **Scope budget.** Do not run the whole WPT suite locally per step. Use the
-  subfolder scopes, the two fast suites, and CI on a branch for the same
+  subfolder scopes, the two fast suites, and a manual CI workflow for the same
   scopes.
 - **Manual files stay manual.** Reaching 100 % never includes the 606 manual
   files (and the 10 `arianotify` ones). Any claim of "100 %" must say

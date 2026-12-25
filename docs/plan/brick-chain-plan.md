@@ -129,8 +129,9 @@ its suite, not for all HTML. The freeze covers its suite.
   run the suite of every link above it.
 - The workspace uses a brick by path. One brick uses another by published
   version, because a path does not resolve in CI.
-- A new link adds a repository, a submodule, a CI job, a publication, a row in
-  the layout table of the root `AGENTS.md` and a line in §4 of the charter.
+- A new link adds a repository, a submodule, a CI scope entry, a publication,
+  a row in the layout table of the root `AGENTS.md` and a line in §4 of the
+  charter.
 
 ## The order of work
 

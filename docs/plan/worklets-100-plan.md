@@ -83,8 +83,8 @@ What exists:
 2. **Counts come from a run.** Update `wpt.worklets.expectations`,
    `wpt.animation-worklet.expectations`, a new animation-worklet reftest
    expectation file and the conformance pages together, in the same change.
-3. **Reftests only in CI.** Never run `zip-wpt-reftest` locally. Push a branch
-   and select the reftest job; the plan's reftest gates are CI gates.
+3. **Reftests only in CI.** Never run `zip-wpt-reftest` locally. Run a manual
+   CI workflow with the reftest scope; the plan's reftest gates are CI gates.
 4. **No `tests/wpt` edits, no silent skips.** A case that cannot run yet keeps
    a fail or skip line with a reason and an owner.
 5. **Keep the two fast suites green** before a commit: `url/` and the html5lib
@@ -96,7 +96,7 @@ What exists:
 
 | Step | Gate (run before and after) | Exit |
 |---|---|---|
-| 0. Baseline and runner | `run-subdir.sh worklets/`, `run-subdir.sh animation-worklet/`, CI reftest job for `animation-worklet` | Expectations match the record; the 15 reftests run in CI as fail or skip, not as harness skips. |
+| 0. Baseline and runner | `run-subdir.sh worklets/`, `run-subdir.sh animation-worklet/`, manual CI run with `scopes="animation-worklet/"` | Expectations match the record; the 15 reftests run in CI as fail or skip, not as harness skips. |
 | 1. Shared Worklet loader | `--filter worklets/paint-worklet-import`, `animation-worklet-import`, `layout-worklet-import`, `audio-worklet-import` | The 4 import files pass whole. `idlharness` stays a documented upstream failure. |
 | 2. Credentials, CSP, service workers | `--filter worklet-credentials`, `worklet-csp`, `worklet-service-worker`, `audio-worklet-referrer` | All 20 `worklets/` files pass whole. |
 | 3. Animation worklet realm and `WorkletAnimation` | The 22 `animation-worklet/*.https.html` harness files, one group at a time | The 22 harness files pass whole. |
@@ -112,8 +112,9 @@ What exists:
   `tests/tools/run-subdir.sh animation-worklet/`. Read the first error of one
   file per group with `--filter ... --details`.
 - Add `animation-worklet` to the reftest ownership: a scope branch in
-  `tests/tools/run-subdir.sh`, a job in `.github/workflows/ci.yml` (with the
-  `workflow_dispatch` condition), and `tests/zip-expectations/wpt.animation-worklet-reftest.expectations`.
+  `tests/tools/run-subdir.sh`, membership in the CI scope list
+  (`tests/tools/ci-scopes.py` dedicated areas or `tests/tools/longtail-areas.txt`),
+  and `tests/zip-expectations/wpt.animation-worklet-reftest.expectations`.
   The harness must stop classifying those 15 files as testharness skips, or the
   two counts must not double-count them. Decide this with
   `tests/tools/conformance-pages.py` before touching code.
@@ -226,10 +227,10 @@ Build one worklet implementation that all four worklet types use, modelled on
 
 ## Phase 4 — The 15 animation-worklet reftests (CI only)
 
-- After phase 3, run the CI reftest job for `animation-worklet`. The reftests
-  check that a worklet effect is rendered: translated boxes, paused and
-  cancelled effects, fill modes, start delay, scroll timelines and iframe
-  cases.
+- After phase 3, run a manual CI workflow with `scopes="animation-worklet/"`.
+  The reftests check that a worklet effect is rendered: translated boxes,
+  paused and cancelled effects, fill modes, start delay, scroll timelines and
+  iframe cases.
 - Fix the rendering and sampling gaps the comparison reports, one case at a
   time, using the `--details` and first-difference output from CI.
 - **Exit:** 15 of 15 reftests pass in CI; `animation-worklet/` is 37 of 37 and
@@ -280,7 +281,7 @@ layout results, not only `addModule`:
 - **The animation worklet and the main-thread model must agree.** The reftests
   compare pixels, and the harness compares `getComputedStyle`; sampling and
   sync must use the harness frame clock so the two agree with a browser sample.
-- **Reftests cannot be checked locally.** Every reftest gate is a branch push
-  and one CI job; budget CI round trips in phases 0, 4 and 5.
+- **Reftests cannot be checked locally.** Every reftest gate is a manual CI
+  workflow with its scope; budget CI round trips in phases 0, 4 and 5.
 - **The layout and paint tracks are larger than the worklet API.** Phase 5 can
   start after phase 4, but it must not block the two worklet areas from 100 %.

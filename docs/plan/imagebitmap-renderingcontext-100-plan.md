@@ -330,5 +330,5 @@ green before every commit.
   own records.
 - Worker-side `ImageBitmap` transfer, `postMessage` transfer lists or
   WebGL/WebGPU bitmap sources.
-- A new runner, CI job or `longtail-areas.txt` change; the area runs through
-  the existing long-tail harness.
+- A new runner, CI scope list or `longtail-areas.txt` change; the area runs
+  through the existing long-tail harness.

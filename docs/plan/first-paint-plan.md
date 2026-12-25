@@ -243,8 +243,9 @@ The chronological record of runs and lots is in
 - **Determinism.** No text means no font raster, which removes the largest
   source of difference. Keep 8-bit sRGB and ratio 1, and reject an image whose
   size differs.
-- **Runtime.** Two renders per case and 25,955 cases is a nightly job. A pull
-  request runs `--filter` on one directory only.
+- **Runtime.** Two renders per case and 25,955 cases is a nightly job. A
+  manual CI scope run runs `--filter` on one directory only; pull requests run
+  stage 1 only.
 - **Pin moves.** The expectation file pins the revision, so a pin move needs
   new scope runs and a new skip list.
 

@@ -249,7 +249,7 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
    never a pass; check that no APNG case turns into one.
 
 Reftests run only in CI, never locally. Every `zip-wpt-reftest` run below
-happens in a CI job.
+happens in a manual CI workflow or in the complete run on `main`.
 
 ## Phase 0: a fresh baseline
 
@@ -299,7 +299,8 @@ No behaviour change. Only honest numbers and verified facts.
 - Add `apng` and `png` to the dedicated area list in
   `tests/tools/ci-scopes.py`, and remove both from
   `tests/tools/longtail-areas.txt`.
-- Add the new reftest jobs to CI; do not add local reftest commands.
+- Add the new reftest scopes to the CI scope list; do not add local reftest
+  commands.
 - Gate: `run-subdir.sh apng` and `run-subdir.sh png/apng` report every file
   through the right runner, the compares are green against the new
   expectations, the harness results for the non-reftest files do not move,
