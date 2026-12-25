@@ -249,10 +249,25 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/length.rs` | `Length`, the font sizes, the margins, the horizontal metrics and the used height |
 | `src/style.rs` | The box values read from the computed style: border, radius, background, gradient, overflow |
 | `src/flow.rs` | The block flow and the shift of a subtree |
+| `src/flow/body.rs` | The body block and its child layout |
+| `src/flow/body_finish.rs` | Final size, floats and line-clamp scope of a block |
+| `src/flow/clamp.rs` | The `line-clamp` counting pass |
+| `src/flow/inline_content.rs` | The inline content of a block in the flow |
+| `src/flow/snapshot.rs` | Snapshots of the append-only outputs of a flow |
 | `src/flow/size.rs` | `min-width`, `max-width`, `min-height` and `max-height` of a block box |
 | `src/flow/inline_blocks.rs` | The blocks a `span` or `a` wrapper yields to the block flow (block-in-inline) |
 | `src/flow/relative.rs` | The offset of a `position: relative` box |
 | `src/absolute.rs` | The absolute placement, against a positioned ancestor or the viewport |
+| `src/absolute/fallback.rs` | `layout_absolute` and `@position-try` fallbacks |
+| `src/absolute/containing.rs` | The containing block of a positioned box |
+| `src/absolute/place.rs` | Placement and sizing of an absolute box |
+| `src/absolute/align.rs` | `flip-*` and self alignment |
+| `src/absolute/paint.rs` | Paint fields and subtree offset of an absolute box |
+| `src/absolute/anchor.rs` | The anchor functions of `anchor()` |
+| `src/absolute/anchor/area.rs` | The anchor area rectangle |
+| `src/absolute/anchor/functions.rs` | Anchor function evaluation |
+| `src/absolute/anchor/lookup.rs` | Anchor lookup and named anchors |
+| `src/absolute/anchor/measure.rs` | Anchor distances and measurements |
 | `src/float.rs` | The float of a line: `float: left|right`, the band and the outer sizes |
 | `src/margin.rs` | The collapse of adjacent margins and the block child test |
 | `src/color.rs` | Reads a color in every CSS form, and the gradient forms of `background-image` |
@@ -275,10 +290,32 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/offset/anchor.rs` | The pivot of the box, from `transform-origin` |
 | `src/flex.rs` | The entry of a flex container: one line or several |
 | `src/flex/items.rs` | The items of a container and their outer sizes |
+| `src/flex/items/collect.rs` | Collecting the items of a container |
+| `src/flex/items/minimum.rs` | Automatic minimum sizes on both axes |
+| `src/flex/items/replaced.rs` | Natural sizes of replaced items |
+| `src/flex/items/sizing.rs` | Outer sizes, clamps and fit-content width |
 | `src/flex/line.rs` | One line of items, its main and cross placement |
+| `src/flex/line/place.rs` | Placing items on a line |
+| `src/flex/line/align.rs` | Cross-axis alignment and stretched relayout |
+| `src/flex/line/sizing.rs` | Main size resolution and fit-content width |
+| `src/flex/line/replaced.rs` | Replaced items and aspect-ratio transfer |
 | `src/flex/wrap.rs` | The lines of a wrapping container and their `align-content` |
 | `src/flex/column.rs` | The lines of a vertical container, measured then placed |
 | `src/flex_style.rs` | Reads the nine flex properties and the `display: flex` test |
+| `src/grid/lanes.rs` | The `grid-lanes` track and placement pass |
+| `src/grid/lanes/auto_repeat.rs` | Auto-repeat lane tracks |
+| `src/grid/lanes/columns.rs` | Column lanes and placement |
+| `src/grid/lanes/rows.rs` | Row lanes and placement |
+| `src/multicol.rs` | The multi-column layout entry |
+| `src/multicol/config.rs` | Column count, width and gap configuration |
+| `src/multicol/layout.rs` | Column content layout |
+| `src/multicol/place.rs` | Placing content into columns |
+| `src/multicol/rules.rs` | Column rule geometry |
+| `src/multicol/spans.rs` | Column-spanning content |
+| `src/table/layout.rs` | The table layout entry |
+| `src/table/layout/cells.rs` | Cell geometry, measurement and placement |
+| `src/table/layout/rows.rs` | Row measurement, heights, baselines and positions |
+| `src/table/layout/flow.rs` | Floating and positioned out-of-flow table children |
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
 | `src/text/control.rs` | The box of a `textarea`, from `cols`, `rows`, `width` and `height` |

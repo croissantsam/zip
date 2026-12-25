@@ -2,7 +2,11 @@
 
 mod styles_a_c;
 mod styles_d_g;
-mod styles_h_l;
+mod styles_h;
+mod styles_j;
+mod styles_ki;
+mod styles_ko;
+mod styles_l;
 mod styles_m_p;
 mod styles_q_s;
 mod styles_t_z;
@@ -56,7 +60,11 @@ pub(super) const INFINITE: i32 = i32::MAX / 2;
 static PARTS: &[&[StyleDef]] = &[
     styles_a_c::STYLES,
     styles_d_g::STYLES,
-    styles_h_l::STYLES,
+    styles_h::STYLES,
+    styles_j::STYLES,
+    styles_ki::STYLES,
+    styles_ko::STYLES,
+    styles_l::STYLES,
     styles_m_p::STYLES,
     styles_q_s::STYLES,
     styles_t_z::STYLES,

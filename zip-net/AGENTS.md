@@ -317,6 +317,17 @@ before and after it, and delete the throw-away example after the run.
 | `src/ice/mod.rs` | `IceNetwork`, transports, candidate gathering, start and stop |
 | `src/ice/agent.rs` | socket drain, connectivity-check schedule, role conflict, selected pair |
 | `src/ice/stun.rs` | STUN Binding codec, HMAC-SHA1, FINGERPRINT CRC-32 |
+| `src/webtransport/mod.rs` | WebTransport client entry and public re-exports |
+| `src/webtransport/types.rs` | WebTransport session, stream and datagram types |
+| `src/webtransport/client.rs` | Connection setup and session start |
+| `src/webtransport/wire.rs` | HTTP/3 capsule and frame wire codec |
+| `src/webtransport/messages.rs` | Session message decoding |
+| `src/webtransport/control.rs` | Session control events and commands |
+| `src/webtransport/stream.rs` | Bidirectional and unidirectional streams |
+| `src/webtransport/session.rs` | Session state and API surface |
+| `src/webtransport/session_loop.rs` | Session loop entry |
+| `src/webtransport/session_events.rs` | Session event delivery |
+| `src/webtransport/session_commands.rs` | Session command handling |
 
 ## Dependencies
 
