@@ -96,7 +96,8 @@ runs promise jobs between steps and page network work advances.
   `matchMedia` lists, so a `DevicePosture` or `MediaQueryList` listener that
   the test registered before the await sees one `change` event. The host
   posture is `"continuous"`; a clear restores it. `matchMedia` evaluates
-  `(device-posture: continuous|folded)` from the same window state. It also fills `send_keys`, which inserts each character at
+  `(device-posture: continuous|folded)` from the same window state. It also fills `send_keys`, which delegates to the engine `sendKeys` hook
+  (`zip-js/src/input.ts`): the hook inserts each character at
   the caret of the control and fires `keydown`, `keypress`, `beforeinput`,
   `input` and `keyup` (Escape, modifier keys and Tab send no `keypress`), and
   `click`, which focuses a focusable target and runs its activation; the
@@ -132,6 +133,7 @@ runs promise jobs between steps and page network work advances.
   drag with a `DataTransfer` and sends `dragstart`; a move during a drag sends
   `dragenter` and `dragover`; and a release sends `pointerup`, `mouseup`, then
   `drop` and `dragend` for a drag, or `click` for a plain press.   A key action
+  delegates to the engine `keyboardAction` hook (`zip-js/src/input.ts`), which
   sends `keydown` or `keyup` to the deep active element of the focused frame
   chain (the iframe's child `document.activeElement`, not the iframe element),
   and Tab/Shift+Tab run the sequential navigation of the realm that owns that
@@ -153,7 +155,9 @@ runs promise jobs between steps and page network work advances.
   parent path. The driver is added only to a frame document that loads
   `testdriver` or the cookie helpers; adding it to every frame leaves its
   script text in the `textContent` of the frame body.
-- The `test_driver.get_computed_role` bridge answers the ARIA role a browser
+- The `test_driver.get_computed_role` bridge delegates to the engine
+  `computedRole` hook (`zip-js/src/accessibility/role.ts`), which answers the
+  ARIA role a browser
   computes: the explicit `role` attribute, the native role of an HTML element,
   `none` for a hidden element or a closed popover, `group` for a visible
   generic popover, and the roles the `focusgroup` attribute implies for its
@@ -168,8 +172,10 @@ runs promise jobs between steps and page network work advances.
   in the tree is `group` and `menuitem`, `menuitemradio` and `menuitemcheckbox`
   fall back to `button`, `radio` and `checkbox`. The capability elements
   `install`, `usermedia` and `geolocation` map to `button`.
-- The `test_driver.get_computed_label` bridge computes the accessible name in
-  `harness.js` over the AccName rules: `aria-labelledby` (in order, with
+- The `test_driver.get_computed_label` bridge delegates to the engine
+  `computedLabel` hook (`zip-js/src/accessibility/name.ts`), which computes the
+  accessible name
+  over the AccName rules: `aria-labelledby` (in order, with
   visited nodes, chains and the self-reference rules, including hidden
   referenced nodes), `aria-label`, host language labels (HTML `label`, fieldset
   `legend`, table `caption`, `optgroup` legend, `figure`/`figcaption`, `img`

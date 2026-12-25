@@ -10,15 +10,7 @@ import { fmtNum } from './normalize-length';
 import type { StyleCtx } from './state';
 
 type Quantity = {
-  kind:
-    | 'number'
-    | 'percentage'
-    | 'length'
-    | 'angle'
-    | 'time'
-    | 'resolution'
-    | 'flex'
-    | 'none';
+  kind: 'number' | 'percentage' | 'length' | 'angle' | 'time' | 'resolution' | 'flex' | 'none';
   value: number;
 };
 
@@ -233,7 +225,11 @@ function evaluate(
       var progressNoClamp = false;
       if (word === 'progress') {
         var progressKeyword = peek();
-        if (progressKeyword !== undefined && progressKeyword.type === 'word' && progressKeyword.word === 'no-clamp') {
+        if (
+          progressKeyword !== undefined &&
+          progressKeyword.type === 'word' &&
+          progressKeyword.word === 'no-clamp'
+        ) {
           position++;
           progressNoClamp = true;
         }

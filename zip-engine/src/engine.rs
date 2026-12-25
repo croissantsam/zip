@@ -87,6 +87,7 @@ pub struct Engine {
     next_page_id: u64,
     next_navigation_id: u64,
     shutdown: bool,
+    window_manager: crate::window_host::WindowManagerHost,
 }
 
 impl Engine {
@@ -112,12 +113,25 @@ impl Engine {
             next_page_id: 0,
             next_navigation_id: 0,
             shutdown: false,
+            window_manager: crate::window_host::WindowManagerHost::default(),
         }
     }
 
     /// Returns the engine configuration.
     pub fn config(&self) -> EngineConfig {
         self.config
+    }
+
+    /// Stores the screen list of the host. Every page of the engine shares
+    /// the list, past 64 screens the rest are dropped.
+    pub fn set_screens(&self, screens: Vec<zip_js::WindowScreen>) {
+        self.window_manager.set_screens(screens);
+    }
+
+    /// Returns the screen list of the host.
+    #[must_use]
+    pub fn screens(&self) -> Vec<zip_js::WindowScreen> {
+        self.window_manager.screens()
     }
 
     /// Creates a browser context.
@@ -209,6 +223,7 @@ impl Engine {
         let raw = allocate(&mut self.next_page_id).ok_or(EngineError::IdSpaceExhausted)?;
         let id = PageId::from_non_zero(raw);
         let mut page = Page::new(id, context_id, config.viewport);
+        page.window_manager = self.window_manager.clone();
         page.image_cache = Rc::clone(&self.image_cache);
         page.set_network(Some(Box::new(self.network.clone())));
         page.document_resources = Some(self.resources.clone());
@@ -369,6 +384,7 @@ impl Engine {
             page.commit_navigation(url.clone());
             page.navigation_error = None;
             page.lifecycle = DocumentLifecycle::Interactive;
+            page.run_navigation_scripts();
             let started = page.navigation_started.take();
             let mut metrics = page.metrics.borrow_mut();
             metrics.parse_us = loaded.parse_us;
@@ -456,6 +472,7 @@ impl Engine {
                     page.clear_image_cache();
                     page.url = Some(loaded.url);
                     page.navigation_error = None;
+                    page.run_navigation_scripts();
                     page.lifecycle = DocumentLifecycle::Complete;
                     page.metrics.borrow_mut().parse_us = loaded.parse_us;
                 }

@@ -54,7 +54,12 @@ interface StorageWindow extends Record<string, unknown> {
   function currentUrl(): string {
     try {
       var locationObject = (globalThis as { location?: { href?: unknown } }).location;
-      if (locationObject !== undefined && locationObject !== null && typeof locationObject.href === 'string' && locationObject.href !== '') {
+      if (
+        locationObject !== undefined &&
+        locationObject !== null &&
+        typeof locationObject.href === 'string' &&
+        locationObject.href !== ''
+      ) {
         return locationObject.href;
       }
       var state = windowState(globalThis);
@@ -62,7 +67,11 @@ interface StorageWindow extends Record<string, unknown> {
         return state['realmDocumentUrl'] as string;
       }
       var documentObject = (globalThis as { document?: { URL?: unknown } }).document;
-      if (documentObject !== undefined && documentObject !== null && typeof documentObject.URL === 'string') {
+      if (
+        documentObject !== undefined &&
+        documentObject !== null &&
+        typeof documentObject.URL === 'string'
+      ) {
         return documentObject.URL;
       }
     } catch (error) {}
@@ -209,9 +218,10 @@ interface StorageWindow extends Record<string, unknown> {
       if (windowState(globalThis)['topLevelContext'] === true) {
         var opener = (globalThis as { opener?: { top?: unknown } }).opener;
         if (opener !== null && opener !== undefined && opener !== (globalThis as unknown)) {
-          var openerRoot = opener.top !== undefined && opener.top !== null && opener.top !== opener
-            ? opener.top
-            : opener;
+          var openerRoot =
+            opener.top !== undefined && opener.top !== null && opener.top !== opener
+              ? opener.top
+              : opener;
           if (openerRoot !== roots[0]) roots.push(openerRoot);
         }
       }
@@ -256,12 +266,9 @@ interface StorageWindow extends Record<string, unknown> {
   }
 
   function quotaError(): Error {
-    var QuotaError = (globalThis as unknown as { QuotaExceededError?: unknown })
-      .QuotaExceededError;
+    var QuotaError = (globalThis as unknown as { QuotaExceededError?: unknown }).QuotaExceededError;
     if (typeof QuotaError === 'function') {
-      return new (QuotaError as new (message: string) => Error)(
-        'The quota has been exceeded.',
-      );
+      return new (QuotaError as new (message: string) => Error)('The quota has been exceeded.');
     }
     return new DOMException('The quota has been exceeded.', 'QuotaExceededError');
   }
@@ -518,16 +525,22 @@ interface StorageWindow extends Record<string, unknown> {
       schedule: function (callback: () => void) {
         var timer = (globalThis as unknown as { setTimeout?: unknown }).setTimeout;
         if (typeof timer === 'function') {
-          (timer as (callback: () => void, delay?: number) => unknown).call(globalThis, callback, 0);
+          (timer as (callback: () => void, delay?: number) => unknown).call(
+            globalThis,
+            callback,
+            0,
+          );
         } else {
           void Promise.resolve().then(callback);
         }
       },
       dispatch: function (mutation: StorageMutation) {
         var proxy = storeFor(kind);
-        var EventCtor = (globalThis as unknown as {
-          StorageEvent?: new (type: string, init: Record<string, unknown>) => unknown;
-        }).StorageEvent;
+        var EventCtor = (
+          globalThis as unknown as {
+            StorageEvent?: new (type: string, init: Record<string, unknown>) => unknown;
+          }
+        ).StorageEvent;
         var event: unknown;
         if (typeof EventCtor === 'function') {
           event = new EventCtor('storage', {

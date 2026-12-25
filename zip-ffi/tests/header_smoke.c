@@ -194,6 +194,64 @@ int main(void) {
               ZIP_STATUS_INVALID_ARGUMENT,
           "zero page picker request");
 
+    ZipScreen screens[2];
+    memset(screens, 0, sizeof(screens));
+    screens[0].id = 1;
+    screens[0].width = 1024;
+    screens[0].height = 768;
+    screens[0].avail_width = 1024;
+    screens[0].avail_height = 768;
+    screens[0].is_primary = 1;
+    screens[0].device_pixel_ratio = 1.0f;
+    screens[0].label = "Screen 1";
+    screens[1].id = 2;
+    screens[1].left = 1024;
+    screens[1].avail_left = 1024;
+    screens[1].width = 1024;
+    screens[1].height = 768;
+    screens[1].avail_width = 1024;
+    screens[1].avail_height = 768;
+    screens[1].device_pixel_ratio = 1.0f;
+    screens[1].label = "Screen 2";
+    check(zip_engine_set_screens(engine, screens, 2) == ZIP_STATUS_OK,
+          "set screens");
+    check(zip_engine_set_screens(engine, NULL, 1) == ZIP_STATUS_NULL_POINTER,
+          "null screens");
+    check(zip_engine_set_screens(engine, screens, 65) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "too many screens");
+
+    ZipWindowGeometry geometry;
+    memset(&geometry, 0, sizeof(geometry));
+    check(zip_engine_page_window_geometry(engine, page, &geometry) ==
+              ZIP_STATUS_OK &&
+              geometry.present == 0,
+          "empty window geometry");
+    geometry.screen_id = 1;
+    geometry.left = 10;
+    geometry.top = 20;
+    geometry.outer_width = 800;
+    geometry.outer_height = 600;
+    geometry.inner_width = 800;
+    geometry.inner_height = 560;
+    geometry.present = 1;
+    check(zip_engine_set_page_window_geometry(engine, page, &geometry) ==
+              ZIP_STATUS_OK,
+          "set window geometry");
+    memset(&geometry, 0, sizeof(geometry));
+    check(zip_engine_page_window_geometry(engine, page, &geometry) ==
+              ZIP_STATUS_OK &&
+              geometry.present == 1 && geometry.left == 10 &&
+              geometry.top == 20 && geometry.outer_width == 800 &&
+              geometry.inner_height == 560,
+          "read window geometry");
+    check(zip_engine_page_window_geometry(engine, 0, &geometry) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "zero page window geometry");
+    check(zip_engine_set_page_window_geometry(engine, page, NULL) ==
+              ZIP_STATUS_NULL_POINTER,
+          "null window geometry");
+
     uint8_t badge_flag = 1;
     uint64_t badge_count = 1;
     check(zip_engine_page_badge(engine, page, &badge_flag, &badge_count) ==

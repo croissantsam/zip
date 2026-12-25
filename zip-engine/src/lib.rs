@@ -43,7 +43,11 @@
 //!   for a realm that keeps its globals and microtask queue across
 //!   evaluations. The document stays private; an evaluation reports only a
 //!   [`ScriptEvaluation`]: the completion text, the `document.write` counts and
-//!   the number of nodes added. Navigation does not run page scripts yet.
+//!   the number of nodes added. Navigation runs the script elements of a
+//!   loaded top-level document once, in tree order, through a realm that closes
+//!   at the end of the run: inline and synchronous external scripts run and
+//!   their document changes stay, while listeners and timers do not outlive
+//!   the navigation.
 //!
 //! CSS, layout and real paint follow later milestones. [`Page::render`] returns the canvas of the viewport
 //! as an [`RgbaImage`], so a host has pixels to show while the rest arrives.
@@ -104,7 +108,8 @@ pub use ids::{ContextId, NavigationId, PageId};
 pub use net::{HttpNetwork, SharedNetwork};
 pub use page::{DocumentLifecycle, FontKind, Page, PageMetrics};
 pub use window_host::{
-    AppBadge, ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowRequest,
+    AppBadge, ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowManagerHost,
+    WindowRequest,
 };
 pub use zip_base::ViewportSize;
 pub use zip_js::{
@@ -112,4 +117,5 @@ pub use zip_js::{
     ScriptOutcome, ScriptRealm, ScriptRequest, ScriptSource,
 };
 pub use zip_js::{NetError, Network, Request, RequestId, Response};
+pub use zip_js::{WindowGeometry, WindowScreen};
 pub use zip_paint::RgbaImage;

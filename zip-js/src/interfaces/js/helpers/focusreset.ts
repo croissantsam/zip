@@ -2,11 +2,7 @@
 // element left the tree, and the explicit focus fixups that are not resets.
 import { ACTIVE_KEY, defaultActive, plainHas } from './core-types';
 import type { El } from './focus-inert';
-import {
-  isDisabledControl,
-  isInertForFocus,
-  isProgrammaticallyFocusable,
-} from './focus-inert';
+import { isDisabledControl, isInertForFocus, isProgrammaticallyFocusable } from './focus-inert';
 import {
   FOCUS_VISIBLE,
   fireFocusEvent,
@@ -108,7 +104,8 @@ function fireFocusReset(document: unknown): void {
   };
   if (doc === null || doc === undefined || typeof doc.dispatchEvent !== 'function') return;
   var view = doc.defaultView;
-  var Ctor = view !== null && view !== undefined && typeof view.Event === 'function' ? view.Event : Event;
+  var Ctor =
+    view !== null && view !== undefined && typeof view.Event === 'function' ? view.Event : Event;
   var event = new Ctor('focusreset');
   trustEvent(event);
   try {

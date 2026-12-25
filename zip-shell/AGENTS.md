@@ -13,7 +13,10 @@ It talks to the engine only through `CZip`, the Clang module over
 | Path | Role |
 |---|---|
 | `CZip/module.modulemap` | Clang module over `zip-ffi/include/zip.h` |
-| `Sources/ZipShell.swift` | Engine wrapper, browser model and views |
+| `Sources/ZipEngine.swift` | Engine wrapper and C ABI calls |
+| `Sources/BrowserModel.swift` | Browser state, tabs, navigation, event poll and window geometry |
+| `Sources/BrowserViews.swift` | SwiftUI views: tab strip, toolbar, status row and page view |
+| `Sources/ZipShellApp.swift` | Application entry point |
 | `build.sh` | Builds `build/Zip.app`, with `--open` to launch it |
 
 ## Rules
@@ -80,7 +83,14 @@ reference. No page script runs during shell navigation yet, so this path is
 not reachable from a loaded page today. The shell shows the app badge of the selected tab on the Dock tile: each
 poll reads it with `zip_engine_page_badge` and sets
 `NSApp.dockTile.badgeLabel` to the count, a dot for flag mode, or nil when
-the tab has no badge. The shell sets the page device scale to the window's
+the tab has no badge. At start the shell sends the `NSScreen` list to the
+engine with `zip_engine_set_screens` (top-left desktop pixels, the primary
+screen first, real display names and backing scale). Each poll it applies the
+selected tab's requested window bounds from `zip_engine_page_window_geometry`
+to the main `NSWindow` (frame and floating level) and reports the real frame
+back with `zip_engine_set_page_window_geometry`. Limits: the title bar is part
+of the outer frame, popup windows are not separate OS windows, and no page
+script runs during navigation yet. The shell sets the page device scale to the window's
 `displayScale` through `zip_engine_set_page_device_scale`, so a Retina window
 gets an image with two pixels per point and the view shows it at its point
 size with no interpolation. Scrolling is vertical only; fixed and sticky boxes

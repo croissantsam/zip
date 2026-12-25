@@ -7,8 +7,26 @@
 // permission and the opener's permissions policy. The fullscreen module moves
 // the record between screens and restores it on exit.
 
+import { host as zipHost } from 'zip:host';
 import { windowState } from './window-state';
 import { setViewportSize, viewportOf } from './viewport';
+
+interface WindowHostFns {
+  __zipHostScreens?: () => unknown;
+  __zipHostWindowGeometry?: () => unknown;
+  __zipSetHostWindowGeometry?: (
+    screenId: number,
+    left: number,
+    top: number,
+    outerWidth: number,
+    outerHeight: number,
+    innerWidth: number,
+    innerHeight: number,
+    alwaysOnTop: number,
+  ) => void;
+}
+
+var windowHost = zipHost as unknown as WindowHostFns;
 
 export type ScreenRecord = {
   id: number;
@@ -95,6 +113,18 @@ export function screensFor(windowObject: unknown): ScreenRecord[] {
       if (isScreenList(openerScreens)) return openerScreens;
     }
   } catch (error) {}
+  if (typeof windowHost.__zipHostScreens === 'function') {
+    try {
+      var hostText = String(windowHost.__zipHostScreens() ?? '');
+      if (hostText !== '') {
+        var parsedScreens = JSON.parse(hostText) as unknown;
+        if (isScreenList(parsedScreens)) {
+          state['windowScreens'] = parsedScreens;
+          return parsedScreens;
+        }
+      }
+    } catch (error) {}
+  }
   var viewport = viewportOf(windowObject);
   var fallback: ScreenRecord = {
     id: 1,
@@ -138,8 +168,50 @@ export function windowRecordOf(windowObject: unknown): WindowRecord {
     fullscreen: false,
     restore: null,
   };
+  if (typeof windowHost.__zipHostWindowGeometry === 'function') {
+    try {
+      var geometryText = String(windowHost.__zipHostWindowGeometry() ?? '');
+      if (geometryText !== '') {
+        var hostRecord = JSON.parse(geometryText) as Partial<WindowRecord>;
+        if (typeof hostRecord.screenId === 'number' && isFinite(hostRecord.screenId)) {
+          record.screenId = hostRecord.screenId;
+          record.left = typeof hostRecord.left === 'number' ? hostRecord.left : screen.left;
+          record.top = typeof hostRecord.top === 'number' ? hostRecord.top : screen.top;
+          record.outerWidth =
+            typeof hostRecord.outerWidth === 'number' ? hostRecord.outerWidth : viewport.width;
+          record.outerHeight =
+            typeof hostRecord.outerHeight === 'number' ? hostRecord.outerHeight : viewport.height;
+          record.innerWidth =
+            typeof hostRecord.innerWidth === 'number' ? hostRecord.innerWidth : viewport.width;
+          record.innerHeight =
+            typeof hostRecord.innerHeight === 'number' ? hostRecord.innerHeight : viewport.height;
+          record.alwaysOnTop = hostRecord.alwaysOnTop === true;
+          state['windowFromHost'] = true;
+        }
+      }
+    } catch (error) {}
+  }
   state['windowRecord'] = record;
   return record;
+}
+
+// Reports the window bounds to the host after a move, resize or fullscreen
+// change. A window whose record did not come from the host is not reported.
+export function syncWindowGeometry(windowObject: unknown): void {
+  var state = windowState(windowObject);
+  if (state['windowFromHost'] !== true) return;
+  if (typeof windowHost.__zipSetHostWindowGeometry !== 'function') return;
+  var record = windowRecordOf(windowObject);
+  windowHost.__zipSetHostWindowGeometry(
+    record.screenId,
+    record.left,
+    record.top,
+    record.outerWidth,
+    record.outerHeight,
+    record.innerWidth,
+    record.innerHeight,
+    record.alwaysOnTop ? 1 : 0,
+  );
 }
 
 // The permission state of the top-level document of a window. A frame checks
@@ -352,6 +424,7 @@ export function enterFullscreen(windowObject: unknown, screenId: number): boolea
   record.innerWidth = target.width;
   record.innerHeight = target.height;
   setViewportSize(windowObject, target.width, target.height);
+  syncWindowGeometry(windowObject);
   return true;
 }
 
@@ -372,4 +445,5 @@ export function exitFullscreen(windowObject: unknown): void {
     setViewportSize(windowObject, restore.innerWidth, restore.innerHeight);
   }
   record.restore = null;
+  syncWindowGeometry(windowObject);
 }

@@ -51,7 +51,7 @@
   (`EDIT_TEXT`) apart from its sanitized value, and its internal caret and
   selection (`CONTROL_SELECTIONS`) apart from the selection accessors, which
   stay null. A number key that breaks the number grammar is rejected and leaves
-  the text and caret alone. The typing simulation of the harness calls
+  the text and caret alone. The engine input module (`src/input.ts`) calls
   `userInputKey` for these two types, and `getSelection().toString()` reads the
   focused control's selected editing text through `__zipControlSelectionText`.
 

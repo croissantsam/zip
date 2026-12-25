@@ -126,24 +126,28 @@ export function performCommand(button: El) {
     // A command on an element that cannot run it changes nothing.
   }
   if (name === 'toggle-fullscreen' || name === 'request-fullscreen' || name === 'exit-fullscreen') {
-    var view = target.ownerDocument !== null && target.ownerDocument !== undefined
-      ? target.ownerDocument.defaultView
-      : null;
+    var view =
+      target.ownerDocument !== null && target.ownerDocument !== undefined
+        ? target.ownerDocument.defaultView
+        : null;
     if (view !== null && view !== undefined) {
       var fullscreen = (
         view as unknown as {
           document?: { fullscreenElement?: unknown; exitFullscreen?: () => Promise<void> };
         }
       ).document;
-      var current = fullscreen === null || fullscreen === undefined ? null : fullscreen.fullscreenElement;
-      var exit =
-        name === 'exit-fullscreen' ||
-        (name === 'toggle-fullscreen' && current === target);
+      var current =
+        fullscreen === null || fullscreen === undefined ? null : fullscreen.fullscreenElement;
+      var exit = name === 'exit-fullscreen' || (name === 'toggle-fullscreen' && current === target);
       try {
         if (exit) {
           if (current === target && typeof fullscreen!.exitFullscreen === 'function') {
             var exited = fullscreen!.exitFullscreen();
-            if (exited !== null && exited !== undefined && typeof (exited as Promise<void>).catch === 'function') {
+            if (
+              exited !== null &&
+              exited !== undefined &&
+              typeof (exited as Promise<void>).catch === 'function'
+            ) {
               (exited as Promise<void>).catch(function () {});
             }
           }
@@ -152,7 +156,11 @@ export function performCommand(button: El) {
           typeof target.requestFullscreen === 'function'
         ) {
           var entered = target.requestFullscreen();
-          if (entered !== null && entered !== undefined && typeof (entered as Promise<void>).catch === 'function') {
+          if (
+            entered !== null &&
+            entered !== undefined &&
+            typeof (entered as Promise<void>).catch === 'function'
+          ) {
             (entered as Promise<void>).catch(function () {});
           }
         }
@@ -198,8 +206,9 @@ function performPageCommand(target: El, name: string) {
   var overflowY = style === null ? '' : String(style.overflowY || '');
   var overflow = style === null ? '' : String(style.overflow || '');
   var writing =
-    (style === null ? '' : String(style.writingMode || style.getPropertyValue('writing-mode') || '')) ||
-    '';
+    (style === null
+      ? ''
+      : String(style.writingMode || style.getPropertyValue('writing-mode') || '')) || '';
   var direction = style === null ? '' : String(style.direction || '');
   var verticalWriting =
     writing === 'vertical-rl' ||
@@ -253,7 +262,8 @@ function performPageCommand(target: El, name: string) {
   };
   if (horizontal) {
     var pageWidth = Number(container.clientWidth) || 0;
-    if (pageWidth > 0) container.scrollLeft = (Number(container.scrollLeft) || 0) + sign * pageWidth;
+    if (pageWidth > 0)
+      container.scrollLeft = (Number(container.scrollLeft) || 0) + sign * pageWidth;
   } else {
     var pageHeight = Number(container.clientHeight) || 0;
     if (pageHeight > 0)

@@ -92,6 +92,8 @@ pub(crate) fn open_frame_realm<'s>(
             crate::sw::install(scope)?;
             crate::storage_manager::install(scope)?;
             crate::netinfo::install(scope)?;
+            crate::accessibility::install(scope)?;
+            crate::input::install(scope)?;
             crate::sensors::install(scope)?;
             crate::bluetooth::install(scope)?;
             crate::webhid::install(scope)?;

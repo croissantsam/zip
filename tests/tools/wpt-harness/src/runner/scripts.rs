@@ -174,6 +174,40 @@ pub(super) fn run_scripts_with(
         }
         script_source(&script_origin, &base, request, &script_network)
     })));
+    // Two 1024x768 screens side by side, the desktop the window-management
+    // cases expect. The engine screen list reaches the page through the host.
+    page.set_screens(vec![
+        zip_engine::WindowScreen {
+            id: 1,
+            label: "Screen 1".to_owned(),
+            left: 0,
+            top: 0,
+            width: 1024,
+            height: 768,
+            avail_left: 0,
+            avail_top: 0,
+            avail_width: 1024,
+            avail_height: 768,
+            is_primary: true,
+            is_internal: false,
+            device_pixel_ratio: 1.0,
+        },
+        zip_engine::WindowScreen {
+            id: 2,
+            label: "Screen 2".to_owned(),
+            left: 1024,
+            top: 0,
+            width: 1024,
+            height: 768,
+            avail_left: 1024,
+            avail_top: 0,
+            avail_width: 1024,
+            avail_height: 768,
+            is_primary: false,
+            is_internal: false,
+            device_pixel_ratio: 1.0,
+        },
+    ]);
     let picker = page.color_picker_host();
     let keyboard = page.virtual_keyboard_host();
     let keyboard_page = keyboard_driver(path);

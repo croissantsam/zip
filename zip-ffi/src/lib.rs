@@ -31,14 +31,15 @@ pub use lifecycle::{
     zip_abi_version, zip_engine_close_context, zip_engine_close_page, zip_engine_create,
     zip_engine_create_context, zip_engine_create_page, zip_engine_destroy, zip_engine_set_viewport,
 };
-pub use page_api::ZipFontKind;
 pub use page_api::{
-    zip_engine_complete_color_picker, zip_engine_copy_page_error, zip_engine_copy_page_full_pixels,
-    zip_engine_copy_page_pixels, zip_engine_copy_page_title, zip_engine_copy_page_url,
-    zip_engine_last_error, zip_engine_navigate, zip_engine_next_color_picker_dismissal,
+    ZipFontKind, ZipScreen, ZipWindowGeometry, zip_engine_complete_color_picker,
+    zip_engine_copy_page_error, zip_engine_copy_page_full_pixels, zip_engine_copy_page_pixels,
+    zip_engine_copy_page_title, zip_engine_copy_page_url, zip_engine_last_error,
+    zip_engine_navigate, zip_engine_next_color_picker_dismissal,
     zip_engine_next_color_picker_request, zip_engine_page_badge, zip_engine_page_state,
-    zip_engine_poll_event, zip_engine_set_page_default_font, zip_engine_set_page_device_scale,
-    zip_engine_set_page_font, zip_engine_set_page_font_family,
+    zip_engine_page_window_geometry, zip_engine_poll_event, zip_engine_set_page_default_font,
+    zip_engine_set_page_device_scale, zip_engine_set_page_font, zip_engine_set_page_font_family,
+    zip_engine_set_page_window_geometry, zip_engine_set_screens,
 };
 pub use status::ZipStatus;
 

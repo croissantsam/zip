@@ -29,6 +29,58 @@ pub enum WindowError {
     Unsupported,
 }
 
+/// One screen of the host, as the Window Management API reports it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WindowScreen {
+    /// The screen identifier, stable while the screen stays connected.
+    pub id: u64,
+    /// The host label, such as the display name.
+    pub label: String,
+    /// The left edge in desktop pixels.
+    pub left: i32,
+    /// The top edge in desktop pixels.
+    pub top: i32,
+    /// The full width in pixels.
+    pub width: u32,
+    /// The full height in pixels.
+    pub height: u32,
+    /// The left edge of the available area.
+    pub avail_left: i32,
+    /// The top edge of the available area.
+    pub avail_top: i32,
+    /// The available width.
+    pub avail_width: u32,
+    /// The available height.
+    pub avail_height: u32,
+    /// Whether this is the primary screen.
+    pub is_primary: bool,
+    /// Whether this is an internal screen.
+    pub is_internal: bool,
+    /// The device pixel ratio of the screen.
+    pub device_pixel_ratio: f64,
+}
+
+/// The bounds and state of one host window.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WindowGeometry {
+    /// The identifier of the screen that holds the window.
+    pub screen_id: u64,
+    /// The left edge in desktop pixels.
+    pub left: i32,
+    /// The top edge in desktop pixels.
+    pub top: i32,
+    /// The outer width of the window.
+    pub outer_width: u32,
+    /// The outer height of the window.
+    pub outer_height: u32,
+    /// The inner (viewport) width of the window.
+    pub inner_width: u32,
+    /// The inner (viewport) height of the window.
+    pub inner_height: u32,
+    /// Whether the window floats above the other windows.
+    pub always_on_top: bool,
+}
+
 /// The windows and the session history that a host lends to a page realm.
 ///
 /// Every method has a default, so a host implements only the calls it can
@@ -123,6 +175,22 @@ pub trait WindowHost: Send + Sync {
     ) -> bool {
         let _ = (url, method, target, enctype, body);
         false
+    }
+
+    /// Returns the screens of the host. A host with no screen list answers
+    /// an empty list, and the page falls back to one viewport-sized screen.
+    fn screens(&self) -> Vec<WindowScreen> {
+        Vec::new()
+    }
+
+    /// Returns the bounds of the page window, when the host reports them.
+    fn window_geometry(&self) -> Option<WindowGeometry> {
+        None
+    }
+
+    /// Reports new window bounds that the page asked for.
+    fn set_window_geometry(&self, geometry: &WindowGeometry) {
+        let _ = geometry;
     }
 
     /// Sets the app badge of the page: a numeric value, or `None` for the

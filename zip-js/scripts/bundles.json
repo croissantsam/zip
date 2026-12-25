@@ -320,6 +320,14 @@
     "entry": "src/sensors.ts"
   },
   {
+    "out": "src/accessibility.js",
+    "entry": "src/accessibility/index.ts"
+  },
+  {
+    "out": "src/input.js",
+    "entry": "src/input.ts"
+  },
+  {
     "out": "src/bluetooth.js",
     "entry": "src/bluetooth/index.ts"
   },

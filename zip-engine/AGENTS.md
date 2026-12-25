@@ -144,6 +144,15 @@ part of the embedding API yet. DOM documents stay private to pages.
   (`flag` for the dot mode, `count` for a number). `zip-ffi` exposes it with
   `zip_engine_page_badge`; the Swift shell shows the selected tab's badge on
   the Dock tile.
+- The Window Management host belongs to the engine and one cloneable
+  `WindowManagerHost` shares it with every page and realm bridge. It holds the
+  host screen list (`Engine::set_screens`, `Engine::screens`,
+  `Page::set_screens`, at most 64 screens) and one window geometry per page
+  (`Page::window_geometry`, `Page::set_window_geometry`).
+  `WindowHost::screens`, `WindowHost::window_geometry` and
+  `WindowHost::set_window_geometry` read and write it; `zip-ffi` exposes the
+  same through `zip_engine_set_screens`, `zip_engine_page_window_geometry` and
+  `zip_engine_set_page_window_geometry`.
 - The virtual keyboard state belongs to the `Page` and is shared with the
   realm bridge and the cloneable `VirtualKeyboardHost` handle from
   `Page::virtual_keyboard_host`. `WindowHost::virtual_keyboard_show` and
@@ -158,6 +167,16 @@ part of the embedding API yet. DOM documents stay private to pages.
   thread, returns with the lifecycle at `Loading`, and delivers the document
   (or its failure) when the host calls `Engine::next_event`. A reload keeps
   the history entry and drops the changes a script made to the document.
+- After a finished navigation commits a top-level document that holds a
+  `script` element, the page runs its scripts once, in tree order, through a
+  realm that closes when the run ends: inline scripts and synchronous external
+  scripts run, and their changes to the title, the attributes and the nodes
+  stay on the page. A document without a script element costs no realm. Frame
+  documents run their scripts inside the realm of the parent page. Listeners,
+  timers, promise jobs and later script-inserted loads do not outlive the run;
+  a script that needs them (a click handler, a sampler) still has no live
+  realm in the shell. This is the bounded first step of
+  `docs/plan/input-plan.md` Phase 0; a persistent per-page realm comes later.
 - `Engine::open_window` creates its page in the opener's context and notes the
   opener and the target name. A name that an open page of that context already
   has reuses the page and navigates it; a reserved name (`_blank`, `_self`,

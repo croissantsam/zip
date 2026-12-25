@@ -54,6 +54,19 @@
   `auto` and `manual` are ASCII case-insensitive, and a missing, empty or
   invalid value reads as the empty string. It is not gated on
   `contentEditable`, so a non-editable element still has the property.
+- Computed ARIA role and accessible name live in `src/accessibility/` (bundle
+  `src/accessibility.js`). The module publishes `computedRole` and
+  `computedLabel` on the window state for the WPT `test_driver` bridge; Zip
+  still has no accessibility tree, accessible object or platform mapping. The
+  role follows HTML-AAM, SVG-AAM, ARIA and `focusgroup`; the name follows
+  AccName 2.1 over the DOM, computed styles and shadow trees. The synthetic
+  keyboard input of the `test_driver` bridge lives in `src/input.ts` (bundle
+  `src/input.js`): it publishes `sendKeys` and `keyboardAction` on the window
+  state, and uses the engine's event constructors, `trustEvent`,
+  `inputCapabilitiesRecord`, `setFocus`, `sequentialFocusNavigation` and
+  `userInputKey`. Synthetic sensor readings run in `src/sensors/`, which
+  also publishes the virtual sensor store hooks on the top window state: the
+  harness `test_driver` commands only delegate to them.
 - `VirtualKeyboard` and `navigator.virtualKeyboard` exist in a secure page or
   frame realm only (`[SecureContext]`, `[Exposed=Window]`), as one
   `EventTarget` instance per realm. `show()` and `hide()` ask the host through

@@ -243,6 +243,57 @@ ZipStatus zip_engine_copy_page_full_pixels(ZipEngine *engine,
                                            uint32_t *out_height,
                                            size_t *out_length);
 
+typedef struct ZipScreen {
+    uint64_t id;
+    int32_t left;
+    int32_t top;
+    uint32_t width;
+    uint32_t height;
+    int32_t avail_left;
+    int32_t avail_top;
+    uint32_t avail_width;
+    uint32_t avail_height;
+    uint8_t is_primary;
+    uint8_t is_internal;
+    float device_pixel_ratio;
+    const char *label;
+} ZipScreen;
+
+typedef struct ZipWindowGeometry {
+    uint64_t screen_id;
+    int32_t left;
+    int32_t top;
+    uint32_t outer_width;
+    uint32_t outer_height;
+    uint32_t inner_width;
+    uint32_t inner_height;
+    uint8_t always_on_top;
+    uint8_t present;
+} ZipWindowGeometry;
+
+/*
+ * Stores the screen list of the host. Every page of the engine shares the
+ * list; at most 64 screens are accepted. Labels are borrowed for the call.
+ */
+ZipStatus zip_engine_set_screens(ZipEngine *engine,
+                                 const ZipScreen *screens,
+                                 size_t count);
+
+/*
+ * Reads the window bounds that a page's scripts asked for. The `present` field
+ * is 0 when the page has no bounds.
+ */
+ZipStatus zip_engine_page_window_geometry(ZipEngine *engine,
+                                          uint64_t page_id,
+                                          ZipWindowGeometry *out_geometry);
+
+/*
+ * Stores the real bounds of a page window, as the host window reports them.
+ */
+ZipStatus zip_engine_set_page_window_geometry(ZipEngine *engine,
+                                              uint64_t page_id,
+                                              const ZipWindowGeometry *geometry);
+
 /*
  * Reads the app badge of a page. Writes 1 to *out_flag for the flag mode (a
  * dot) and 0 otherwise, and writes the numeric badge count to *out_count

@@ -215,13 +215,7 @@ export function parseColor(text: string): string | null {
   var openIndex = text.indexOf('(');
   if (openIndex === -1 || text.charAt(text.length - 1) !== ')') return null;
   var name = text.slice(0, openIndex).toLowerCase();
-  if (
-    name !== 'rgb' &&
-    name !== 'rgba' &&
-    name !== 'hsl' &&
-    name !== 'hsla' &&
-    name !== 'color'
-  ) {
+  if (name !== 'rgb' && name !== 'rgba' && name !== 'hsl' && name !== 'hsla' && name !== 'color') {
     return null;
   }
   var inner = text.slice(openIndex + 1, -1).trim();
@@ -309,11 +303,7 @@ export function parseColor(text: string): string | null {
     var channelValue: number | null;
     if (channelText.indexOf('(') !== -1) {
       var channelKind = mathValueKind(channelText);
-      if (
-        channelKind !== 'number' &&
-        channelKind !== 'percentage' &&
-        channelKind !== 'mixed'
-      ) {
+      if (channelKind !== 'number' && channelKind !== 'percentage' && channelKind !== 'mixed') {
         return null;
       }
       channelValue = evaluateMathNumberText(channelText, { fontSize: 16 });
@@ -467,7 +457,15 @@ export function parseRelativeRgbColor(raw: unknown): string | null {
     }
     results.push(Math.min(255, Math.max(0, channelValue)) / 255);
   }
-  return 'color(srgb ' + fmtNum(results[0]!) + ' ' + fmtNum(results[1]!) + ' ' + fmtNum(results[2]!) + ')';
+  return (
+    'color(srgb ' +
+    fmtNum(results[0]!) +
+    ' ' +
+    fmtNum(results[1]!) +
+    ' ' +
+    fmtNum(results[2]!) +
+    ')'
+  );
 }
 
 export function normalizeColor(raw: unknown): string | null {

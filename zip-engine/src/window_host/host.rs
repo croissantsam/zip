@@ -164,6 +164,18 @@ impl WindowHost for WindowBridge {
         true
     }
 
+    fn screens(&self) -> Vec<zip_js::WindowScreen> {
+        self.manager.screens()
+    }
+
+    fn window_geometry(&self) -> Option<zip_js::WindowGeometry> {
+        self.manager.window(self.page)
+    }
+
+    fn set_window_geometry(&self, geometry: &zip_js::WindowGeometry) {
+        self.manager.set_window(self.page, geometry.clone());
+    }
+
     fn set_app_badge(&self, contents: Option<u64>) {
         self.badge.set(contents);
     }

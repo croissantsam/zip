@@ -12,6 +12,7 @@ import {
   screenIdOf,
   screensFor,
   setScreenId,
+  syncWindowGeometry,
   windowManagementPermission,
   windowRecordOf,
 } from './shared/window-management';
@@ -323,6 +324,7 @@ import type { ScreenRecord } from './shared/window-management';
     }
     setViewportSize(globalThis, record.innerWidth, record.innerHeight);
     dispatchViewportResize(globalThis);
+    syncWindowGeometry(globalThis);
   }
 
   defineWindowMethod('moveTo', function (x: unknown, y: unknown): void {
@@ -332,6 +334,7 @@ import type { ScreenRecord } from './shared/window-management';
     var nextY = finiteNumber(y);
     if (nextX !== null) record.left = nextX;
     if (nextY !== null) record.top = nextY;
+    syncWindowGeometry(globalThis);
   });
   defineWindowMethod('moveBy', function (dx: unknown, dy: unknown): void {
     var record = windowRecordOf(globalThis);
@@ -340,6 +343,7 @@ import type { ScreenRecord } from './shared/window-management';
     var deltaY = finiteNumber(dy);
     if (deltaX !== null) record.left += deltaX;
     if (deltaY !== null) record.top += deltaY;
+    syncWindowGeometry(globalThis);
   });
   function requireResizeActivation(alwaysOnTop: boolean): void {
     if (!alwaysOnTop) return;

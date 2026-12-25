@@ -20,7 +20,7 @@ use crate::ids::{ContextId, PageId};
 use crate::navigation::{LoadedDocument, ResourceCache};
 use crate::window_host::{
     AppBadge, AppBadgeHost, ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowBridge,
-    WindowRequest, WindowSlot,
+    WindowManagerHost, WindowRequest, WindowSlot,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -100,6 +100,7 @@ pub struct Page {
     pub(crate) color_picker: ColorPickerHost,
     pub(crate) virtual_keyboard: VirtualKeyboardHost,
     pub(crate) app_badge: AppBadgeHost,
+    pub(crate) window_manager: WindowManagerHost,
     pub(crate) window_requests: Vec<WindowRequest>,
     pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,
@@ -302,6 +303,23 @@ impl Page {
     #[must_use]
     pub fn app_badge(&self) -> AppBadge {
         self.app_badge.get()
+    }
+
+    /// Returns the window bounds that the page scripts asked for, when a
+    /// host reported any. The Swift shell applies them to its window.
+    #[must_use]
+    pub fn window_geometry(&self) -> Option<zip_js::WindowGeometry> {
+        self.window_manager.window(self.id)
+    }
+
+    /// Stores the real bounds of the page window, as the host reported them.
+    pub fn set_window_geometry(&self, geometry: zip_js::WindowGeometry) {
+        self.window_manager.set_window(self.id, geometry);
+    }
+
+    /// Stores the screen list of the host for this page and the engine.
+    pub fn set_screens(&self, screens: Vec<zip_js::WindowScreen>) {
+        self.window_manager.set_screens(screens);
     }
 }
 

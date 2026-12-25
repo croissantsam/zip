@@ -26,6 +26,7 @@
 #![forbid(unsafe_code)]
 
 mod abort;
+mod accessibility;
 mod animations;
 mod attrs;
 mod audio;
@@ -65,6 +66,7 @@ mod gpc;
 mod history;
 mod host;
 mod implementation;
+mod input;
 mod interfaces;
 mod intersection_observer;
 mod iterator;
@@ -146,7 +148,7 @@ pub use webvtt::{
     WebVttCue, WebVttNode, WebVttNodeKind, WebVttNumber, WebVttRegionData, WebVttSnapshot,
     WebVttTrackStyle,
 };
-pub use window::{WindowError, WindowHost};
+pub use window::{WindowError, WindowGeometry, WindowHost, WindowScreen};
 
 pub(crate) use eval::{eval_in_scope, initialize_v8};
 pub(crate) use services::{

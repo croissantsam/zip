@@ -75,6 +75,30 @@ impl Page {
         })
     }
 
+    /// Runs the script elements of a freshly loaded top-level document once.
+    ///
+    /// A document without a script element costs no realm. The realm runs the
+    /// scripts in tree order over the page document and closes again, so the
+    /// title, attributes and nodes that the scripts changed stay on the page
+    /// while listeners and timers do not outlive the navigation. A frame
+    /// document runs its scripts inside the realm of its parent page.
+    pub(crate) fn run_navigation_scripts(&mut self) {
+        if self.parent_frame.is_some() {
+            return;
+        }
+        let has_scripts = self
+            .document
+            .as_ref()
+            .is_some_and(|document| document_has_scripts(document, document.root()));
+        if !has_scripts {
+            return;
+        }
+        if let Ok(mut realm) = self.open_script_realm() {
+            realm.run_document_scripts();
+        }
+        self.clear_image_cache();
+    }
+
     /// Creates the empty document that a page script needs, when missing.
     pub(crate) fn ensure_script_document(&mut self) {
         if self.document.is_none() {
@@ -86,6 +110,20 @@ impl Page {
             }
         }
     }
+}
+
+/// Reports whether the subtree under `node` holds a `script` element.
+fn document_has_scripts(document: &Document, node: zip_dom::NodeId) -> bool {
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    let own = document
+        .element_name(node)
+        .is_some_and(|name| name.eq_ignore_ascii_case("script"));
+    own || current
+        .children()
+        .iter()
+        .any(|child| document_has_scripts(document, *child))
 }
 
 impl ScriptHost for Page {

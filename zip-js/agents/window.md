@@ -68,8 +68,13 @@
   `org.w3.clearkey` is a known key system. `window.screen` is an instance of
   the `Screen` interface object with viewport-sized `width`/`height` and 24-bit
   `colorDepth`/`pixelDepth`; it has no `luminance` member. `screen.isExtended`
-  is true when the host reports more than one screen, and `screen.onchange`
-  stores a handler without firing events. `window.getScreenDetails()` reads
+  is true when the host reports more than one screen (screens come from
+  `WindowHost::screens`, cached in the page state, with the test harness
+  override in `windowScreens` first), and `screen.onchange`
+  stores a handler without firing events. Window bounds start from
+  `WindowHost::window_geometry` when the host reports them, and moves,
+  resizes and fullscreen changes report through `WindowHost::set_window_geometry`.
+  `window.getScreenDetails()` reads
   the `window-management` permission of the top-level or opener window: it
   resolves a `ScreenDetails` whose frozen `screens` list holds `ScreenDetailed`
   objects (prototype chain `ScreenDetailed -> Screen`) and whose

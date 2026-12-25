@@ -90,12 +90,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `png/apng/manual/` files stay manual skips.
 
 - Accessibility has no tree and no platform mapping. The engine exposes no
-  computed role and no accessible object; the `test_driver.get_computed_role`
-  and `test_driver.get_computed_label` bridges in `harness.js` compute the role
-  string and the AccName label in the harness for the script cases that call
-  them (for example `wai-aria/`, `graphics-aria/`, `html-aam/`, `svg-aam/`,
-  `accname/`, `core-aam/`, and some `html/` and `dom/` cases). The bridges
-  follow HTML-AAM, SVG-AAM and AccName 2.1 over the DOM, the CSS values that
+  accessible object; the `test_driver.get_computed_role` and
+  `test_driver.get_computed_label` bridges in `harness.js` delegate to the
+  engine hooks in `zip-js/src/accessibility/`, which compute the role string
+  and the AccName label over the DOM for the script cases that call them (for
+  example `wai-aria/`, `graphics-aria/`, `html-aam/`, `svg-aam/`, `accname/`,
+  `core-aam/`, and some `html/` and `dom/` cases). The hooks follow HTML-AAM,
+  SVG-AAM and AccName 2.1 over the DOM, the CSS values that
   `getComputedStyle` answers and shadow DOM, so `html-aam/`, `core-aam/` and
   `graphics-aria/graphics-roles.html` pass; that is a harness bridge result,
   not engine accessibility support. The bridges miss these parts:
@@ -190,9 +191,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   page API, activation, request, completion and `#rrggbb` formatting path,
   but not the macOS `NSColorSampler`, the P3-to-sRGB conversion on a
   wide-gamut display (`eye-dropper-srgb.tentative.html`), or the repeated-open
-  freeze regression. The shell does not run page scripts during navigation
-  yet, so the real sampler path is not reachable from a loaded page; those
-  checks stay manual. A request in a suite page without the manual driver
+  freeze regression. Engine navigation now runs the script elements of a
+  loaded document once, in tree order, through a realm that closes at the end
+  of the run: title, attribute and node changes stay, but listeners and timers
+  do not outlive navigation. A page that waits for a click or a timer before
+  it calls the sampler therefore still has no live realm in the shell, so the
+  real sampler path is not reachable from a loaded page; those checks stay
+  manual. A request in a suite page without the manual driver
   still stays pending until its signal aborts.
 
 - VirtualKeyboard (`virtual-keyboard/`) has the `VirtualKeyboard` interface,
@@ -292,8 +297,10 @@ Zip is in development. These gaps are work in progress, not technical debt.
   permission checks on `start()`, frequency capping with one shared platform
   sensor per type, readings rounded to one decimal, screen `referenceFrame`
   remapping, reading stashing while the document is hidden, and iframe `allow`
-  permissions policy. The harness has the virtual sensor store and the BiDi
-  permission, screen orientation and visibility driver commands;
+  permissions policy. The virtual sensor store lives in `zip-js/src/sensors/`
+  behind top window-state hooks; the harness test_driver commands delegate to
+  it, and the harness also fills the BiDi permission, screen orientation and
+  visibility driver commands;
   `accelerometer/Accelerometer.https.html` passes 20/20 (was 1/19). The engine
   has no real sensor source and no permission prompt, so outside the harness
   `start()` fires `NotReadableError`; the harness driver has no cross-frame
@@ -494,17 +501,22 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `media-capabilities.idl` asks for no such member.
 
 - `window-management/` passes its five document files and its script test
-  against a virtual headless desktop, not real monitors. The harness reports
-  two fixed 1024×768 screens side by side (`(0,0)` and `(1024,0)`), places
-  popups in hidden frame documents from the `window.open` feature string, and
-  answers the `window-management` permission and the permissions policy. The
-  window records (bounds, current screen, fullscreen restore point,
-  always-on-top flag, per-window activation) live in the realm window state,
-  not in a host window manager: there is no real OS window, compositor, DPI
-  scaling, monitor hotplug, app install scope or fullscreen surface. The
-  four window control methods reject `InvalidStateError` because no page in
-  the harness is in an installed web-app scope. The `screen-details/` probes
-  are not scored yet.
+  through the engine window-manager host (`WindowManagerHost`). The screen
+  list lives in the engine: the harness sets two 1024×768 screens side by side
+  with `Page::set_screens` (`zip_engine_set_screens`), the Swift shell sets
+  the real `NSScreen` list, and the page reads it through `WindowHost::screens`
+  (`__zipHostScreens`). Window bounds come from `WindowHost::window_geometry`
+  and page moves/resizes report through `WindowHost::set_window_geometry`;
+  the shell reads the requested bounds with `zip_engine_page_window_geometry`,
+  applies them to its `NSWindow`, and reports the real frame back with
+  `zip_engine_set_page_window_geometry`. Limits: popups opened by scripts are
+  still hidden frame documents placed from the `window.open` feature string,
+  not separate OS windows; the fullscreen restore point, per-window activation
+  and the popup record stay in realm state; there is no monitor hotplug, no
+  `screenschange` or `screen.onchange` event, and no real fullscreen surface.
+  The four window control methods reject `InvalidStateError` because no page
+  is in an installed web-app scope. The `screen-details/` probes are not
+  scored yet.
 
 - `trust-tokens/` passes its three files by client-side validation and
   document state only. The engine has no Private State Token store, no token

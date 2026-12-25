@@ -16,6 +16,12 @@
   also after an error. V8 starts once per process.
 - A script result carries only the completion text and counts. A thrown or
   unparsable script returns `ScriptError`.
+- `ScriptRealm::run_document_scripts` runs the `script` elements of the page
+  document once, in tree order, through the `__zipRunDocumentScripts` host
+  hook of `parser-scripts.ts`. It reuses the parser script path: an inline or
+  synchronous external script runs, a `defer` or `async` external script keeps
+  its parser task, and CSP checks still apply. The engine calls it at the end
+  of navigation over a document that has a `script` element.
 
 - ES modules are evaluated by `src/es_modules.rs`: a module script goes through
   V8's `compile_module`, `instantiate_module` and `evaluate`, and a worker with

@@ -5,211 +5,6 @@ import CoreText
 import Foundation
 import SwiftUI
 
-/// One rendered page: RGBA bytes, row-major from the top row, four per pixel.
-struct ZipFrame {
-    let width: Int
-    let height: Int
-    let pixels: [UInt8]
-}
-
-/// An error returned by the C ABI, with the engine message copied at once.
-struct ZipError: Error {
-    let status: ZipStatus
-    let message: String
-}
-
-/// Owns one engine handle. The ABI is not thread-safe, so the type is main
-/// actor only.
-@MainActor
-final class ZipEngine {
-    private var handle: OpaquePointer?
-
-    init() throws {
-        guard let handle = zip_engine_create() else {
-            throw ZipError(
-                status: ZIP_STATUS_INTERNAL_ERROR,
-                message: "engine allocation failed")
-        }
-        let version = zip_abi_version()
-        guard version == UInt32(ZIP_ABI_VERSION) else {
-            zip_engine_destroy(handle)
-            throw ZipError(
-                status: ZIP_STATUS_INVALID_ARGUMENT,
-                message: "ABI version \(version), expected \(ZIP_ABI_VERSION)")
-        }
-        self.handle = handle
-    }
-
-    deinit {
-        if let handle {
-            zip_engine_destroy(handle)
-        }
-    }
-
-    func createContext() throws -> UInt64 {
-        var context: UInt64 = 0
-        let status = zip_engine_create_context(handle, &context)
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-        return context
-    }
-
-    func createPage(context: UInt64, width: UInt32, height: UInt32) throws -> UInt64 {
-        var page: UInt64 = 0
-        let status = zip_engine_create_page(handle, context, width, height, &page)
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-        return page
-    }
-
-    func closePage(page: UInt64) throws {
-        let status = zip_engine_close_page(handle, page)
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    func navigate(page: UInt64, to url: String) throws {
-        var navigation: UInt64 = 0
-        let status = zip_engine_navigate(handle, page, url, &navigation)
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    func setViewport(page: UInt64, width: UInt32, height: UInt32) throws {
-        let status = zip_engine_set_viewport(handle, page, width, height)
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    /// Sets the device pixel ratio the engine paints the page at, so a Retina
-    /// window gets an image with two pixels per point.
-    func setDeviceScale(page: UInt64, scale: CGFloat) throws {
-        let status = zip_engine_set_page_device_scale(handle, page, Float(scale))
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    /// Registers a system font on one page for one role, so text draws with
-    /// real glyphs instead of the synthetic Ahem squares.
-    func setFont(page: UInt64, kind: ZipFontKind, data: Data) throws {
-        let status = data.withUnsafeBytes { raw in
-            zip_engine_set_page_font(
-                handle, page, kind, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
-        }
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    /// Registers a font file on one page under a family name. The family name
-    /// is read from the font when `family` is empty, so a collection registers
-    /// every face it holds.
-    func setFontFamily(page: UInt64, family: String, data: Data) throws {
-        let status = family.withCString { familyPtr in
-            data.withUnsafeBytes { raw in
-                zip_engine_set_page_font_family(
-                    handle, page, familyPtr,
-                    raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
-            }
-        }
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    /// Returns the next event, or nil when the queue is empty.
-    func poll() -> ZipEvent? {
-        var event = ZipEvent()
-        guard zip_engine_poll_event(handle, &event) == ZIP_STATUS_OK else { return nil }
-        return event.kind == ZIP_EVENT_NONE ? nil : event
-    }
-
-    /// Takes the next open color picker request of a page, or nil.
-    func nextColorPickerRequest(page: UInt64) -> UInt64? {
-        var request: UInt64 = 0
-        guard zip_engine_next_color_picker_request(handle, page, &request) == ZIP_STATUS_OK,
-            request != 0
-        else { return nil }
-        return request
-    }
-
-    /// Takes the next color picker dismissal of a page, or nil.
-    func nextColorPickerDismissal(page: UInt64) -> UInt64? {
-        var request: UInt64 = 0
-        guard zip_engine_next_color_picker_dismissal(handle, page, &request) == ZIP_STATUS_OK,
-            request != 0
-        else { return nil }
-        return request
-    }
-
-    /// Answers one color picker request: `hex` is `#rrggbb`, or nil on a dismissal.
-    func completeColorPicker(page: UInt64, request: UInt64, hex: String?) throws {
-        let status: ZipStatus
-        if let hex {
-            status = hex.withCString { pointer in
-                zip_engine_complete_color_picker(handle, page, request, pointer)
-            }
-        } else {
-            status = zip_engine_complete_color_picker(handle, page, request, nil)
-        }
-        guard status == ZIP_STATUS_OK else { throw failure(status) }
-    }
-
-    /// Reads the app badge of a page: the flag mode and the numeric count.
-    func pageBadge(page: UInt64) -> (flag: Bool, count: UInt64) {
-        var flag: UInt8 = 0
-        var count: UInt64 = 0
-        guard zip_engine_page_badge(handle, page, &flag, &count) == ZIP_STATUS_OK
-        else { return (false, 0) }
-        return (flag != 0, count)
-    }
-
-    func state(page: UInt64) -> ZipPageState? {
-        var state = ZipPageState()
-        guard zip_engine_page_state(handle, page, &state) == ZIP_STATUS_OK else { return nil }
-        return state
-    }
-
-    func pageURL(page: UInt64) -> String {
-        copyPageText(page: page, select: zip_engine_copy_page_url)
-    }
-
-    func pageTitle(page: UInt64) -> String {
-        copyPageText(page: page, select: zip_engine_copy_page_title)
-    }
-
-    func pageError(page: UInt64) -> String {
-        copyPageText(page: page, select: zip_engine_copy_page_error)
-    }
-
-    /// Copies one page string with the two-pass rule of the C ABI.
-    private func copyPageText(
-        page: UInt64,
-        select: (OpaquePointer?, UInt64, UnsafeMutablePointer<CChar>?, Int, UnsafeMutablePointer<Int>?) -> ZipStatus
-    ) -> String {
-        var length = 0
-        guard select(handle, page, nil, 0, &length) == ZIP_STATUS_BUFFER_TOO_SMALL
-        else { return "" }
-        var buffer = [CChar](repeating: 0, count: length + 1)
-        guard select(handle, page, &buffer, buffer.count, &length) == ZIP_STATUS_OK
-        else { return "" }
-        return String(cString: buffer)
-    }
-
-    /// Returns the rendered page at the page viewport width and the whole
-    /// content height, so the shell can scroll the image, or nil.
-    func pageFrame(page: UInt64) -> ZipFrame? {
-        var width: UInt32 = 0
-        var height: UInt32 = 0
-        var length = 0
-        guard zip_engine_copy_page_full_pixels(
-            handle, page, nil, 0, &width, &height, &length) == ZIP_STATUS_BUFFER_TOO_SMALL,
-            length > 0
-        else { return nil }
-        var pixels = [UInt8](repeating: 0, count: length)
-        guard zip_engine_copy_page_full_pixels(
-            handle, page, &pixels, pixels.count, &width, &height, &length) == ZIP_STATUS_OK
-        else { return nil }
-        return ZipFrame(width: Int(width), height: Int(height), pixels: pixels)
-    }
-
-    private func failure(_ status: ZipStatus) -> ZipError {
-        guard let handle, let raw = zip_engine_last_error(handle) else {
-            return ZipError(status: status, message: "status \(status.rawValue)")
-        }
-        return ZipError(status: status, message: String(cString: raw))
-    }
-}
 
 /// The view state of one tab. The page identifier is the tab identity, and the
 /// engine stays the source of truth for the URL, title and lifecycle.
@@ -262,6 +57,8 @@ final class BrowserModel: ObservableObject {
     private var samplers: [String: NSColorSampler] = [:]
     /// The badge text last shown on the Dock tile.
     private var shownBadge: String?
+    /// The window bounds last applied or reported for the selected tab.
+    private var syncedWindowGeometry: ZipWindowGeometry?
 
     var selectedTab: BrowserTab? {
         tabs.first { $0.id == selectedTabID }
@@ -281,6 +78,7 @@ final class BrowserModel: ObservableObject {
             familyFonts = families
             context = try engine.createContext()
             self.engine = engine
+            publishScreens()
             openTab(url: Self.startURL)
             startPolling()
         } catch let error as ZipError {
@@ -599,6 +397,128 @@ final class BrowserModel: ObservableObject {
             refreshTab(page: id)
         }
         updateDockBadge()
+        if let id = selectedTabID {
+            syncWindow(page: id)
+        }
+    }
+
+    /// Sends the macOS screen list to the engine, so pages read real screens.
+    private func publishScreens() {
+        guard let engine else { return }
+        let nsScreens = NSScreen.screens
+        guard let primary = nsScreens.first else { return }
+        let mainHeight = primary.frame.maxY
+        var screens: [ZipScreen] = []
+        var labels: [UnsafeMutablePointer<CChar>] = []
+        defer { for label in labels { free(label) } }
+        for (index, screen) in nsScreens.enumerated() {
+            var record = ZipScreen()
+            record.id = UInt64(index + 1)
+            record.left = Int32(screen.frame.origin.x)
+            record.top = Int32(mainHeight - screen.frame.maxY)
+            record.width = UInt32(max(screen.frame.width, 0))
+            record.height = UInt32(max(screen.frame.height, 0))
+            record.avail_left = Int32(screen.visibleFrame.origin.x)
+            record.avail_top = Int32(mainHeight - screen.visibleFrame.maxY)
+            record.avail_width = UInt32(max(screen.visibleFrame.width, 0))
+            record.avail_height = UInt32(max(screen.visibleFrame.height, 0))
+            record.is_primary = screen == primary ? 1 : 0
+            record.device_pixel_ratio = Float(screen.backingScaleFactor)
+            if let copied = screen.localizedName.withCString({ strdup($0) }) {
+                labels.append(copied)
+                record.label = UnsafePointer(copied)
+            }
+            screens.append(record)
+        }
+        do {
+            try engine.setScreens(screens)
+        } catch {
+            // A rejected screen list leaves the page-side default screen.
+        }
+    }
+
+    /// Applies the bounds a page asked for to the window, and reports the real
+    /// window frame back to the engine.
+    private func syncWindow(page: UInt64) {
+        guard let engine, let window = mainWindow() else { return }
+        if let requested = engine.pageWindowGeometry(page: page),
+            !Self.sameGeometry(requested, syncedWindowGeometry)
+        {
+            applyWindowGeometry(requested, to: window)
+            syncedWindowGeometry = requested
+        }
+        let actual = Self.windowGeometry(of: window)
+        if !Self.sameGeometry(actual, syncedWindowGeometry) {
+            syncedWindowGeometry = actual
+            do {
+                try engine.setPageWindowGeometry(page: page, geometry: actual)
+            } catch {
+                // The page keeps its last bounds when the host cannot report.
+            }
+        }
+    }
+
+    /// Returns the main browser window.
+    private func mainWindow() -> NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) && !$0.isSheet }
+    }
+
+    /// Applies bounds in desktop pixels (top-left origin) to an AppKit window.
+    private func applyWindowGeometry(_ geometry: ZipWindowGeometry, to window: NSWindow) {
+        let mainHeight = NSScreen.screens.first?.frame.maxY ?? 0
+        if geometry.outer_width > 0 && geometry.outer_height > 0 {
+            let height = CGFloat(geometry.outer_height)
+            let frame = NSRect(
+                x: CGFloat(geometry.left),
+                y: mainHeight - CGFloat(geometry.top) - height,
+                width: CGFloat(geometry.outer_width),
+                height: height)
+            window.setFrame(frame, display: true)
+        }
+        window.level = geometry.always_on_top != 0 ? .floating : .normal
+    }
+
+    /// Reads the real bounds of a window in desktop pixels (top-left origin).
+    private static func windowGeometry(of window: NSWindow) -> ZipWindowGeometry {
+        let frame = window.frame
+        let mainHeight = NSScreen.screens.first?.frame.maxY ?? 0
+        let left = frame.minX
+        let top = mainHeight - frame.maxY
+        let centerX = left + frame.width / 2
+        let centerY = top + frame.height / 2
+        var screenId: UInt64 = 1
+        for (index, screen) in NSScreen.screens.enumerated() {
+            let screenLeft = screen.frame.minX
+            let screenTop = mainHeight - screen.frame.maxY
+            if centerX >= screenLeft && centerX < screenLeft + screen.frame.width
+                && centerY >= screenTop && centerY < screenTop + screen.frame.height
+            {
+                screenId = UInt64(index + 1)
+                break
+            }
+        }
+        let content = window.contentRect(forFrameRect: frame)
+        var geometry = ZipWindowGeometry()
+        geometry.screen_id = screenId
+        geometry.left = Int32(left)
+        geometry.top = Int32(top)
+        geometry.outer_width = UInt32(max(frame.width, 0))
+        geometry.outer_height = UInt32(max(frame.height, 0))
+        geometry.inner_width = UInt32(max(content.width, 0))
+        geometry.inner_height = UInt32(max(content.height, 0))
+        geometry.always_on_top = window.level == .floating ? 1 : 0
+        geometry.present = 1
+        return geometry
+    }
+
+    /// Compares two window geometries field by field.
+    private static func sameGeometry(_ left: ZipWindowGeometry, _ right: ZipWindowGeometry?) -> Bool {
+        guard let right else { return false }
+        return left.screen_id == right.screen_id
+            && left.left == right.left && left.top == right.top
+            && left.outer_width == right.outer_width && left.outer_height == right.outer_height
+            && left.inner_width == right.inner_width && left.inner_height == right.inner_height
+            && left.always_on_top == right.always_on_top
     }
 
     /// Shows the app badge of the selected tab on the Dock tile.
@@ -679,245 +599,5 @@ final class BrowserModel: ObservableObject {
         {
             tabs[index] = tab
         }
-    }
-}
-
-struct BrowserWindowView: View {
-    @ObservedObject var model: BrowserModel
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        VStack(spacing: 0) {
-            tabStrip
-            Divider()
-            addressBar
-            Divider()
-            pageArea
-            Divider()
-            statusBar
-        }
-        .frame(minWidth: 720, minHeight: 480)
-    }
-
-    private var tabStrip: some View {
-        HStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(model.tabs) { tab in
-                        tabItem(tab)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-            }
-            Button {
-                model.newTab()
-            } label: {
-                Image(systemName: "plus")
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.plain)
-            .help("New tab")
-            .padding(.trailing, 6)
-        }
-        .frame(height: 36)
-    }
-
-    private func tabItem(_ tab: BrowserTab) -> some View {
-        let selected = tab.id == model.selectedTabID
-        return HStack(spacing: 6) {
-            Text(tab.displayTitle)
-                .font(.callout)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 180, alignment: .leading)
-            Button {
-                model.closeTab(id: tab.id)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .frame(width: 16, height: 16)
-            }
-            .buttonStyle(.plain)
-            .help("Close tab")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            selected ? Color.accentColor.opacity(0.22) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            model.selectTab(id: tab.id)
-        }
-    }
-
-    private var addressBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "globe")
-            TextField(
-                "URL",
-                text: Binding(
-                    get: { model.selectedTab?.addressText ?? "" },
-                    set: { model.setAddress($0) })
-            )
-            .textFieldStyle(.roundedBorder)
-            .onSubmit { model.navigateToAddress() }
-            Button("Go") { model.navigateToAddress() }
-                .keyboardShortcut(.return, modifiers: [])
-        }
-        .padding(10)
-    }
-
-    private var pageArea: some View {
-        ZStack(alignment: .topLeading) {
-            Color(nsColor: .textBackgroundColor)
-            if let frame = model.selectedTab?.frame {
-                let ratio = max(model.selectedTab?.deviceScale ?? 1, 1)
-                ScrollView(.vertical) {
-                    Image(decorative: frame, scale: ratio)
-                        .resizable()
-                        .interpolation(.none)
-                        .frame(
-                            width: CGFloat(frame.width) / ratio,
-                            height: CGFloat(frame.height) / ratio,
-                            alignment: .topLeading)
-                }
-            } else {
-                placeholder
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear {
-                        model.setViewport(size: proxy.size, scale: displayScale)
-                    }
-                    .onChange(of: proxy.size) { _, size in
-                        model.setViewport(size: size, scale: displayScale)
-                    }
-                    .onChange(of: displayScale) { _, scale in
-                        model.setViewport(size: proxy.size, scale: scale)
-                    }
-            }
-        )
-        .id(model.selectedTabID)
-    }
-
-    private var placeholder: some View {
-        let tab = model.selectedTab
-        return VStack(spacing: 10) {
-            Image(systemName: "doc.richtext")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text(tab?.pageTitle.isEmpty == false ? tab!.pageTitle : "Untitled page")
-                .font(.largeTitle.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .textSelection(.enabled)
-                .padding(.horizontal, 40)
-            Text("Page title read from the engine.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Text(tab?.committedURL ?? "")
-                .font(.caption.monospaced())
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .textSelection(.enabled)
-                .padding(.horizontal, 40)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var statusBar: some View {
-        let tab = model.selectedTab
-        return HStack(spacing: 16) {
-            Text("lifecycle: \(tab?.lifecycleLabel ?? "empty")")
-            Text("viewport: \(tab?.viewportWidth ?? 0)x\(tab?.viewportHeight ?? 0)")
-            Text("tabs: \(model.tabs.count)")
-            Text("events: \(model.eventCount)")
-            Spacer()
-            if let error = model.statusError {
-                Text(error.message)
-                    .foregroundStyle(.red)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-        .font(.caption)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-    }
-}
-
-@main
-struct ZipShellApp: App {
-    @StateObject private var model = BrowserModel()
-
-    init() {
-        if CommandLine.arguments.contains("--check") {
-            Self.runCheck()
-        }
-    }
-
-    var body: some Scene {
-        WindowGroup("Zip") {
-            BrowserWindowView(model: model)
-                .onAppear { model.start() }
-        }
-    }
-
-    /// Headless check for the build script. Starts the browser model, waits
-    /// for the home page and exits.
-    @MainActor
-    private static func runCheck() {
-        let model = BrowserModel()
-        model.start()
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline {
-            if let tab = model.selectedTab, tab.lifecycle == ZIP_LIFECYCLE_COMPLETE {
-                break
-            }
-            if model.statusError != nil {
-                break
-            }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        }
-        let firstID = model.selectedTab?.id
-        let homeOK = model.statusError == nil && model.selectedTab?.lifecycle == ZIP_LIFECYCLE_COMPLETE
-        model.newTab()
-        let secondDeadline = Date().addingTimeInterval(10)
-        while Date() < secondDeadline {
-            if model.selectedTab?.lifecycle == ZIP_LIFECYCLE_COMPLETE || model.statusError != nil {
-                break
-            }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        }
-        let secondID = model.selectedTab?.id
-        let twoTabs = model.tabs.count == 2 && secondID != nil && secondID != firstID
-        if let firstID { model.selectTab(id: firstID) }
-        let switched = model.selectedTabID == firstID
-        if let secondID { model.closeTab(id: secondID) }
-        let closed = model.tabs.count == 1 && model.selectedTabID == firstID
-        let tab = model.selectedTab
-        print("tabs \(model.tabs.count)")
-        print("two tabs \(twoTabs)")
-        print("tab switch \(switched)")
-        print("tab close \(closed)")
-        print("lifecycle \(tab?.lifecycleLabel ?? "none")")
-        print("title \(tab?.pageTitle ?? "")")
-        print("viewport \(tab?.viewportWidth ?? 0)x\(tab?.viewportHeight ?? 0)")
-        print("events \(model.eventCount)")
-        print("url \(tab?.committedURL ?? "")")
-        print("frame \(tab?.frameInfo ?? "none")")
-        if let error = model.statusError {
-            print("error \(error.message)")
-        }
-        let ok =
-            model.statusError == nil && homeOK && twoTabs && switched && closed
-            && model.tabs.count == 1
-        exit(ok ? 0 : 2)
     }
 }

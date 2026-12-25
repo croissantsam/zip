@@ -25,10 +25,12 @@ mod host;
 mod keyboard;
 mod page;
 mod picker;
+mod window_manager;
 
 pub use badge::{AppBadge, AppBadgeHost};
 pub use keyboard::VirtualKeyboardHost;
 pub use picker::ColorPickerHost;
+pub use window_manager::WindowManagerHost;
 
 /// The number of `window.open` requests one bridge keeps for its host.
 const REQUEST_LIMIT: usize = 16;
@@ -212,6 +214,8 @@ pub(crate) struct WindowBridge {
     picker: ColorPickerHost,
     keyboard: VirtualKeyboardHost,
     badge: AppBadgeHost,
+    manager: WindowManagerHost,
+    page: PageId,
 }
 
 impl WindowBridge {
@@ -254,6 +258,8 @@ impl WindowBridge {
             picker: page.color_picker.clone(),
             keyboard: page.virtual_keyboard.clone(),
             badge: page.app_badge.clone(),
+            manager: page.window_manager.clone(),
+            page: page.id,
         }
     }
 

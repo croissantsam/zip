@@ -154,6 +154,8 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::storage_manager::install(scope))
                 .and_then(|()| crate::netinfo::install(scope))
+                .and_then(|()| crate::accessibility::install(scope))
+                .and_then(|()| crate::input::install(scope))
                 .and_then(|()| crate::sensors::install(scope))
                 .and_then(|()| crate::bluetooth::install(scope))
                 .and_then(|()| crate::webhid::install(scope))
@@ -303,6 +305,28 @@ impl<'a> ScriptRealm<'a> {
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
         crate::live_parser::parse_xml_live(scope, xml)
+    }
+
+    /// Runs the script elements of the page document once, in tree order,
+    /// in the open realm.
+    ///
+    /// The host calls this at the end of navigation over a document that the
+    /// engine parsed. An inline script and a synchronous external script run in
+    /// the realm; the changes the scripts make to the document, such as the
+    /// title and the attributes, stay after the realm closes. Listeners and
+    /// timers do not outlive this call.
+    pub fn run_document_scripts(&mut self) {
+        let _activation = RealmActivation::enter(self.id);
+        let mut isolate = self.isolate.borrow_mut();
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
+        let scope = &mut handle_scope.init();
+        let context = Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let _ = crate::js_modules::run_with_host(
+            scope,
+            "(function (zipHost) { if (typeof zipHost.__zipRunDocumentScripts === 'function') zipHost.__zipRunDocumentScripts(); })",
+        );
+        scope.perform_microtask_checkpoint();
     }
 
     /// Returns a handle that stops the running script from another thread.
