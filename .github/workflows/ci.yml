@@ -15,6 +15,10 @@ on:
   schedule:
     - cron: "0 4 * * *"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   # Every rustc call goes through sccache, which stores results in the GitHub
@@ -137,7 +141,7 @@ jobs:
   # Each shard runs `run-subdir.sh` on its scope, which compares that scope
   # alone with `--scope --complete`.
   conformance-wpt-dom-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' || inputs.job == 'conformance-wpt-dom-plan' }}
     name: WPT dom scopes
     runs-on: ubuntu-latest
     outputs:
@@ -192,7 +196,7 @@ jobs:
   # compares that scope alone with `--scope --complete`. Select
   # `conformance-wpt-html` to run every shard.
   conformance-wpt-html-plan:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-plan' }}
     name: WPT html scopes
     runs-on: ubuntu-latest
     outputs:
@@ -242,7 +246,7 @@ jobs:
           echo "scopes=$(python3 tests/tools/wpt-scopes.py mathml --json)" >> "$GITHUB_OUTPUT"
   conformance-wpt-mathml:
     needs: conformance-wpt-mathml-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' || inputs.job == 'conformance-wpt-mathml-plan' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' }}
     name: WPT mathml (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -277,7 +281,7 @@ jobs:
           echo "scopes=$(python3 tests/tools/wpt-scopes.py svg referrer-policy content-security-policy mixed-content service-workers shadow-dom navigation-api webvtt gif avif apng png --json)" >> "$GITHUB_OUTPUT"
   conformance-wpt-areas:
     needs: conformance-wpt-areas-plan
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-plan' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' }}
     name: WPT area (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -324,7 +328,7 @@ jobs:
           PY
   conformance-wpt-longtail-0:
     needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-0')) }}
     name: WPT long-tail (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -348,7 +352,7 @@ jobs:
 
   conformance-wpt-longtail-1:
     needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-1')) }}
     name: WPT long-tail (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -372,7 +376,7 @@ jobs:
 
   conformance-wpt-longtail-2:
     needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-2')) }}
     name: WPT long-tail (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -396,7 +400,7 @@ jobs:
 
   conformance-wpt-longtail-3:
     needs: conformance-wpt-longtail-plan
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-3')) }}
     name: WPT long-tail (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
