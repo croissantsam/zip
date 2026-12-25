@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-693 test files: 618 pass, 69 fail, 5 skip, 1 not run. Remaining: 75.
+693 test files: 618 pass, 69 fail, 5 skip, 1 not run. Remaining: 75 (0.2 % of all remaining).
 
 Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -23,94 +23,6 @@ From `target/wpt.dom.results` (the last full area run). Each scope runs alone wi
 | `dom/ranges` | 74 | 56 | 12 | 6 |
 | `dom/traversal` | 17 | 17 | 0 | 0 |
 | **Total** | **782** | **605** | **82** | **95** |
-
-693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
-
-Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-From `target/wpt.dom.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `dom/` | 10 | 9 | 0 | 1 |
-| `dom/abort` | 5 | 2 | 0 | 3 |
-| `dom/collections` | 12 | 11 | 0 | 1 |
-| `dom/crashtests` | 4 | 0 | 0 | 4 |
-| `dom/events` | 175 | 118 | 49 | 8 |
-| `dom/lists` | 5 | 5 | 0 | 0 |
-| `dom/nodes` | 477 | 361 | 44 | 72 |
-| `dom/observable` | 3 | 0 | 3 | 0 |
-| `dom/ranges` | 74 | 59 | 9 | 6 |
-| `dom/traversal` | 17 | 17 | 0 | 0 |
-| **Total** | **782** | **582** | **105** | **95** |
-
-693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
-
-Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-From `target/wpt.dom.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `dom/` | 10 | 9 | 0 | 1 |
-| `dom/abort` | 5 | 2 | 0 | 3 |
-| `dom/collections` | 12 | 11 | 0 | 1 |
-| `dom/crashtests` | 4 | 0 | 0 | 4 |
-| `dom/events` | 175 | 118 | 49 | 8 |
-| `dom/lists` | 5 | 5 | 0 | 0 |
-| `dom/nodes` | 477 | 361 | 44 | 72 |
-| `dom/observable` | 3 | 0 | 3 | 0 |
-| `dom/ranges` | 74 | 59 | 9 | 6 |
-| `dom/traversal` | 17 | 17 | 0 | 0 |
-| **Total** | **782** | **582** | **105** | **95** |
-
-693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
-
-Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-From `target/wpt.dom.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `dom/` | 10 | 9 | 0 | 1 |
-| `dom/abort` | 5 | 2 | 0 | 3 |
-| `dom/collections` | 12 | 11 | 0 | 1 |
-| `dom/crashtests` | 4 | 0 | 0 | 4 |
-| `dom/events` | 175 | 118 | 49 | 8 |
-| `dom/lists` | 5 | 5 | 0 | 0 |
-| `dom/nodes` | 477 | 361 | 44 | 72 |
-| `dom/observable` | 3 | 0 | 3 | 0 |
-| `dom/ranges` | 74 | 59 | 9 | 6 |
-| `dom/traversal` | 17 | 17 | 0 | 0 |
-| **Total** | **782** | **582** | **105** | **95** |
-
-693 test files: 582 pass, 105 fail, 5 skip, 1 not run. Remaining: 111 (0.3 % of all remaining).
-
-Run of 2026-12-25 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-From `target/wpt.dom.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `dom/` | 10 | 9 | 0 | 1 |
-| `dom/abort` | 5 | 2 | 0 | 3 |
-| `dom/collections` | 12 | 11 | 0 | 1 |
-| `dom/crashtests` | 4 | 0 | 0 | 4 |
-| `dom/events` | 175 | 118 | 49 | 8 |
-| `dom/lists` | 5 | 5 | 0 | 0 |
-| `dom/nodes` | 477 | 361 | 44 | 72 |
-| `dom/observable` | 3 | 0 | 3 | 0 |
-| `dom/ranges` | 74 | 59 | 9 | 6 |
-| `dom/traversal` | 17 | 17 | 0 | 0 |
-| **Total** | **782** | **582** | **105** | **95** |
 
 `zip-wpt-harness` serves `tests/wpt` over loopback HTTP, loads each document
 test, extracts its scripts, and runs `testharness.js` plus the test scripts
@@ -351,42 +263,6 @@ A skip is a record, not a pass. `tests/zip-expectations/wpt.dom.expectations`
 lists every failing and every skipped file with an owner and a reason that names
 its case count. A passing file is not listed: an unexpected pass is reported and
 does not fail a run.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list dom
-tests/tools/run-subdir.sh dom/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.dom.expectations`.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list dom
-tests/tools/run-subdir.sh dom/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.dom.expectations`.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list dom
-tests/tools/run-subdir.sh dom/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.dom.expectations`.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list dom
-tests/tools/run-subdir.sh dom/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.dom.expectations`.
 
 ## Commands
 

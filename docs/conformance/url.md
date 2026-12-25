@@ -8,53 +8,6 @@ Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance 
 
 ## By subfolder
 
-### documents
-
-From `target/wpt.url-harness.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `url/` | 6 | 3 | 3 | 0 |
-| **Total** | **6** | **3** | **3** | **0** |
-
-6 test files: 3 pass, 3 fail, 0 skip, 0 not run. Remaining: 3 (0.0 % of all remaining).
-
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-### documents
-
-From `target/wpt.url-harness.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `url/` | 6 | 3 | 3 | 0 |
-| **Total** | **6** | **3** | **3** | **0** |
-
-6 test files: 3 pass, 3 fail, 0 skip, 0 not run. Remaining: 3 (0.0 % of all remaining).
-
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-### documents
-
-From `target/wpt.url-harness.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `url/` | 6 | 3 | 3 | 0 |
-| **Total** | **6** | **3** | **3** | **0** |
-
-6 test files: 3 pass, 3 fail, 0 skip, 0 not run. Remaining: 3 (0.0 % of all remaining).
-
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
-
-## By subfolder
-
-### documents
-
 From `target/wpt.url-harness.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
 
 | Scope | Test files | Pass | Fail | Skip |
@@ -87,33 +40,6 @@ The `.html` and `.xhtml` documents of `url/` test the URL parts of a link
 through the page. `zip-wpt-harness` runs them with the other harness areas,
 and `wpt.url-harness.expectations` records `failure.html`, which still fails
 919 of its 1,387 checks, and the script tests of the directory.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list url
-tests/tools/run-subdir.sh url/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.url-harness.expectations`, `tests/zip-expectations/wpt.url.expectations`.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list url
-tests/tools/run-subdir.sh url/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.url-harness.expectations`, `tests/zip-expectations/wpt.url.expectations`.
-
-## Commands
-
-```sh
-tests/tools/run-subdir.sh --list url
-tests/tools/run-subdir.sh url/SCOPE
-```
-
-Expectation file: `tests/zip-expectations/wpt.url-harness.expectations`, `tests/zip-expectations/wpt.url.expectations`.
 
 ## Commands
 

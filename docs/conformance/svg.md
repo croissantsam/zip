@@ -69,7 +69,7 @@ From `target/wpt.svg-reftest.results` (the last full area run). Each scope runs 
 | `svg/styling` | 99 | 66 | 11 | 22 |
 | `svg/text` | 89 | 34 | 1 | 54 |
 | `svg/top-level-document` | 1 | 0 | 0 | 1 |
-| **Total** | **743** | **507** | **84** | **152** |
+| **Total** | **743** | **523** | **74** | **146** |
 
 ## Commands
 

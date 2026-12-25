@@ -398,8 +398,8 @@ Zip is in development. These gaps are work in progress, not technical debt.
   no fingerprints, and there is no real cryptography, HTTP IdP API or login UI.
   `RTCError` is a `DOMException` subclass with plain writable `idpLoginUrl` and
   `idpErrorInfo` fields, and `MediaStreamTrack.isolated` is always false.
-- Every area with a run now has its own expectation file, so no top-level
-  WPT area is left `Not run`.
+- Every area with a run now has its own expectation file; the 151 `Not run`
+  files in the record are in-scope files that no runner covers yet.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
 - Tests that need a popup, a worker runtime, ES modules or a second origin.

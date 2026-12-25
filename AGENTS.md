@@ -299,10 +299,17 @@ the repository root carries none.
   `docs/conformance/README.md`. Do not repeat an area count in another page:
   the area's own page owns it.
 - A page per root WPT directory is required, including a directory with no
-  test-file record. `tests/tools/conformance-pages.py` regenerates the pages
-  from the record and the results files in `target/`; do not edit a number by
-  hand. Never hesitate to run `tests/tools/conformance-pages.py` after a run
-  that moves the numbers.
+  test-file record. The pages under `docs/conformance/` are generated output
+  and never edited by hand, neither a number nor a sentence. The only inputs
+  are `tests/tools/conformance-record.tsv` (area and global totals),
+  `tests/tools/conformance-prose/<area>.md` (the notes of an area) and
+  `tests/tools/conformance-subfolders.json` (the per-subfolder tables).
+  After a run that moves the numbers, update the record row from the run and
+  run `tests/tools/conformance-pages.py --refresh`; a plain
+  `tests/tools/conformance-pages.py` rewrites the pages from the committed
+  sources. `tests/tools/conformance-pages.py --check` fails when a page on
+  disk differs from the generated output, and CI runs it. To change a note,
+  edit its file under `tests/tools/conformance-prose/`, never the page.
 - Update the pages in the same change that moves the numbers. A parser or
   JavaScript advance is not done until the page matches a real run.
 - Update every record together, or the change is not done:

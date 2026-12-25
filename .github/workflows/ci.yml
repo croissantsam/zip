@@ -94,6 +94,8 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
       - name: Check expectation files
         run: cargo run -p zip-conformance -- check
+      - name: Check generated conformance pages
+        run: python3 tests/tools/conformance-pages.py --check
 
   conformance-wpt:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt' }}

@@ -16,7 +16,10 @@ tests/
   tools/wpt-reftest/            Native runner for the css reftests
   tools/run-subdir.sh           Runs one WPT subfolder scope and compares it alone
   tools/wpt-scopes.py           Lists the scopes of one zone as JSON for CI
-  tools/conformance-pages.py    Writes one stats page per root WPT directory
+  tools/conformance-pages.py    Generates the stats pages (--refresh, --check)
+  tools/conformance-record.tsv  The recorded totals of every WPT root directory
+  tools/conformance-subfolders.json  The per-subfolder tables of the pages
+  tools/conformance-prose/       The prose notes that the generated pages embed
 ```
 
 [`../docs/conformance/README.md`](../docs/conformance/README.md) is the

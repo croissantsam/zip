@@ -79,8 +79,11 @@ and its notes. `README.md` at the repository root keeps none.
 - Keep the global state table in "The record" at the top of
   `docs/conformance/README.md`. Every area count lives on its own area page.
 - Update the area page in the same change that moves its numbers. An advance
-  is not done until the page matches a real run. `tests/tools/conformance-pages.py`
-  writes every page from the record and the results files in `target/`.
+  is not done until the page matches a real run. The pages are generated
+  output and never edited by hand: update `tests/tools/conformance-record.tsv`
+  from the run, then run `tests/tools/conformance-pages.py --refresh`. A note
+  lives with its prose under `tests/tools/conformance-prose/`.
+  `tests/tools/conformance-pages.py --check` must pass; CI runs it.
 - Completion is the passing test files divided by all test files, rounded to
   one decimal place. The test-file counts stay next to the percentage.
 - A suite with no harness, or with no passing check yet, reports 0% and says

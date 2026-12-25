@@ -1,84 +1,91 @@
 #!/usr/bin/env python3
-"""Writes one conformance stats page per WPT root directory under docs/conformance.
+"""Generates every page of docs/conformance from versioned sources.
 
-Usage: tests/tools/conformance-pages.py
+Usage:
+  tests/tools/conformance-pages.py             # regenerate pages from the sources
+  tests/tools/conformance-pages.py --refresh   # refresh the tables from target/ first
+  tests/tools/conformance-pages.py --check     # fail when a page is stale
 
-The area totals come from the record tables of docs/conformance-status.md on the
-first run (the page is then removed). The per-subfolder tables come from the
-results files of the last runs in target/. Run the suites again to refresh the
-tables; never edit a number by hand.
+The generated docs are only output. Never edit them by hand. The inputs are:
+
+- `tests/tools/conformance-record.tsv`: the area totals of the last full run
+  and the whole-suite totals. Update a row from a new run, never from memory.
+- `tests/tools/conformance-prose/<area>.md`: the prose notes of an area.
+- `tests/tools/conformance-subfolders.json`: the per-subfolder tables of the
+  last full area runs. `--refresh` rebuilds it from the results files in
+  `target/`; a normal run and `--check` only read it, so they need no
+  `target/` (for example in CI).
+
+The checker `--check` regenerates the pages in memory from the committed
+sources and compares them with the files on disk. Run it before a commit;
+the `conformance` CI job runs it too.
 """
 
+import difflib
+import json
 import os
-import re
-import subprocess
+import sys
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WPT = os.path.join(ROOT, "tests/wpt")
 EXPECT = os.path.join(ROOT, "tests/zip-expectations")
 OUT = os.path.join(ROOT, "docs/conformance")
-OLD = os.path.join(ROOT, "docs/conformance-status.md")
+TOOLS = os.path.join(ROOT, "tests/tools")
+RECORD_FILE = os.path.join(TOOLS, "conformance-record.tsv")
+PROSE_DIR = os.path.join(TOOLS, "conformance-prose")
+SNAPSHOT_FILE = os.path.join(TOOLS, "conformance-subfolders.json")
 
 PIN = "3d7a5a5"
-RUN_DATE = "2026-12-23"
-
-# The record rows: area -> (files, pass, fail, skip, not run, remaining, share).
-# They are read from the summary line of each existing area page, so a run
-# keeps the recorded totals and only refreshes the per-subfolder tables.
-RECORD = {}
-SUMMARY = re.compile(
-    r"^([\d,]+) test files: ([\d,]+) pass, ([\d,]+) fail, ([\d,]+) skip, "
-    r"([\d,]+) not run\. Remaining: ([\d,]+) \(([\d.]+ %) of all remaining\)\.$",
-    re.M,
-)
-for _area in sorted(os.listdir(WPT)) if os.path.isdir(WPT) else []:
-    _entry = _area.lower() + ".md"
-    _path = os.path.join(OUT, _entry)
-    if not os.path.exists(_path):
-        continue
-    _text = open(_path, encoding="utf-8").read()
-    _match = SUMMARY.search(_text)
-    if _match is None:
-        continue
-    RECORD[_area] = tuple(
-        int(value.replace(",", "")) for value in _match.groups()[:6]
-    ) + (_match.group(7),)
 
 
-def read_global():
-    """Reads the global record counts from README.md, if they are present."""
-    path = os.path.join(OUT, "README.md")
-    if not os.path.exists(path):
-        return None
-    text = open(path, encoding="utf-8").read()
-    states = {}
-    for state in ("Pass whole", "Fail", "Skip", "Not run"):
-        m = re.search(rf"^\| {state} \| ([\d,]+) \|", text, re.M)
-        if m is None:
-            return None
-        states[state] = int(m.group(1).replace(",", ""))
-    m = re.search(r"^\| \*\*Total\*\* \| \*\*([\d,]+)\*\* \|", text, re.M)
-    if m is None:
-        return None
-    states["Total"] = int(m.group(1).replace(",", ""))
-    return states
-
-
-GLOBAL = read_global()
-if GLOBAL is None:
-    files = sum(v[0] for v in RECORD.values())
-    passed = sum(v[1] for v in RECORD.values())
-    failed = sum(v[2] for v in RECORD.values())
-    skipped = sum(v[3] for v in RECORD.values())
-    notrun = sum(v[4] for v in RECORD.values())
-    GLOBAL = {
+def load_record():
+    """Reads the record: the global row and one row per area."""
+    global_row = None
+    record = {}
+    with open(RECORD_FILE, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if fields[0] == "global":
+                global_row = [int(value) for value in fields[1:6]]
+            else:
+                area, files, passed, failed, skipped, notrun, date = fields
+                record[area] = (
+                    int(files),
+                    int(passed),
+                    int(failed),
+                    int(skipped),
+                    int(notrun),
+                    date,
+                )
+    if global_row is None:
+        raise SystemExit(f"{RECORD_FILE}: no global row")
+    total, passed, failed, skipped, notrun = global_row
+    for area, (files, p, f, s, n, _date) in record.items():
+        if files != p + f + s + n:
+            raise SystemExit(
+                f"{RECORD_FILE}: {area}: {files} files but {p} + {f} + {s} + {n} states"
+            )
+    if sum(row[0] for row in record.values()) != total:
+        raise SystemExit(
+            f"{RECORD_FILE}: the area files sum to "
+            f"{sum(row[0] for row in record.values())}, not {total}"
+        )
+    global_record = {
+        "Total": total,
         "Pass whole": passed,
         "Fail": failed,
         "Skip": skipped,
         "Not run": notrun,
-        "Total": files,
     }
+    return record, global_record
+
+
+RECORD, GLOBAL = load_record()
+
 # Results files that hold the full area run, per area. An area may have several
 # (the harness and the reftest runner own different files).
 SOURCES = {
@@ -113,30 +120,8 @@ SOURCES = {
     "conformance-checkers": [("documents", "wpt.conformance-checkers.results")],
 }
 
-# Areas that the dedicated CI jobs own, so their pages name the job.
-DEDICATED_JOBS = {
-    "apng": "conformance-wpt-areas",
-    "avif": "conformance-wpt-areas",
-    "html": "conformance-wpt-html",
-    "css": "conformance-wpt-css",
-    "gif": "conformance-wpt-areas",
-    "dom": "conformance-wpt-dom",
-    "domparsing": "conformance-wpt-domparsing",
-    "fetch": "conformance-wpt-fetch",
-    "mathml": "conformance-wpt-mathml",
-    "png": "conformance-wpt-areas",
-    "svg": "conformance-wpt-areas",
-    "webvtt": "conformance-wpt-areas",
-    "url": "conformance-wpt-url",
-    "conformance-checkers": "conformance-wpt-validator",
-    "wasm": "conformance-wpt-wasm",
-    "webaudio": "conformance-wpt-webaudio",
-    "cookies": "conformance-wpt-cookies",
-    "xhr": "conformance-wpt-xhr",
-}
-
 LONGTAIL = set()
-longtail_path = os.path.join(ROOT, "tests/tools/longtail-areas.txt")
+longtail_path = os.path.join(TOOLS, "longtail-areas.txt")
 if os.path.exists(longtail_path):
     LONGTAIL = {
         line.strip() for line in open(longtail_path, encoding="utf-8") if line.strip()
@@ -145,24 +130,6 @@ if os.path.exists(longtail_path):
 
 def slug(area):
     return area.lower()
-
-
-def write_if_changed(path, text):
-    """Write `text` to `path` only when it differs, atomically (temp file in
-    the same directory + os.replace). Unchanged pages keep their mtime, so
-    watchers (the observatory) see no spurious update, and no reader ever
-    sees a half-truncated file while a regeneration is running."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            if f.read() == text:
-                return False
-    except OSError:
-        pass
-    tmp = f"{path}.tmp{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
-    return True
 
 
 def result_files(area):
@@ -199,96 +166,110 @@ def read_results(path, area):
     return counts
 
 
-def number(value):
-    return f"{value:,}".replace(",", ",")
-
-
-def scope_table(lines, entries):
-    wrote = False
-    for label, filename in entries:
+def read_tables(area):
+    """Reads the per-subfolder tables of an area from target/, if a results
+    file is present. Returns None when no results file exists."""
+    entries = []
+    for label, filename in result_files(area):
         path = os.path.join(ROOT, "target", filename)
         if not os.path.exists(path):
             continue
-        counts = read_results(path, lines["area"])
+        counts = read_results(path, area)
         if not counts:
             continue
-        if not wrote:
-            lines["out"].append("## By subfolder")
-            lines["out"].append("")
-        wrote = True
+        rows = [
+            [scope, counts[scope][0], counts[scope][1], counts[scope][2]]
+            for scope in sorted(counts)
+        ]
+        entries.append({"label": label, "filename": filename, "rows": rows})
+    return entries or None
+
+
+def load_snapshot():
+    if not os.path.exists(SNAPSHOT_FILE):
+        return {}
+    with open(SNAPSHOT_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write_if_changed(path, text):
+    """Write `text` to `path` only when it differs, atomically."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return True
+
+
+def number(value):
+    return f"{value:,}"
+
+
+def scope_table(area, entries, out):
+    if not entries:
+        return False
+    out.append("## By subfolder")
+    out.append("")
+    for entry in entries:
         if len(entries) > 1:
-            lines["out"].append(f"### {label}")
-            lines["out"].append("")
-        lines["out"].append(
-            f"From `target/{filename}` (the last full area run). Each scope runs "
-            "alone with `tests/tools/run-subdir.sh SCOPE`. The results file "
-            "credits every file the runner saw, support files included, so the "
-            "total can differ from the score above."
+            out.append(f"### {entry['label']}")
+            out.append("")
+        out.append(
+            f"From `target/{entry['filename']}` (the last full area run). Each "
+            "scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The "
+            "results file credits every file the runner saw, support files "
+            "included, so the total can differ from the score above."
         )
-        lines["out"].append("")
-        lines["out"].append("| Scope | Test files | Pass | Fail | Skip |")
-        lines["out"].append("|---|---:|---:|---:|---:|")
+        out.append("")
+        out.append("| Scope | Test files | Pass | Fail | Skip |")
+        out.append("|---|---:|---:|---:|---:|")
         total = [0, 0, 0]
-        for scope in sorted(counts):
-            p, f, s = counts[scope]
+        for scope, p, f, s in entry["rows"]:
             total[0] += p
             total[1] += f
             total[2] += s
-            lines["out"].append(f"| `{scope}` | {p + f + s} | {p} | {f} | {s} |")
-        lines["out"].append(
+            out.append(f"| `{scope}` | {p + f + s} | {p} | {f} | {s} |")
+        out.append(
             f"| **Total** | **{sum(total)}** | **{total[0]}** | **{total[1]}** | **{total[2]}** |"
         )
-        lines["out"].append("")
-    return wrote
+        out.append("")
+    return True
 
 
-def preserve_prose(area):
-    if area not in ("dom", "url"):
+def read_prose(area):
+    path = os.path.join(PROSE_DIR, f"{slug(area)}.md")
+    if not os.path.exists(path):
         return ""
-    try:
-        text = subprocess.run(
-            ["git", "show", f"HEAD:docs/conformance/{slug(area)}.md"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    except Exception:
-        return ""
-    # Drop the old title and the old back link; keep the rest.
-    lines = text.splitlines()
-    kept = []
-    skipped = 0
-    for line in lines:
-        if skipped < 2 and (
-            line.startswith("# ") or line.startswith("[Back to")
-        ):
-            skipped += 1
-            continue
-        kept.append(line)
-    body = "\n".join(kept).strip()
-    body = body.replace("../conformance-status.md", "README.md")
-    return body
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
 
 
-def write_area(area, pages):
-    lines = {"area": area, "out": []}
-    out = lines["out"]
+def render_area(area, tables):
+    out = []
     out.append(f"# `{area}/` conformance")
     out.append("")
     out.append("[Back to the conformance index](README.md)")
     out.append("")
     record = RECORD.get(area)
     if record is not None:
-        files, passed, failed, skipped, notrun, remaining, share = record
+        files, passed, failed, skipped, notrun, date = record
+        remaining = files - passed
+        total_remaining = GLOBAL["Fail"] + GLOBAL["Skip"] + GLOBAL["Not run"]
+        share = f"{100.0 * remaining / total_remaining:.1f} %" if total_remaining else "0.0 %"
         out.append(
-            f"{number(files)} test files: {number(passed)} pass, {number(failed)} fail, "
-            f"{number(skipped)} skip, {number(notrun)} not run. "
-            f"Remaining: {number(remaining)} ({share} of all remaining)."
+            f"{number(files)} test files: {number(passed)} pass, "
+            f"{number(failed)} fail, {number(skipped)} skip, "
+            f"{number(notrun)} not run. Remaining: {number(remaining)} ({share} of all remaining)."
         )
         out.append("")
         out.append(
-            f"Run of {RUN_DATE} at WPT `{PIN}`. The scope and rules are in the "
+            f"Run of {date} at WPT `{PIN}`. The scope and rules are in the "
             "[conformance index](README.md)."
         )
         out.append("")
@@ -302,7 +283,8 @@ def write_area(area, pages):
             out.append(
                 "The html5lib parser cases (`html/syntax/parsing/resources/*.dat`) "
                 "run through `zip-wpt-html-parser`, not the harness; they are "
-                "outside the test-file score. See [parser.md](parser.md)."
+                "outside the test-file score. See [parser.md](parser.md). The "
+                "work plan to 100 % is [`html-plan.md`](../plan/html-plan.md)."
             )
             out.append("")
     else:
@@ -312,20 +294,17 @@ def write_area(area, pages):
         )
         out.append("")
 
-    wrote = scope_table(lines, result_files(area))
-    if not wrote:
+    if not scope_table(area, tables, out):
         out.append("## By subfolder")
         out.append("")
         out.append(
-            "No results file in `target/` for this area yet. List its scopes with "
-            f"`tests/tools/run-subdir.sh --list {area}` and run one with "
-            f"`tests/tools/run-subdir.sh SCOPE`."
+            "No results file in `target/` for this area yet. List its scopes "
+            f"with `tests/tools/run-subdir.sh --list {area}` and run one with "
+            "`tests/tools/run-subdir.sh SCOPE`."
         )
         out.append("")
 
-    if not wrote:
-        pass
-    prose = preserve_prose(area)
+    prose = read_prose(area)
     if prose:
         out.append(prose)
         out.append("")
@@ -337,14 +316,15 @@ def write_area(area, pages):
     out.append(f"tests/tools/run-subdir.sh {area}/SCOPE")
     out.append("```")
     out.append("")
-    out.append("Expectation file: " + ", ".join(
-        f"`tests/zip-expectations/{name}`"
-        for name in expectation_files(area)
-    ) + ".")
+    out.append(
+        "Expectation file: "
+        + ", ".join(
+            f"`tests/zip-expectations/{name}`" for name in expectation_files(area)
+        )
+        + "."
+    )
     out.append("")
-    path = os.path.join(OUT, f"{slug(area)}.md")
-    write_if_changed(path, "\n".join(out))
-    pages[area] = f"{slug(area)}.md"
+    return "\n".join(out)
 
 
 def expectation_files(area):
@@ -368,35 +348,7 @@ def expectation_files(area):
     return names
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    areas = sorted(
-        name for name in os.listdir(WPT) if os.path.isdir(os.path.join(WPT, name))
-    )
-    pages = {}
-    for area in areas:
-        write_area(area, pages)
-
-    # Update the links in the prose pages that stay.
-    for name in ("parser.md", "gaps.md", "reproduce.md"):
-        path = os.path.join(OUT, name)
-        if not os.path.exists(path):
-            continue
-        text = open(path, encoding="utf-8").read()
-        text = text.replace("../conformance-status.md", "README.md")
-        text = text.replace("conformance-status.md", "README.md")
-        write_if_changed(path, text)
-
-    write_index(areas, pages)
-    if os.path.exists(OLD):
-        os.remove(OLD)
-    print(f"wrote {len(areas)} area pages to docs/conformance/")
-
-
-def write_index(areas, pages):
-    old = ""
-    if os.path.exists(OLD):
-        pass  # already removed only after this point; read before removing
+def render_index(areas):
     out = []
     out.append("# Conformance status")
     out.append("")
@@ -413,18 +365,27 @@ def write_index(areas, pages):
         "[`../../tests/README.md`](../../tests/README.md)."
     )
     out.append("")
+    out.append(
+        "These pages are generated by `tests/tools/conformance-pages.py` from "
+        "`tests/tools/conformance-record.tsv`, the prose files under "
+        "`tests/tools/conformance-prose/` and the subfolder tables in "
+        "`tests/tools/conformance-subfolders.json`. Never edit them by hand; "
+        "`--check` fails when a page differs from the generated output."
+    )
+    out.append("")
     out.append("## The record")
     out.append("")
     out.append(
-        f"Counts from runs up to {RUN_DATE} at pin `{PIN}`. Take new counts from "
-        "a new run, never from this page."
+        f"Counts from runs up to {max(row[5] for row in RECORD.values())} at pin "
+        f"`{PIN}`. Take new counts from a new run, never from this page."
     )
     out.append("")
     total = GLOBAL["Total"]
     remaining = GLOBAL["Fail"] + GLOBAL["Skip"] + GLOBAL["Not run"]
     progress = 100.0 * GLOBAL["Pass whole"] / total if total else 0.0
     out.append(
-        f"**WPT progress: {GLOBAL['Pass whole']:,} of {total:,} test files pass whole = {progress:.1f} %.**"
+        f"**WPT progress: {GLOBAL['Pass whole']:,} of {total:,} test files pass "
+        f"whole = {progress:.1f} %.**"
     )
     out.append("")
     out.append(
@@ -443,12 +404,14 @@ def write_index(areas, pages):
         return f"{100.0 * value / base:.1f} %" if base else "0.0 %"
 
     out.append(
-        f"| Pass whole | {GLOBAL['Pass whole']:,} | {share_of(GLOBAL['Pass whole'], total)} | — |"
+        f"| Pass whole | {GLOBAL['Pass whole']:,} | "
+        f"{share_of(GLOBAL['Pass whole'], total)} | — |"
     )
     for label in ("Fail", "Skip", "Not run"):
         value = GLOBAL[label]
         out.append(
-            f"| {label} | {value:,} | {share_of(value, total)} | {share_of(value, remaining)} |"
+            f"| {label} | {value:,} | {share_of(value, total)} | "
+            f"{share_of(value, remaining)} |"
         )
     out.append(f"| **Total** | **{total:,}** | **100 %** | **100 %** |")
     out.append("")
@@ -464,28 +427,20 @@ def write_index(areas, pages):
         "table:"
     )
     out.append("")
-    dedicated = [
-        a for a in areas if a in RECORD and a not in LONGTAIL
-    ]
+    dedicated = [a for a in areas if a in RECORD and a not in LONGTAIL]
     longtail = [a for a in areas if a in RECORD and a in LONGTAIL]
     other = [a for a in areas if a not in RECORD]
     out.append("### Dedicated and large areas")
     out.append("")
-    out.append(
-        " · ".join(f"[`{a}/`]({pages[a]})" for a in dedicated)
-    )
+    out.append(" · ".join(f"[`{a}/`]({slug(a)}.md)" for a in dedicated))
     out.append("")
     out.append("### Long-tail areas")
     out.append("")
-    out.append(
-        " · ".join(f"[`{a}/`]({pages[a]})" for a in longtail)
-    )
+    out.append(" · ".join(f"[`{a}/`]({slug(a)}.md)" for a in longtail))
     out.append("")
     out.append("### Other root directories")
     out.append("")
-    out.append(
-        " · ".join(f"[`{a}/`]({pages[a]})" for a in other)
-    )
+    out.append(" · ".join(f"[`{a}/`]({slug(a)}.md)" for a in other))
     out.append("")
     out.append("## The suites and tools")
     out.append("")
@@ -520,8 +475,77 @@ def write_index(areas, pages):
         "in [`../../tests/zip-expectations/README.md`](../../tests/zip-expectations/README.md)."
     )
     out.append("")
-    path = os.path.join(OUT, "README.md")
-    write_if_changed(path, "\n".join(out))
+    return "\n".join(out)
+
+
+def main():
+    args = sys.argv[1:]
+    check = "--check" in args
+    refresh = "--refresh" in args
+    if not args or args == ["--check"] or args == ["--refresh"] or args == ["--refresh", "--check"]:
+        pass
+    else:
+        raise SystemExit(f"usage: {sys.argv[0]} [--refresh | --check]")
+    areas = sorted(
+        name for name in os.listdir(WPT) if os.path.isdir(os.path.join(WPT, name))
+    )
+    snapshot = load_snapshot()
+    if refresh and not check:
+        for area in areas:
+            tables = read_tables(area)
+            if tables is not None:
+                snapshot[area] = tables
+        snapshot_text = json.dumps(snapshot, indent=1, sort_keys=True) + "\n"
+        write_if_changed(SNAPSHOT_FILE, snapshot_text)
+
+    stale = []
+    expected = {}
+    for area in areas:
+        expected[f"{slug(area)}.md"] = render_area(area, snapshot.get(area, []))
+    expected["README.md"] = render_index(areas)
+
+    for name, text in expected.items():
+        path = os.path.join(OUT, name)
+        if check:
+            try:
+                current = open(path, encoding="utf-8").read()
+            except OSError:
+                current = None
+            if current != text:
+                stale.append((name, current, text))
+        else:
+            write_if_changed(path, text)
+
+    if check:
+        if stale:
+            for name, current, text in stale:
+                print(f"docs/conformance/{name} is not generated output", file=sys.stderr)
+                if current is not None:
+                    for line in list(
+                        difflib.unified_diff(
+                            current.splitlines(),
+                            text.splitlines(),
+                            fromfile=f"docs/conformance/{name}",
+                            tofile="generated",
+                            lineterm="",
+                        )
+                    )[:20]:
+                        print(line, file=sys.stderr)
+            raise SystemExit(1)
+        print(f"checked {len(expected)} generated pages")
+        return
+
+    os.makedirs(OUT, exist_ok=True)
+    # The links in the prose pages that stay.
+    for name in ("parser.md", "gaps.md", "reproduce.md"):
+        path = os.path.join(OUT, name)
+        if not os.path.exists(path):
+            continue
+        text = open(path, encoding="utf-8").read()
+        text = text.replace("../conformance-status.md", "README.md")
+        text = text.replace("conformance-status.md", "README.md")
+        write_if_changed(path, text)
+    print(f"wrote {len(areas)} area pages to docs/conformance/")
 
 
 if __name__ == "__main__":

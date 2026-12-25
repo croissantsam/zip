@@ -168,7 +168,7 @@ cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --chromium auto \
   --references target/reftest-references \
   --out target/wpt.reftest.chromium.results --details
 
-# The whole-suite scope: 64,819 test files, as defined in "The record".
+# The whole-suite scope: 64,648 test files, as defined in "The record".
 python3 - <<'PY'
 import os, re
 files = []
@@ -204,6 +204,7 @@ one small case file.
 The other checks of the project:
 
 ```sh
+tests/tools/conformance-pages.py --check
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
