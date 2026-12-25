@@ -52,6 +52,8 @@ submodule pointer here. Do not copy engine code or tests into this repository.
 ## Commands
 
 The workspace is edition 2024, so every command needs Rust 1.85 or newer.
+Run `npm ci` in `third-party/raiton-engine/zip-js` once before the first build:
+the `zip-js` build script calls Node.
 
 ```sh
 cargo fmt --all -- --check

@@ -179,6 +179,10 @@ build — is in [`AGENTS.md`](AGENTS.md) and
 Bricks under the engine's `third-party/` are excluded from the engine
 workspace and run their own checks in their own directory.
 
+Before the first browser build, install the TypeScript build dependency of
+the engine: run `npm ci` in `third-party/raiton-engine/zip-js`. The `zip-js`
+build script calls Node during `cargo build`.
+
 One setup note: `.cargo/config.toml` routes every `rustc` call through
 [sccache](https://github.com/mozilla/sccache), which makes rebuilds after a
 branch switch or a `cargo clean` dramatically cheaper, V8's C++ build
