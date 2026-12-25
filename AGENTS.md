@@ -228,7 +228,9 @@ gh run watch <run-id>
 from the dedicated areas and `tests/tools/longtail-areas.txt` when the input
 is empty. With `auto`, `tests/tools/affected-scopes.py` maps every changed
 file through `tests/tools/scope-map.json` to explicit scopes, a zone, `all`,
-`parser` or none. An unknown source file fails the plan; add a rule there.
+`parser` or none. For an expectation file, `auto` reads the changed test paths
+in its diff and selects only their scopes; a comment-only change selects none.
+An unknown source file fails the plan; add a rule there.
 The plan log shows each changed file and its scopes. A small selection keeps
 one job per scope. A complete run keeps large scopes as their own jobs and
 groups small scopes into balanced batch jobs, so it uses about 205 jobs

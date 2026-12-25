@@ -47,6 +47,51 @@ def changed_paths(base, worktree):
     return sorted(set(path for path in paths if path))
 
 
+def changed_test_paths(path, base, worktree):
+    """Returns test paths in changed expectation lines, or None if untracked."""
+    if worktree:
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", path],
+            cwd=ROOT,
+            capture_output=True,
+        )
+        if tracked.returncode != 0:
+            return None
+        merge_base = git("merge-base", base, "HEAD")
+        if not merge_base:
+            raise SystemExit(f"affected-scopes: no merge base with {base}")
+        diff = ["diff", "--unified=0", merge_base[0], "--", path]
+    else:
+        diff = ["diff", "--unified=0", f"{base}...HEAD", "--", path]
+    paths = []
+    for line in git(*diff):
+        if line.startswith(("+++", "---")) or not line.startswith(("+", "-")):
+            continue
+        text = line[1:].strip()
+        if not text or text.startswith("#"):
+            continue
+        parts = text.split()
+        if len(parts) >= 2 and parts[0] in ("fail", "pass", "skip", "timeout"):
+            paths.append(parts[1])
+    return paths
+
+
+def scope_target_for(test_path, zones, zone_cache, zone_scopes):
+    zone = zones.get(test_path.split("/", 1)[0].lower())
+    if zone is None:
+        raise SystemExit(
+            f"affected-scopes: expectation path {test_path} is not under a WPT zone"
+        )
+    if zone not in zone_scopes:
+        zone_scopes[zone] = expand_target(zone, zone_cache)[0]
+    matches = [
+        scope
+        for scope in zone_scopes[zone]
+        if test_path.startswith(scope if scope.endswith("/") else scope + "/")
+    ]
+    return max(matches, key=len) if matches else zone
+
+
 def load_rules():
     with open(MAP_FILE, encoding="utf-8") as f:
         return json.load(f)["rules"]
@@ -135,20 +180,38 @@ def all_zone_names():
     return zones
 
 
-def resolve(paths, log=sys.stderr):
+def resolve(paths, log=sys.stderr, base=None, worktree=False):
     rules = load_rules()
     zones = top_zones()
     zone_cache = {"_all_zones": all_zone_names()}
+    zone_scopes = {}
     scopes = []
     parser = False
     unknown = []
     for path in paths:
         is_parser = False
+        note = ""
         if path == "tests/wpt" or path.startswith("tests/wpt/"):
             raise SystemExit(f"affected-scopes: upstream test changed: {path}")
         if path.startswith("tests/zip-expectations/"):
             targets, is_parser = expectation_targets(path, zones)
             rule_parser = False
+            if targets and base is not None:
+                changed = changed_test_paths(path, base, worktree)
+                if changed is not None:
+                    if not changed:
+                        print(
+                            f"affected-scopes: {path} -> none (no test path changed)",
+                            file=log,
+                        )
+                        continue
+                    targets = list(
+                        dict.fromkeys(
+                            scope_target_for(test, zones, zone_cache, zone_scopes)
+                            for test in changed
+                        )
+                    )
+                    note = f" from {len(set(changed))} changed test path(s)"
         else:
             rule = match_rule(path, rules)
             if rule is None:
@@ -169,7 +232,7 @@ def resolve(paths, log=sys.stderr):
             for scope in found:
                 if scope not in scopes:
                     scopes.append(scope)
-            print(f"affected-scopes: {path} -> {len(found)} scope(s)", file=log)
+            print(f"affected-scopes: {path} -> {len(found)} scope(s){note}", file=log)
         elif parser:
             print(f"affected-scopes: {path} -> parser", file=log)
         else:
@@ -202,7 +265,7 @@ def main():
     args = parser.parse_args()
     base = args.base or default_base()
     paths = changed_paths(base, args.worktree)
-    scopes, parser_needed = resolve(paths)
+    scopes, parser_needed = resolve(paths, base=base, worktree=args.worktree)
     if args.json:
         print(json.dumps({"scopes": scopes, "parser": parser_needed}))
     else:

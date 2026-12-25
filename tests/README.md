@@ -57,8 +57,9 @@ scope compares its own result alone; there is no whole-area merge. In CI,
 a manual run takes a space- or comma-separated list of scopes in its `scopes`
 input, and `scopes=auto` maps the changed files through
 `tests/tools/affected-scopes.py` and `tests/tools/scope-map.json`. Pull
-requests use `auto` against their base branch. An unknown source file fails
-the plan; add its rule to `scope-map.json`. A small selection keeps one job
+requests use `auto` against their base branch. For an expectation file, `auto`
+selects the scopes of the changed test paths in its diff. An unknown source file
+fails the plan; add its rule to `scope-map.json`. A small selection keeps one job
 per scope. A complete run keeps large scopes alone and groups small scopes
 into balanced batch jobs; every scope still runs `run-subdir.sh SCOPE` and
 compares its own scope with `--scope --complete`.
