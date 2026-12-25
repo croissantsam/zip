@@ -10,7 +10,7 @@ use super::{
 fn stop_fraction(text: &str) -> Option<f32> {
     let number = text.trim().strip_suffix('%')?;
     let value: f32 = number.trim().parse().ok()?;
-    value.is_finite().then(|| value / 100.0)
+    value.is_finite().then_some(value / 100.0)
 }
 
 /// Reads one stop position: a percentage always, and a pixel length only when

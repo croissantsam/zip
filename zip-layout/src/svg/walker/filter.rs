@@ -145,8 +145,8 @@ impl Walker<'_> {
             let input = |name: &str| -> u8 { read_input(name, &results, default_input) };
             let first = primitive.get("in").map(String::as_str);
             let second = primitive.get("in2").map(String::as_str);
-            let in1 = first.map_or(default_input, &input);
-            let in2 = second.map_or(default_input, &input);
+            let in1 = first.map_or(default_input, input);
+            let in2 = second.map_or(default_input, input);
             let op = match tag.as_str() {
                 "feflood" => {
                     let color = primitive
