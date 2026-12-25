@@ -10,6 +10,9 @@ The html5lib parser cases (`html/syntax/parsing/resources/*.dat`) run through `z
 
 ## By subfolder
 
+<details>
+<summary>19 scopes (from the last full area run)</summary>
+
 From `target/wpt.html.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
 
 | Scope | Test files | Pass | Fail | Skip |
@@ -34,6 +37,8 @@ From `target/wpt.html.results` (the last full area run). Each scope runs alone w
 | `html/user-activation` | 55 | 3 | 52 | 0 |
 | `html/webappapis` | 311 | 98 | 185 | 28 |
 | **Total** | **10340** | **3676** | **3401** | **3263** |
+
+</details>
 
 ## Commands
 

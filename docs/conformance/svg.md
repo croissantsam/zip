@@ -8,68 +8,42 @@ Run of 2026-12-24 at WPT `3d7a5a5`. The scope and rules are in the [conformance 
 
 ## By subfolder
 
-### testharness
+<details>
+<summary>26 scopes (from the last full area run)</summary>
 
-From `target/wpt.svg.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
+From `target/wpt.svg.results` and `target/wpt.svg-reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
 
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `svg/` | 2 | 2 | 0 | 0 |
-| `svg/animations` | 339 | 308 | 0 | 31 |
-| `svg/as-image` | 8 | 0 | 0 | 8 |
-| `svg/coordinate-systems` | 43 | 12 | 0 | 31 |
-| `svg/crashtests` | 26 | 0 | 0 | 26 |
-| `svg/embedded` | 38 | 4 | 0 | 34 |
-| `svg/extensibility` | 27 | 8 | 0 | 19 |
-| `svg/fonts` | 4 | 3 | 0 | 1 |
-| `svg/geometry` | 86 | 61 | 0 | 25 |
-| `svg/import` | 513 | 0 | 0 | 513 |
-| `svg/interact` | 46 | 44 | 0 | 2 |
-| `svg/layout` | 13 | 0 | 0 | 13 |
-| `svg/linking` | 99 | 26 | 0 | 73 |
-| `svg/painting` | 225 | 71 | 0 | 154 |
-| `svg/path` | 75 | 50 | 0 | 25 |
-| `svg/print` | 1 | 0 | 0 | 1 |
-| `svg/pservers` | 54 | 12 | 0 | 42 |
-| `svg/render` | 33 | 3 | 0 | 30 |
-| `svg/scripted` | 11 | 10 | 0 | 1 |
-| `svg/shapes` | 36 | 7 | 0 | 29 |
-| `svg/struct` | 94 | 36 | 0 | 58 |
-| `svg/styling` | 122 | 20 | 0 | 102 |
-| `svg/svg-in-svg` | 1 | 1 | 0 | 0 |
-| `svg/text` | 157 | 58 | 0 | 99 |
-| `svg/top-level-document` | 1 | 0 | 0 | 1 |
-| `svg/types` | 108 | 106 | 0 | 2 |
-| **Total** | **2162** | **842** | **0** | **1320** |
+| Scope | Testharness (pass / fail / skip) | Reftests (pass / fail / skip) |
+|---|---:|---:|
+| `svg/` | 2 / 0 / 0 | — |
+| `svg/animations` | 308 / 0 / 31 | 16 / 0 / 5 |
+| `svg/as-image` | 0 / 0 / 8 | 0 / 1 / 3 |
+| `svg/coordinate-systems` | 12 / 0 / 31 | 19 / 6 / 6 |
+| `svg/crashtests` | 0 / 0 / 26 | — |
+| `svg/embedded` | 4 / 0 / 34 | 15 / 8 / 10 |
+| `svg/extensibility` | 8 / 0 / 19 | 10 / 6 / 3 |
+| `svg/fonts` | 3 / 0 / 1 | 1 / 0 / 0 |
+| `svg/geometry` | 61 / 0 / 25 | 21 / 0 / 4 |
+| `svg/import` | 0 / 0 / 513 | — |
+| `svg/interact` | 44 / 0 / 2 | 0 / 0 / 1 |
+| `svg/layout` | 0 / 0 / 13 | 7 / 2 / 4 |
+| `svg/linking` | 26 / 0 / 73 | 62 / 5 / 5 |
+| `svg/painting` | 71 / 0 / 154 | 117 / 20 / 14 |
+| `svg/path` | 50 / 0 / 25 | 23 / 1 / 0 |
+| `svg/print` | 0 / 0 / 1 | 1 / 0 / 0 |
+| `svg/pservers` | 12 / 0 / 42 | 32 / 6 / 4 |
+| `svg/render` | 3 / 0 / 30 | 25 / 3 / 2 |
+| `svg/scripted` | 10 / 0 / 1 | 1 / 0 / 0 |
+| `svg/shapes` | 7 / 0 / 29 | 23 / 0 / 6 |
+| `svg/struct` | 36 / 0 / 58 | 50 / 4 / 2 |
+| `svg/styling` | 20 / 0 / 102 | 66 / 11 / 22 |
+| `svg/svg-in-svg` | 1 / 0 / 0 | — |
+| `svg/text` | 58 / 0 / 99 | 34 / 1 / 54 |
+| `svg/top-level-document` | 0 / 0 / 1 | 0 / 0 / 1 |
+| `svg/types` | 106 / 0 / 2 | — |
+| **Total** | **842 / 0 / 1320** | **523 / 74 / 146** |
 
-### reftests
-
-From `target/wpt.svg-reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `svg/animations` | 21 | 16 | 0 | 5 |
-| `svg/as-image` | 4 | 0 | 1 | 3 |
-| `svg/coordinate-systems` | 31 | 19 | 6 | 6 |
-| `svg/embedded` | 33 | 15 | 8 | 10 |
-| `svg/extensibility` | 19 | 10 | 6 | 3 |
-| `svg/fonts` | 1 | 1 | 0 | 0 |
-| `svg/geometry` | 25 | 21 | 0 | 4 |
-| `svg/interact` | 1 | 0 | 0 | 1 |
-| `svg/layout` | 13 | 7 | 2 | 4 |
-| `svg/linking` | 72 | 62 | 5 | 5 |
-| `svg/painting` | 151 | 117 | 20 | 14 |
-| `svg/path` | 24 | 23 | 1 | 0 |
-| `svg/print` | 1 | 1 | 0 | 0 |
-| `svg/pservers` | 42 | 32 | 6 | 4 |
-| `svg/render` | 30 | 25 | 3 | 2 |
-| `svg/scripted` | 1 | 1 | 0 | 0 |
-| `svg/shapes` | 29 | 23 | 0 | 6 |
-| `svg/struct` | 56 | 50 | 4 | 2 |
-| `svg/styling` | 99 | 66 | 11 | 22 |
-| `svg/text` | 89 | 34 | 1 | 54 |
-| `svg/top-level-document` | 1 | 0 | 0 | 1 |
-| **Total** | **743** | **523** | **74** | **146** |
+</details>
 
 ## Commands
 

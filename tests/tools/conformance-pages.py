@@ -216,21 +216,28 @@ def scope_table(area, entries, out):
         return False
     out.append("## By subfolder")
     out.append("")
-    for entry in entries:
-        if len(entries) > 1:
-            out.append(f"### {entry['label']}")
-            out.append("")
-        out.append(
-            f"From `target/{entry['filename']}` (the last full area run). Each "
-            "scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The "
-            "results file credits every file the runner saw, support files "
-            "included, so the total can differ from the score above."
-        )
+    if len(entries) == 1:
+        count = len(entries[0]["rows"])
+    else:
+        count = len({row[0] for entry in entries for row in entry["rows"]})
+    folded = count > 11
+    if folded:
+        out.append("<details>")
+        out.append(f"<summary>{count} scopes (from the last full area run)</summary>")
         out.append("")
+    sources = " and ".join(f"`target/{entry['filename']}`" for entry in entries)
+    out.append(
+        f"From {sources} (the last full area run). Each scope runs alone with "
+        "`tests/tools/run-subdir.sh SCOPE`. The results file credits every "
+        "file the runner saw, support files included, so the total can differ "
+        "from the score above."
+    )
+    out.append("")
+    if len(entries) == 1:
         out.append("| Scope | Test files | Pass | Fail | Skip |")
         out.append("|---|---:|---:|---:|---:|")
         total = [0, 0, 0]
-        for scope, p, f, s in entry["rows"]:
+        for scope, p, f, s in entries[0]["rows"]:
             total[0] += p
             total[1] += f
             total[2] += s
@@ -238,6 +245,41 @@ def scope_table(area, entries, out):
         out.append(
             f"| **Total** | **{sum(total)}** | **{total[0]}** | **{total[1]}** | **{total[2]}** |"
         )
+    else:
+        labels = [entry["label"] for entry in entries]
+        scopes = sorted({row[0] for entry in entries for row in entry["rows"]})
+        tables = [
+            {row[0]: tuple(row[1:]) for row in entry["rows"]} for entry in entries
+        ]
+        out.append(
+            "| Scope | "
+            + " | ".join(f"{label.capitalize()} (pass / fail / skip)" for label in labels)
+            + " |"
+        )
+        out.append("|---|" + "---:|" * len(labels))
+        totals = [[0, 0, 0] for _ in labels]
+        for scope in scopes:
+            cells = []
+            for index, table in enumerate(tables):
+                if scope not in table:
+                    cells.append("—")
+                    continue
+                p, f, s = table[scope]
+                totals[index][0] += p
+                totals[index][1] += f
+                totals[index][2] += s
+                cells.append(f"{p} / {f} / {s}")
+            out.append(f"| `{scope}` | " + " | ".join(cells) + " |")
+        out.append(
+            "| **Total** | "
+            + " | ".join(
+                f"**{p} / {f} / {s}**" for p, f, s in totals
+            )
+            + " |"
+        )
+    out.append("")
+    if folded:
+        out.append("</details>")
         out.append("")
     return True
 

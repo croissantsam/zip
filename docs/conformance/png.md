@@ -8,29 +8,15 @@ Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance 
 
 ## By subfolder
 
-### testharness
+From `target/wpt.png.harness.results` and `target/wpt.png.reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
 
-From `target/wpt.png.harness.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `png/` | 4 | 3 | 0 | 1 |
-| `png/apng` | 37 | 0 | 0 | 37 |
-| `png/errors` | 3 | 1 | 0 | 2 |
-| `png/progressive` | 29 | 0 | 0 | 29 |
-| **Total** | **73** | **4** | **0** | **69** |
-
-### reftests
-
-From `target/wpt.png.reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `png/` | 1 | 1 | 0 | 0 |
-| `png/apng` | 29 | 29 | 0 | 0 |
-| `png/errors` | 2 | 2 | 0 | 0 |
-| `png/progressive` | 29 | 29 | 0 | 0 |
-| **Total** | **61** | **61** | **0** | **0** |
+| Scope | Testharness (pass / fail / skip) | Reftests (pass / fail / skip) |
+|---|---:|---:|
+| `png/` | 3 / 0 / 1 | 1 / 0 / 0 |
+| `png/apng` | 0 / 0 / 37 | 29 / 0 / 0 |
+| `png/errors` | 1 / 0 / 2 | 2 / 0 / 0 |
+| `png/progressive` | 0 / 0 / 29 | 29 / 0 / 0 |
+| **Total** | **4 / 0 / 69** | **61 / 0 / 0** |
 
 ## Commands
 

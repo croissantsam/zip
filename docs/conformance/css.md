@@ -10,178 +10,102 @@ The `css/` area has two runners: `zip-wpt-harness` runs the testharness files an
 
 ## By subfolder
 
-### reftests
+<details>
+<summary>86 scopes (from the last full area run)</summary>
 
-From `target/wpt.reftest.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
+From `target/wpt.reftest.results` and `target/wpt.css.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
 
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `css/CSS2` | 6312 | 5040 | 1232 | 40 |
-| `css/WOFF2` | 298 | 279 | 19 | 0 |
-| `css/compositing` | 60 | 15 | 36 | 9 |
-| `css/css-align` | 71 | 27 | 44 | 0 |
-| `css/css-anchor-position` | 248 | 64 | 178 | 6 |
-| `css/css-animations` | 37 | 3 | 20 | 14 |
-| `css/css-backgrounds` | 585 | 378 | 147 | 60 |
-| `css/css-borders` | 273 | 84 | 182 | 7 |
-| `css/css-box` | 42 | 2 | 40 | 0 |
-| `css/css-break` | 1230 | 366 | 859 | 5 |
-| `css/css-cascade` | 52 | 16 | 33 | 3 |
-| `css/css-color` | 321 | 268 | 49 | 4 |
-| `css/css-color-adjust` | 25 | 4 | 5 | 16 |
-| `css/css-color-hdr` | 18 | 0 | 18 | 0 |
-| `css/css-conditional` | 173 | 71 | 48 | 54 |
-| `css/css-contain` | 444 | 186 | 213 | 45 |
-| `css/css-content` | 67 | 44 | 19 | 4 |
-| `css/css-counter-styles` | 423 | 336 | 63 | 24 |
-| `css/css-display` | 226 | 70 | 153 | 3 |
-| `css/css-exclusions` | 4 | 0 | 4 | 0 |
-| `css/css-flexbox` | 1031 | 667 | 318 | 46 |
-| `css/css-font-loading` | 7 | 2 | 2 | 3 |
-| `css/css-fonts` | 390 | 121 | 195 | 74 |
-| `css/css-forms` | 17 | 3 | 14 | 0 |
-| `css/css-gaps` | 583 | 307 | 272 | 4 |
-| `css/css-grid` | 1835 | 1044 | 740 | 51 |
-| `css/css-highlight-api` | 115 | 15 | 94 | 6 |
-| `css/css-image-animation` | 22 | 1 | 15 | 6 |
-| `css/css-images` | 503 | 220 | 125 | 158 |
-| `css/css-inline` | 216 | 63 | 150 | 3 |
-| `css/css-layout-api` | 135 | 0 | 4 | 131 |
-| `css/css-lists` | 205 | 147 | 46 | 12 |
-| `css/css-logical` | 6 | 2 | 4 | 0 |
-| `css/css-masking` | 403 | 199 | 127 | 77 |
-| `css/css-multicol` | 475 | 213 | 257 | 5 |
-| `css/css-navigation` | 3 | 0 | 3 | 0 |
-| `css/css-nesting` | 17 | 5 | 12 | 0 |
-| `css/css-overflow` | 767 | 331 | 387 | 49 |
-| `css/css-page` | 231 | 78 | 137 | 16 |
-| `css/css-paint-api` | 116 | 0 | 0 | 116 |
-| `css/css-painting` | 1 | 1 | 0 | 0 |
-| `css/css-position` | 266 | 76 | 175 | 15 |
-| `css/css-properties-values-api` | 7 | 2 | 3 | 2 |
-| `css/css-pseudo` | 281 | 112 | 152 | 17 |
-| `css/css-rhythm` | 18 | 3 | 12 | 3 |
-| `css/css-ruby` | 144 | 42 | 88 | 14 |
-| `css/css-scroll-anchoring` | 4 | 0 | 0 | 4 |
-| `css/css-scroll-snap` | 26 | 2 | 19 | 5 |
-| `css/css-scrollbars` | 31 | 20 | 0 | 11 |
-| `css/css-shadow` | 115 | 9 | 104 | 2 |
-| `css/css-shapes` | 245 | 49 | 196 | 0 |
-| `css/css-sizing` | 618 | 311 | 215 | 92 |
-| `css/css-style-attr` | 16 | 13 | 1 | 2 |
-| `css/css-syntax` | 1 | 1 | 0 | 0 |
-| `css/css-tables` | 178 | 107 | 65 | 6 |
-| `css/css-text` | 1600 | 1119 | 418 | 63 |
-| `css/css-text-decor` | 339 | 144 | 182 | 13 |
-| `css/css-transforms` | 798 | 545 | 230 | 23 |
-| `css/css-transitions` | 6 | 3 | 0 | 3 |
-| `css/css-typed-om` | 5 | 1 | 4 | 0 |
-| `css/css-ui` | 965 | 927 | 33 | 5 |
-| `css/css-values` | 231 | 66 | 143 | 22 |
-| `css/css-variables` | 183 | 166 | 8 | 9 |
-| `css/css-view-transitions` | 337 | 4 | 271 | 62 |
-| `css/css-viewport` | 113 | 12 | 90 | 11 |
-| `css/css-will-change` | 47 | 9 | 37 | 1 |
-| `css/css-writing-modes` | 1173 | 366 | 758 | 49 |
-| `css/cssom` | 12 | 2 | 7 | 3 |
-| `css/cssom-view` | 11 | 3 | 7 | 1 |
-| `css/fill-stroke` | 1 | 0 | 1 | 0 |
-| `css/filter-effects` | 403 | 199 | 172 | 32 |
-| `css/mediaqueries` | 58 | 25 | 32 | 1 |
-| `css/motion` | 107 | 61 | 46 | 0 |
-| `css/printing` | 42 | 25 | 9 | 8 |
-| `css/selectors` | 229 | 154 | 58 | 17 |
-| **Total** | **26597** | **15250** | **9800** | **1547** |
+| Scope | Reftests (pass / fail / skip) | Testharness (pass / fail / skip) |
+|---|---:|---:|
+| `css/CSS2` | 5040 / 1232 / 40 | 16 / 64 / 2 |
+| `css/WOFF2` | 279 / 19 / 0 | — |
+| `css/compositing` | 15 / 36 / 9 | 4 / 13 / 3 |
+| `css/css-align` | 27 / 44 / 0 | 15 / 228 / 0 |
+| `css/css-anchor-position` | 64 / 178 / 6 | 26 / 243 / 10 |
+| `css/css-animations` | 3 / 20 / 14 | 13 / 122 / 0 |
+| `css/css-backgrounds` | 378 / 147 / 60 | 12 / 51 / 2 |
+| `css/css-borders` | 84 / 182 / 7 | 31 / 121 / 2 |
+| `css/css-box` | 2 / 40 / 0 | 8 / 45 / 0 |
+| `css/css-break` | 366 / 859 / 5 | 9 / 45 / 1 |
+| `css/css-cascade` | 16 / 33 / 3 | 4 / 93 / 0 |
+| `css/css-color` | 268 / 49 / 4 | 3 / 71 / 0 |
+| `css/css-color-adjust` | 4 / 5 / 16 | 1 / 14 / 9 |
+| `css/css-color-hdr` | 0 / 18 / 0 | 0 / 7 / 0 |
+| `css/css-conditional` | 71 / 48 / 54 | 2 / 241 / 2 |
+| `css/css-contain` | 186 / 213 / 45 | 10 / 101 / 2 |
+| `css/css-content` | 44 / 19 / 4 | 1 / 11 / 0 |
+| `css/css-counter-styles` | 336 / 63 / 24 | 0 / 16 / 0 |
+| `css/css-device-adapt` | — | 1 / 6 / 0 |
+| `css/css-display` | 70 / 153 / 3 | 10 / 37 / 0 |
+| `css/css-easing` | — | 1 / 12 / 0 |
+| `css/css-env` | — | 0 / 13 / 0 |
+| `css/css-exclusions` | 0 / 4 / 0 | 0 / 8 / 0 |
+| `css/css-flexbox` | 667 / 318 / 46 | 59 / 334 / 0 |
+| `css/css-font-loading` | 2 / 2 / 3 | 3 / 24 / 2 |
+| `css/css-fonts` | 121 / 195 / 74 | 31 / 148 / 0 |
+| `css/css-forced-color-adjust` | — | 1 / 3 / 0 |
+| `css/css-forms` | 3 / 14 / 0 | 0 / 9 / 0 |
+| `css/css-gaps` | 307 / 272 / 4 | 13 / 64 / 0 |
+| `css/css-grid` | 1044 / 740 / 51 | 20 / 728 / 32 |
+| `css/css-highlight-api` | 15 / 94 / 6 | 5 / 18 / 0 |
+| `css/css-image-animation` | 1 / 15 / 6 | 0 / 1 / 0 |
+| `css/css-images` | 220 / 125 / 158 | 9 / 35 / 9 |
+| `css/css-inline` | 63 / 150 / 3 | 11 / 49 / 0 |
+| `css/css-layout-api` | 0 / 4 / 131 | 0 / 0 / 154 |
+| `css/css-link-params` | — | 1 / 8 / 0 |
+| `css/css-lists` | 147 / 46 / 12 | 10 / 25 / 3 |
+| `css/css-logical` | 2 / 4 / 0 | 16 / 59 / 11 |
+| `css/css-masking` | 199 / 127 / 77 | 10 / 63 / 5 |
+| `css/css-mixins` | — | 2 / 66 / 0 |
+| `css/css-multicol` | 213 / 257 / 5 | 12 / 88 / 2 |
+| `css/css-navigation` | 0 / 3 / 0 | 0 / 21 / 0 |
+| `css/css-nesting` | 5 / 12 / 0 | 0 / 25 / 0 |
+| `css/css-overflow` | 331 / 387 / 49 | 32 / 205 / 2 |
+| `css/css-overscroll-behavior` | — | 1 / 11 / 0 |
+| `css/css-page` | 78 / 137 / 16 | 2 / 21 / 0 |
+| `css/css-paint-api` | 0 / 0 / 116 | 0 / 1 / 119 |
+| `css/css-painting` | 1 / 0 / 0 | — |
+| `css/css-parser-api` | — | 0 / 1 / 0 |
+| `css/css-position` | 76 / 175 / 15 | 29 / 94 / 2 |
+| `css/css-properties-values-api` | 2 / 3 / 2 | 1 / 112 / 0 |
+| `css/css-pseudo` | 112 / 152 / 17 | 5 / 62 / 0 |
+| `css/css-rhythm` | 3 / 12 / 3 | 5 / 12 / 0 |
+| `css/css-ruby` | 42 / 88 / 14 | 8 / 16 / 0 |
+| `css/css-scroll-anchoring` | 0 / 0 / 4 | 6 / 70 / 1 |
+| `css/css-scroll-snap` | 2 / 19 / 5 | 8 / 189 / 0 |
+| `css/css-scrollbars` | 20 / 0 / 11 | 0 / 25 / 0 |
+| `css/css-shadow` | 9 / 104 / 2 | 6 / 95 / 0 |
+| `css/css-shapes` | 49 / 196 / 0 | 33 / 117 / 0 |
+| `css/css-size-adjust` | — | 1 / 4 / 0 |
+| `css/css-sizing` | 311 / 215 / 92 | 16 / 209 / 4 |
+| `css/css-style-attr` | 13 / 1 / 2 | — |
+| `css/css-syntax` | 1 / 0 / 0 | 2 / 44 / 0 |
+| `css/css-tables` | 107 / 65 / 6 | 17 / 128 / 0 |
+| `css/css-text` | 1119 / 418 / 63 | 151 / 233 / 0 |
+| `css/css-text-decor` | 144 / 182 / 13 | 13 / 35 / 0 |
+| `css/css-transforms` | 545 / 230 / 23 | 10 / 102 / 0 |
+| `css/css-transitions` | 3 / 0 / 3 | 8 / 122 / 0 |
+| `css/css-typed-om` | 1 / 4 / 0 | 3 / 349 / 0 |
+| `css/css-ui` | 927 / 33 / 5 | 21 / 101 / 0 |
+| `css/css-values` | 66 / 143 / 22 | 21 / 269 / 42 |
+| `css/css-variables` | 166 / 8 / 9 | 8 / 57 / 0 |
+| `css/css-view-transitions` | 4 / 271 / 62 | 6 / 174 / 10 |
+| `css/css-viewport` | 12 / 90 / 11 | 6 / 28 / 4 |
+| `css/css-will-change` | 9 / 37 / 1 | 1 / 4 / 0 |
+| `css/css-writing-modes` | 366 / 758 / 49 | 6 / 85 / 0 |
+| `css/cssom` | 2 / 7 / 3 | 36 / 232 / 9 |
+| `css/cssom-view` | 3 / 7 / 1 | 26 / 211 / 1 |
+| `css/fetching` | — | 0 / 0 / 1 |
+| `css/fill-stroke` | 0 / 1 / 0 | 0 / 10 / 0 |
+| `css/filter-effects` | 199 / 172 / 32 | 4 / 33 / 16 |
+| `css/geometry` | — | 0 / 27 / 0 |
+| `css/mediaqueries` | 25 / 32 / 1 | 1 / 32 / 5 |
+| `css/motion` | 61 / 46 / 0 | 6 / 41 / 0 |
+| `css/printing` | 25 / 9 / 8 | — |
+| `css/selectors` | 154 / 58 / 17 | 27 / 284 / 4 |
+| **Total** | **15250 / 9800 / 1547** | **896 / 7175 / 471** |
 
-### testharness
-
-From `target/wpt.css.results` (the last full area run). Each scope runs alone with `tests/tools/run-subdir.sh SCOPE`. The results file credits every file the runner saw, support files included, so the total can differ from the score above.
-
-| Scope | Test files | Pass | Fail | Skip |
-|---|---:|---:|---:|---:|
-| `css/CSS2` | 82 | 16 | 64 | 2 |
-| `css/compositing` | 20 | 4 | 13 | 3 |
-| `css/css-align` | 243 | 15 | 228 | 0 |
-| `css/css-anchor-position` | 279 | 26 | 243 | 10 |
-| `css/css-animations` | 135 | 13 | 122 | 0 |
-| `css/css-backgrounds` | 65 | 12 | 51 | 2 |
-| `css/css-borders` | 154 | 31 | 121 | 2 |
-| `css/css-box` | 53 | 8 | 45 | 0 |
-| `css/css-break` | 55 | 9 | 45 | 1 |
-| `css/css-cascade` | 97 | 4 | 93 | 0 |
-| `css/css-color` | 74 | 3 | 71 | 0 |
-| `css/css-color-adjust` | 24 | 1 | 14 | 9 |
-| `css/css-color-hdr` | 7 | 0 | 7 | 0 |
-| `css/css-conditional` | 245 | 2 | 241 | 2 |
-| `css/css-contain` | 113 | 10 | 101 | 2 |
-| `css/css-content` | 12 | 1 | 11 | 0 |
-| `css/css-counter-styles` | 16 | 0 | 16 | 0 |
-| `css/css-device-adapt` | 7 | 1 | 6 | 0 |
-| `css/css-display` | 47 | 10 | 37 | 0 |
-| `css/css-easing` | 13 | 1 | 12 | 0 |
-| `css/css-env` | 13 | 0 | 13 | 0 |
-| `css/css-exclusions` | 8 | 0 | 8 | 0 |
-| `css/css-flexbox` | 393 | 59 | 334 | 0 |
-| `css/css-font-loading` | 29 | 3 | 24 | 2 |
-| `css/css-fonts` | 179 | 31 | 148 | 0 |
-| `css/css-forced-color-adjust` | 4 | 1 | 3 | 0 |
-| `css/css-forms` | 9 | 0 | 9 | 0 |
-| `css/css-gaps` | 77 | 13 | 64 | 0 |
-| `css/css-grid` | 780 | 20 | 728 | 32 |
-| `css/css-highlight-api` | 23 | 5 | 18 | 0 |
-| `css/css-image-animation` | 1 | 0 | 1 | 0 |
-| `css/css-images` | 53 | 9 | 35 | 9 |
-| `css/css-inline` | 60 | 11 | 49 | 0 |
-| `css/css-layout-api` | 154 | 0 | 0 | 154 |
-| `css/css-link-params` | 9 | 1 | 8 | 0 |
-| `css/css-lists` | 38 | 10 | 25 | 3 |
-| `css/css-logical` | 86 | 16 | 59 | 11 |
-| `css/css-masking` | 78 | 10 | 63 | 5 |
-| `css/css-mixins` | 68 | 2 | 66 | 0 |
-| `css/css-multicol` | 102 | 12 | 88 | 2 |
-| `css/css-navigation` | 21 | 0 | 21 | 0 |
-| `css/css-nesting` | 25 | 0 | 25 | 0 |
-| `css/css-overflow` | 239 | 32 | 205 | 2 |
-| `css/css-overscroll-behavior` | 12 | 1 | 11 | 0 |
-| `css/css-page` | 23 | 2 | 21 | 0 |
-| `css/css-paint-api` | 120 | 0 | 1 | 119 |
-| `css/css-parser-api` | 1 | 0 | 1 | 0 |
-| `css/css-position` | 125 | 29 | 94 | 2 |
-| `css/css-properties-values-api` | 113 | 1 | 112 | 0 |
-| `css/css-pseudo` | 67 | 5 | 62 | 0 |
-| `css/css-rhythm` | 17 | 5 | 12 | 0 |
-| `css/css-ruby` | 24 | 8 | 16 | 0 |
-| `css/css-scroll-anchoring` | 77 | 6 | 70 | 1 |
-| `css/css-scroll-snap` | 197 | 8 | 189 | 0 |
-| `css/css-scrollbars` | 25 | 0 | 25 | 0 |
-| `css/css-shadow` | 101 | 6 | 95 | 0 |
-| `css/css-shapes` | 150 | 33 | 117 | 0 |
-| `css/css-size-adjust` | 5 | 1 | 4 | 0 |
-| `css/css-sizing` | 229 | 16 | 209 | 4 |
-| `css/css-syntax` | 46 | 2 | 44 | 0 |
-| `css/css-tables` | 145 | 17 | 128 | 0 |
-| `css/css-text` | 384 | 151 | 233 | 0 |
-| `css/css-text-decor` | 48 | 13 | 35 | 0 |
-| `css/css-transforms` | 112 | 10 | 102 | 0 |
-| `css/css-transitions` | 130 | 8 | 122 | 0 |
-| `css/css-typed-om` | 352 | 3 | 349 | 0 |
-| `css/css-ui` | 122 | 21 | 101 | 0 |
-| `css/css-values` | 332 | 21 | 269 | 42 |
-| `css/css-variables` | 65 | 8 | 57 | 0 |
-| `css/css-view-transitions` | 190 | 6 | 174 | 10 |
-| `css/css-viewport` | 38 | 6 | 28 | 4 |
-| `css/css-will-change` | 5 | 1 | 4 | 0 |
-| `css/css-writing-modes` | 91 | 6 | 85 | 0 |
-| `css/cssom` | 277 | 36 | 232 | 9 |
-| `css/cssom-view` | 238 | 26 | 211 | 1 |
-| `css/fetching` | 1 | 0 | 0 | 1 |
-| `css/fill-stroke` | 10 | 0 | 10 | 0 |
-| `css/filter-effects` | 53 | 4 | 33 | 16 |
-| `css/geometry` | 27 | 0 | 27 | 0 |
-| `css/mediaqueries` | 38 | 1 | 32 | 5 |
-| `css/motion` | 47 | 6 | 41 | 0 |
-| `css/selectors` | 315 | 27 | 284 | 4 |
-| **Total** | **8542** | **896** | **7175** | **471** |
+</details>
 
 ## Commands
 
