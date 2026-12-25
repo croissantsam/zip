@@ -19,7 +19,8 @@ use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
 use crate::navigation::{LoadedDocument, ResourceCache};
 use crate::window_host::{
-    ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowBridge, WindowRequest, WindowSlot,
+    AppBadge, AppBadgeHost, ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowBridge,
+    WindowRequest, WindowSlot,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -98,6 +99,7 @@ pub struct Page {
     pub(crate) window_host: Option<Arc<WindowBridge>>,
     pub(crate) color_picker: ColorPickerHost,
     pub(crate) virtual_keyboard: VirtualKeyboardHost,
+    pub(crate) app_badge: AppBadgeHost,
     pub(crate) window_requests: Vec<WindowRequest>,
     pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,
@@ -293,6 +295,13 @@ impl Page {
     /// Returns the document title, when the document has one.
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    /// Returns the app badge that the page scripts set, when the page has
+    /// one. The Swift shell shows it on the Dock tile.
+    #[must_use]
+    pub fn app_badge(&self) -> AppBadge {
+        self.app_badge.get()
     }
 }
 

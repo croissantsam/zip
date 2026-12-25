@@ -145,6 +145,15 @@ final class ZipEngine {
         guard status == ZIP_STATUS_OK else { throw failure(status) }
     }
 
+    /// Reads the app badge of a page: the flag mode and the numeric count.
+    func pageBadge(page: UInt64) -> (flag: Bool, count: UInt64) {
+        var flag: UInt8 = 0
+        var count: UInt64 = 0
+        guard zip_engine_page_badge(handle, page, &flag, &count) == ZIP_STATUS_OK
+        else { return (false, 0) }
+        return (flag != 0, count)
+    }
+
     func state(page: UInt64) -> ZipPageState? {
         var state = ZipPageState()
         guard zip_engine_page_state(handle, page, &state) == ZIP_STATUS_OK else { return nil }
@@ -251,6 +260,8 @@ final class BrowserModel: ObservableObject {
     private var timer: Timer?
     /// The screen color samplers of open `EyeDropper` requests, by request key.
     private var samplers: [String: NSColorSampler] = [:]
+    /// The badge text last shown on the Dock tile.
+    private var shownBadge: String?
 
     var selectedTab: BrowserTab? {
         tabs.first { $0.id == selectedTabID }
@@ -587,6 +598,18 @@ final class BrowserModel: ObservableObject {
         if let id = selectedTabID {
             refreshTab(page: id)
         }
+        updateDockBadge()
+    }
+
+    /// Shows the app badge of the selected tab on the Dock tile.
+    private func updateDockBadge() {
+        guard let engine, let id = selectedTabID else { return }
+        let badge = engine.pageBadge(page: id)
+        let label: String? =
+            badge.count > 0 ? "\(badge.count)" : (badge.flag ? "•" : nil)
+        guard label != shownBadge else { return }
+        shownBadge = label
+        NSApp.dockTile.badgeLabel = label
     }
 
     /// Serves the `EyeDropper` requests of one tab with the system color

@@ -125,6 +125,15 @@ pub trait WindowHost: Send + Sync {
         false
     }
 
+    /// Sets the app badge of the page: a numeric value, or `None` for the
+    /// flag mode. A host with no badge ignores the call.
+    fn set_app_badge(&self, contents: Option<u64>) {
+        let _ = contents;
+    }
+
+    /// Clears the app badge of the page.
+    fn clear_app_badge(&self) {}
+
     /// Asks the host to open its screen color picker.
     ///
     /// Returns a request identifier, or `None` when the host has no picker.

@@ -164,6 +164,14 @@ impl WindowHost for WindowBridge {
         true
     }
 
+    fn set_app_badge(&self, contents: Option<u64>) {
+        self.badge.set(contents);
+    }
+
+    fn clear_app_badge(&self) {
+        self.badge.clear();
+    }
+
     fn open_color_picker(&self) -> Option<u64> {
         self.picker.open()
     }

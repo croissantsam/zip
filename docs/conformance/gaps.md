@@ -75,7 +75,7 @@ Zip is in development. These gaps are work in progress, not technical debt.
   to `Page::render_at`. The remaining APNG-dependent work (CSS
   `image-animation` and `:animated-image` in `css/css-image-animation`, and
   the APNG `largest-contentful-paint` case) is planned in
-  [`../plan/apng-100-plan.md`](../plan/apng-100-plan.md).
+  [`apng-plan.md`](../plan/apng-plan.md).
 
 - PNG (`png/`): all 65 recorded test files pass. Still PNG files apply the
   same `cICP` Display P3 to sRGB conversion as APNG frames, and ignore iCCP
@@ -330,13 +330,16 @@ Zip is in development. These gaps are work in progress, not technical debt.
   covers a measured value or a change event.
 
 - Badging has the `NavigatorBadge` mixin on `Navigator.prototype` and
-  `WorkerNavigator.prototype` in secure realms (`badging/`). The badge value
-  lives in page-local state keyed by origin; Zip has no operating-system
-  badge, no shell surface and no `zip-ffi` call, and no pinned WPT case reads
-  the stored value or checks a visible badge. The pinned
-  `setAppBadge_cross_origin.sub.https.html` calls `postMessage` on the iframe
-  element, which no browser exposes; the iframe and frame elements forward it
-  to `contentWindow.postMessage` as a compatibility shim for that case.
+  `WorkerNavigator.prototype` in secure realms (`badging/`). `setAppBadge` and
+  `clearAppBadge` report the value through `WindowHost` to `Page::app_badge`,
+  `zip-ffi` exposes it with `zip_engine_page_badge`, and the Swift shell shows
+  the selected tab's badge on `NSApp.dockTile.badgeLabel` (a number, or a dot
+  for flag mode). The page keeps a bounded origin-keyed map as a fallback
+  when the realm has no host, and the value does not survive page close or
+  app restart. The pinned `setAppBadge_cross_origin.sub.https.html` calls
+  `postMessage` on the iframe element, which no browser exposes; the iframe
+  and frame elements forward it to `contentWindow.postMessage` as a
+  compatibility shim for that case.
 
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests

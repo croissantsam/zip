@@ -10,10 +10,11 @@
 // the top-level document's origin rejects with `SecurityError`. A worker has
 // no document, so only the argument conversion applies there.
 //
-// The badge value is page state keyed by origin. Nothing reads it and no
-// operating-system badge exists yet; the tests check only the promise outcome.
-// The map is bounded to 64 origins, and the oldest entry is dropped past the
-// limit.
+// The badge value is reported to the host, which shows it on the operating
+// system badge (the Dock tile in the Swift shell). The page map keyed by
+// origin is a fallback when the realm has no host; it is bounded to 64
+// origins, and the oldest entry is dropped past the limit.
+import { host as zipHost } from 'zip:host';
 import { windowState } from './shared/window-state';
 
 (function () {
@@ -212,11 +213,16 @@ import { windowState } from './shared/window-state';
   var navigatorPrototype = Object.getPrototypeOf(navigatorObject) as object | null;
   if (navigatorPrototype === null || navigatorPrototype === Object.prototype) return;
 
+  var host = zipHost as unknown as {
+    __zipSetAppBadge?: (contents: number) => void;
+    __zipClearAppBadge?: () => void;
+  };
+
   function setAppBadge(this: unknown): Promise<undefined> {
     if (this !== navigatorObject) {
       return Promise.reject(new TypeError('Illegal invocation'));
     }
-    var value = 0;
+    var value = -1; // flag mode: the badge shows a dot instead of a number
     var hasValue = arguments.length > 0;
     if (hasValue && arguments[0] !== undefined) {
       try {
@@ -224,19 +230,23 @@ import { windowState } from './shared/window-state';
       } catch (error) {
         return Promise.reject(error);
       }
-    } else {
-      // Flag mode: the badge shows a dot instead of a number.
-      value = 0;
     }
     var failure = checkDocument();
     if (failure !== null) return Promise.reject(failure);
     var origin = currentOrigin();
     var map = badgeMap();
-    if (!map.has(origin) && map.size >= MAX_ORIGINS) {
-      var oldest = map.keys().next();
-      if (!oldest.done) map.delete(oldest.value);
+    if (value === 0) {
+      map.delete(origin);
+    } else {
+      if (!map.has(origin) && map.size >= MAX_ORIGINS) {
+        var oldest = map.keys().next();
+        if (!oldest.done) map.delete(oldest.value);
+      }
+      map.set(origin, value);
     }
-    map.set(origin, value);
+    if (typeof host.__zipSetAppBadge === 'function') {
+      host.__zipSetAppBadge(value);
+    }
     return Promise.resolve(undefined);
   }
 
@@ -248,6 +258,9 @@ import { windowState } from './shared/window-state';
     if (failure !== null) return Promise.reject(failure);
     var origin = currentOrigin();
     badgeMap().delete(origin);
+    if (typeof host.__zipClearAppBadge === 'function') {
+      host.__zipClearAppBadge();
+    }
     return Promise.resolve(undefined);
   }
 

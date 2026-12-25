@@ -137,6 +137,13 @@ part of the embedding API yet. DOM documents stay private to pages.
   handle carries only identifiers and `#rrggbb` strings. A host with no picker
   leaves the request pending until the signal aborts. The engine shares no
   screen-sampling code.
+- `navigator.setAppBadge()` and `navigator.clearAppBadge()` reach the host
+  through `WindowHost::set_app_badge` and `WindowHost::clear_app_badge`. The
+  badge state belongs to the `Page` (`app_badge: AppBadgeHost`, shared with
+  the realm bridge) and `Page::app_badge` returns the plain `AppBadge`
+  (`flag` for the dot mode, `count` for a number). `zip-ffi` exposes it with
+  `zip_engine_page_badge`; the Swift shell shows the selected tab's badge on
+  the Dock tile.
 - The virtual keyboard state belongs to the `Page` and is shared with the
   realm bridge and the cloneable `VirtualKeyboardHost` handle from
   `Page::virtual_keyboard_host`. `WindowHost::virtual_keyboard_show` and

@@ -244,6 +244,16 @@ ZipStatus zip_engine_copy_page_full_pixels(ZipEngine *engine,
                                            size_t *out_length);
 
 /*
+ * Reads the app badge of a page. Writes 1 to *out_flag for the flag mode (a
+ * dot) and 0 otherwise, and writes the numeric badge count to *out_count
+ * (zero when there is none). The shell shows it on the Dock tile.
+ */
+ZipStatus zip_engine_page_badge(ZipEngine *engine,
+                                uint64_t page_id,
+                                uint8_t *out_flag,
+                                uint64_t *out_count);
+
+/*
  * Takes the next open EyeDropper color picker request of a page. Writes the
  * request identifier to *out_request_id, or 0 when the page has none. The host
  * answers it with zip_engine_complete_color_picker.

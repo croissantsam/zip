@@ -194,6 +194,19 @@ int main(void) {
               ZIP_STATUS_INVALID_ARGUMENT,
           "zero page picker request");
 
+    uint8_t badge_flag = 1;
+    uint64_t badge_count = 1;
+    check(zip_engine_page_badge(engine, page, &badge_flag, &badge_count) ==
+              ZIP_STATUS_OK &&
+              badge_flag == 0 && badge_count == 0,
+          "empty page badge");
+    check(zip_engine_page_badge(engine, page, NULL, &badge_count) ==
+              ZIP_STATUS_NULL_POINTER,
+          "null badge flag");
+    check(zip_engine_page_badge(engine, 0, &badge_flag, &badge_count) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "zero page badge");
+
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");
     char invalid_utf8[] = {'a', 'n', (char)0x80, '\0'};

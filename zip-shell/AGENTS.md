@@ -77,7 +77,10 @@ converts the picked `NSColor` to sRGB `#rrggbb`, and answers with
 `zip_engine_complete_color_picker`. A null color is a dismissal. A dismissed
 request from `zip_engine_next_color_picker_dismissal` drops the sampler
 reference. No page script runs during shell navigation yet, so this path is
-not reachable from a loaded page today. The shell sets the page device scale to the window's
+not reachable from a loaded page today. The shell shows the app badge of the selected tab on the Dock tile: each
+poll reads it with `zip_engine_page_badge` and sets
+`NSApp.dockTile.badgeLabel` to the count, a dot for flag mode, or nil when
+the tab has no badge. The shell sets the page device scale to the window's
 `displayScale` through `zip_engine_set_page_device_scale`, so a Retina window
 gets an image with two pixels per point and the view shows it at its point
 size with no interpolation. Scrolling is vertical only; fixed and sticky boxes

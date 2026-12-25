@@ -20,11 +20,13 @@ use crate::page::Page;
 use std::sync::{Arc, Mutex};
 use zip_js::WindowError;
 
+mod badge;
 mod host;
 mod keyboard;
 mod page;
 mod picker;
 
+pub use badge::{AppBadge, AppBadgeHost};
 pub use keyboard::VirtualKeyboardHost;
 pub use picker::ColorPickerHost;
 
@@ -209,6 +211,7 @@ pub(crate) struct WindowBridge {
     state: Mutex<State>,
     picker: ColorPickerHost,
     keyboard: VirtualKeyboardHost,
+    badge: AppBadgeHost,
 }
 
 impl WindowBridge {
@@ -250,6 +253,7 @@ impl WindowBridge {
             }),
             picker: page.color_picker.clone(),
             keyboard: page.virtual_keyboard.clone(),
+            badge: page.app_badge.clone(),
         }
     }
 

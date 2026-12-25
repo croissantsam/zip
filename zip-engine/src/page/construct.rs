@@ -5,7 +5,7 @@ use crate::blob::BlobStore;
 use crate::error::EngineError;
 use crate::history::SessionHistory;
 use crate::ids::{ContextId, PageId};
-use crate::window_host::{ColorPickerHost, VirtualKeyboardHost};
+use crate::window_host::{AppBadgeHost, ColorPickerHost, VirtualKeyboardHost};
 use std::cell::RefCell;
 use std::num::NonZeroU64;
 use std::rc::Rc;
@@ -37,6 +37,7 @@ impl Page {
             window_host: None,
             color_picker: ColorPickerHost::new(),
             virtual_keyboard: VirtualKeyboardHost::new(),
+            app_badge: AppBadgeHost::new(),
             window_requests: Vec::new(),
             form_submissions: Vec::new(),
             windows: Vec::new(),
@@ -92,6 +93,7 @@ impl Page {
             window_host: None,
             color_picker: ColorPickerHost::new(),
             virtual_keyboard: VirtualKeyboardHost::new(),
+            app_badge: AppBadgeHost::new(),
             window_requests: Vec::new(),
             form_submissions: Vec::new(),
             windows: Vec::new(),
@@ -177,6 +179,7 @@ impl Page {
             window_host: None,
             color_picker: ColorPickerHost::new(),
             virtual_keyboard: VirtualKeyboardHost::new(),
+            app_badge: AppBadgeHost::new(),
             window_requests: Vec::new(),
             form_submissions: Vec::new(),
             windows: Vec::new(),
