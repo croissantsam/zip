@@ -110,6 +110,8 @@ pub struct Glyph {
 /// size, and `y` is the top of the em box, one ascent above the baseline.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TextRun {
+    /// The text or inline element node this run belongs to, when known.
+    pub node: Option<zip_dom::NodeId>,
     /// Distance from the left edge of the viewport to the first glyph.
     pub x: f32,
     /// Distance from the top edge of the viewport to the top of the run.

@@ -47,7 +47,9 @@ pub(super) fn run_scripts_with(
         reporting_endpoints,
         report_to,
         permissions_policy,
+        cross_origin_isolated,
     } = *fields;
+    page.set_cross_origin_isolated(cross_origin_isolated);
     let mut harness = None;
     // The driver script of the suite must run before `collect()`: the harness
     // fills its commands there, and a test body calls them at once.

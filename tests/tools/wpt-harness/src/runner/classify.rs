@@ -39,6 +39,7 @@ pub(super) fn classify(path: &str, report: Report, first_failure: Option<String>
         timeouts: report.timeouts,
         detail,
         first_failure,
+        duration_ms: 0,
     }
 }
 
@@ -73,6 +74,7 @@ pub(super) fn classify_crashtest(
         timeouts: 0,
         detail,
         first_failure,
+        duration_ms: 0,
     }
 }
 

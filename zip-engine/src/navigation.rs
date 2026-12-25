@@ -376,6 +376,13 @@ pub(crate) fn frame_loader(network: SharedNetwork) -> FrameLoader {
 /// Returns the script loader of a page backed by `network`.
 pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
     Box::new(move |request: &ScriptRequest| {
+        let storage = (!request.storage_access.top_level_origin.is_empty()).then(|| {
+            zip_net::StorageAccessContext {
+                top_level_origin: request.storage_access.top_level_origin.clone(),
+                document_origin: request.storage_access.document_origin.clone(),
+                has_access: request.storage_access.has_access,
+            }
+        });
         let response = network.fetch_script_referring(
             &request.url,
             request.client.as_deref(),
@@ -384,6 +391,7 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
             &request.credentials,
             &request.destination,
             &request.mode,
+            storage.as_ref(),
         )?;
         let nosniff = header(&response, "x-content-type-options").is_some_and(|value| {
             value

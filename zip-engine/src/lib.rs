@@ -44,10 +44,11 @@
 //!   evaluations. The document stays private; an evaluation reports only a
 //!   [`ScriptEvaluation`]: the completion text, the `document.write` counts and
 //!   the number of nodes added. Navigation runs the script elements of a
-//!   loaded top-level document once, in tree order, through a realm that closes
-//!   at the end of the run: inline and synchronous external scripts run and
-//!   their document changes stay, while listeners and timers do not outlive
-//!   the navigation.
+//!   loaded top-level document once, in tree order, and keeps the realm open:
+//!   its globals, listeners and timers survive until the next navigation,
+//!   reload or close. [`Page::run_pending_scripts`] and [`Engine::tick_page`]
+//!   run one bounded turn of network responses, timers and microtasks, and
+//!   return whether the turn did work so the host copies a new frame.
 //!
 //! CSS, layout and real paint follow later milestones. [`Page::render`] returns the canvas of the viewport
 //! as an [`RgbaImage`], so a host has pixels to show while the rest arrives.

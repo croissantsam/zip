@@ -21,7 +21,14 @@
   hook of `parser-scripts.ts`. It reuses the parser script path: an inline or
   synchronous external script runs, a `defer` or `async` external script keeps
   its parser task, and CSP checks still apply. The engine calls it at the end
-  of navigation over a document that has a `script` element.
+  of navigation over a document that has a `script` element, in a
+  `PersistentRealm` that stays open for timers, listeners and later calls.
+- A `PersistentRealm` keeps its V8 context and its `RealmLocal` state, but not
+  the document: each call lends the host document to the session and takes it
+  back, so the page can render and navigate between calls. `tick` runs network
+  settles, due page timers from `src/timers.rs` and microtasks in one bounded
+  turn. Page timers are installed only in the page realm; frame realms keep
+  their existing frame timer wrapper.
 
 - ES modules are evaluated by `src/es_modules.rs`: a module script goes through
   V8's `compile_module`, `instantiate_module` and `evaluate`, and a worker with

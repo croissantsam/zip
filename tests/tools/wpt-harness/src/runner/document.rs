@@ -27,6 +27,8 @@ pub(super) struct PageFields<'a> {
     pub(super) report_to: Option<&'a str>,
     /// The `Permissions-Policy` value of the response.
     pub(super) permissions_policy: Option<&'a str>,
+    /// True when COOP and COEP isolate the document.
+    pub(super) cross_origin_isolated: bool,
 }
 
 /// One test file running in a script realm.
@@ -147,6 +149,7 @@ fn run_document_page(
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
     let permissions_policy = combined_header(&headers, "permissions-policy");
+    let cross_origin_isolated = cross_origin_isolated(&headers);
     let fields = PageFields {
         referrer_policy,
         upgrade_insecure,
@@ -156,6 +159,7 @@ fn run_document_page(
         reporting_endpoints: reporting_endpoints.as_deref(),
         report_to: report_to.as_deref(),
         permissions_policy: permissions_policy.as_deref(),
+        cross_origin_isolated,
     };
     let variants = html_variants(&html);
     if variants.is_empty() {
@@ -178,6 +182,7 @@ fn run_document_page(
         timeouts: 0,
         detail: None,
         first_failure: None,
+        duration_ms: 0,
     };
     let mut all_skipped = true;
     let mut skip_detail = None;
@@ -359,6 +364,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
     let permissions_policy = combined_header(&headers, "permissions-policy");
+    let cross_origin_isolated = cross_origin_isolated(&headers);
     let fields = PageFields {
         referrer_policy,
         upgrade_insecure,
@@ -368,6 +374,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         reporting_endpoints: reporting_endpoints.as_deref(),
         report_to: report_to.as_deref(),
         permissions_policy: permissions_policy.as_deref(),
+        cross_origin_isolated,
     };
     if wrapper.variants.is_empty() {
         return run_html(server, path, &wrapper.html, &fields, None, None);
@@ -381,6 +388,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         timeouts: 0,
         detail: None,
         first_failure: None,
+        duration_ms: 0,
     };
     let mut all_skipped = true;
     let mut skip_detail = None;
@@ -459,6 +467,7 @@ pub(super) fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
             reporting_endpoints: None,
             report_to: None,
             permissions_policy: None,
+            cross_origin_isolated: false,
         },
     )
 }
@@ -491,6 +500,18 @@ pub(super) fn run_html(
         after_load,
         failures,
     )
+}
+
+
+/// Reads whether the COOP and COEP fields isolate the document.
+fn cross_origin_isolated(headers: &[(String, String)]) -> bool {
+    let coop = combined_header(headers, "cross-origin-opener-policy")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let coep = combined_header(headers, "cross-origin-embedder-policy")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    coop == "same-origin" && coep == "require-corp"
 }
 
 /// Returns the origin the harness serves one test file from.

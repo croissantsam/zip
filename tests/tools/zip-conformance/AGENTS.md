@@ -17,7 +17,9 @@ Suite runners live in `tests/tools`.
 ## Public API
 
 - `parse_expectations`, `ExpectationFile`, `Expectation`, `ExpectedStatus`.
-- `parse_results`, `ResultFile`, `Observation`, `ObservedStatus`.
+- `parse_results`, `ResultFile`, `Observation`, `ObservedStatus`. An
+  observation carries an optional `duration_ms`, written as `300ms` after the
+  path of a `pass` or `fail` line, or right after the path of a `skip` line.
 - `merge_results`, `MergeError`: merge the results files of one suite run.
 - `compare`, `Comparison`, `CompareError`.
 - `FormatError`: typed failures for both file kinds.
@@ -35,7 +37,7 @@ Suite runners live in `tests/tools`.
   `--complete` covers that subfolder only. With no scope it compares every path.
 - `merge` keeps the outcome of every path once: the files must name one
   suite and pin one revision, and a path in two files is an error. The merged
-  outcomes are in path order.
+  outcomes are in path order and keep the duration of each outcome.
 - An unexpected failure fails the comparison. An unexpected pass is reported
   and does not fail it. A recorded failure that the runner skipped is counted
   as `skipped_by_runner`, and a recorded skip that the runner executed is

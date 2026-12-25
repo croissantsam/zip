@@ -8,6 +8,7 @@ use std::ptr;
 use zip_engine::{EngineError, Page, PageId};
 
 mod font;
+mod input;
 mod picker;
 mod pixels;
 mod window;
@@ -15,6 +16,10 @@ mod window;
 pub use font::{
     ZipFontKind, zip_engine_set_page_default_font, zip_engine_set_page_font,
     zip_engine_set_page_font_family,
+};
+pub use input::{
+    zip_engine_key_press, zip_engine_key_release, zip_engine_pointer_move,
+    zip_engine_pointer_press, zip_engine_pointer_release,
 };
 pub use picker::{
     zip_engine_complete_color_picker, zip_engine_last_error,
@@ -66,6 +71,45 @@ pub unsafe extern "C" fn zip_engine_navigate(
             // SAFETY: The pointer is non-null and the caller promises writable
             // storage for one u64.
             unsafe { out_navigation_id.write(navigation.get()) };
+            ZipStatus::Ok
+        }
+        Err(error) => engine.set_engine_failure(&error),
+    }
+}
+
+/// Runs one bounded turn of the live page realm: timers, network responses
+/// and microtasks.
+///
+/// Writes 1 to `out_work` when the turn did any work and the host should copy
+/// a new frame, and 0 otherwise. A page with no loaded script realm makes no
+/// work.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `out_work` must be null or point to
+/// writable storage for one `uint8_t`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_tick_page(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    out_work: *mut u8,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    if out_work.is_null() {
+        return engine.set_failure(ZipStatus::NullPointer, "out_work must not be null");
+    }
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+    match engine.engine.tick_page(page_id) {
+        Ok(work) => {
+            // SAFETY: The pointer is non-null and the caller promises writable
+            // storage for one u8.
+            unsafe { out_work.write(u8::from(work)) };
             ZipStatus::Ok
         }
         Err(error) => engine.set_engine_failure(&error),

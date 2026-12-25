@@ -270,13 +270,19 @@ pub(crate) fn worker_terminate(
         return;
     }
     let worker = raw as u64;
-    STATE.with(|cell| {
+    let target = STATE.with(|cell| {
         let mut state = cell.borrow_mut();
+        let mut target = None;
         if let Some(entry) = state.workers.get_mut(&worker) {
             entry.closed = true;
             entry.terminated = true;
+            target = entry.thread.clone();
         }
         state.to_worker.retain(|(id, _, _, _)| *id != worker);
+        state
+            .worker_timer_tokens
+            .retain(|(owner, _), _| *owner != worker);
+        state.timers.retain(|_, timer| timer.worker != worker);
         let removed: Vec<u64> = state
             .shared_clients
             .iter()
@@ -293,7 +299,11 @@ pub(crate) fn worker_terminate(
             | PageEvent::Error { worker: id, .. }
             | PageEvent::PlainError { worker: id } => *id != worker,
         });
+        target
     });
+    if let Some(thread) = target {
+        thread.terminate();
+    }
     crate::worker::locks_release_owner(scope, worker);
     clear_worker_timers(scope, worker);
 }

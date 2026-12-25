@@ -110,6 +110,7 @@ fn load_module_source(
         destination: destination.to_owned(),
         mode: "cors".to_owned(),
         charset: None,
+        storage_access: crate::StorageAccess::default(),
     };
     let source = crate::load_script_resource(&request)?;
     let final_url = if source.url.is_empty() {

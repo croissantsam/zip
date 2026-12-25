@@ -114,6 +114,62 @@ final class ZipEngine {
         return event.kind == ZIP_EVENT_NONE ? nil : event
     }
 
+    /// Sends one pointer move in CSS pixels of the page viewport.
+    func pointerMove(page: UInt64, x: Float, y: Float) throws -> Bool {
+        var work: UInt8 = 0
+        let status = zip_engine_pointer_move(handle, page, x, y, &work)
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+        return work != 0
+    }
+
+    /// Sends one pointer press in CSS pixels of the page viewport.
+    func pointerPress(page: UInt64, x: Float, y: Float, button: Int32) throws -> Bool {
+        var work: UInt8 = 0
+        let status = zip_engine_pointer_press(handle, page, x, y, button, &work)
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+        return work != 0
+    }
+
+    /// Sends one pointer release in CSS pixels of the page viewport.
+    func pointerRelease(page: UInt64, x: Float, y: Float, button: Int32) throws -> Bool {
+        var work: UInt8 = 0
+        let status = zip_engine_pointer_release(handle, page, x, y, button, &work)
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+        return work != 0
+    }
+
+    /// Sends one key press with a DOM key name and code.
+    func keyPress(page: UInt64, key: String, code: String, repeatKey: Bool) throws -> Bool {
+        var work: UInt8 = 0
+        let status = key.withCString { keyPtr in
+            code.withCString { codePtr in
+                zip_engine_key_press(handle, page, keyPtr, codePtr, repeatKey ? 1 : 0, &work)
+            }
+        }
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+        return work != 0
+    }
+
+    /// Sends one key release with a DOM key name and code.
+    func keyRelease(page: UInt64, key: String, code: String) throws -> Bool {
+        var work: UInt8 = 0
+        let status = key.withCString { keyPtr in
+            code.withCString { codePtr in
+                zip_engine_key_release(handle, page, keyPtr, codePtr, &work)
+            }
+        }
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+        return work != 0
+    }
+
+    /// Runs one bounded turn of the page script realm. Returns true when the
+    /// turn did work, so the page should be copied again.
+    func tickPage(page: UInt64) -> Bool {
+        var work: UInt8 = 0
+        guard zip_engine_tick_page(handle, page, &work) == ZIP_STATUS_OK else { return false }
+        return work != 0
+    }
+
     /// Takes the next open color picker request of a page, or nil.
     func nextColorPickerRequest(page: UInt64) -> UInt64? {
         var request: UInt64 = 0

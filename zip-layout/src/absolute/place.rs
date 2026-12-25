@@ -157,6 +157,7 @@ pub(super) fn layout_absolute_styled(
     let (paint_z, transformed_ancestor) = crate::flow::stacking_info(document, styles, node);
     let stacking_context = crate::flow::creates_stacking_context(document, styles, node);
     flow.boxes.push(BlockBox {
+        node: Some(node),
         x: static_x.unwrap_or(parent.x) + margin_left,
         y: static_y,
         width: box_width,

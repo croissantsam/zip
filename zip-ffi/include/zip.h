@@ -1,5 +1,5 @@
 /*
- * Zip engine C ABI, version 1.
+ * Zip engine C ABI, version 2.
  *
  * The Rust crate zip-ffi and this header must change together. Callers own
  * ZipEngine handles and must destroy them exactly once. Context and page
@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define ZIP_ABI_VERSION 1
+#define ZIP_ABI_VERSION 2
 
 typedef struct ZipEngine ZipEngine;
 
@@ -119,6 +119,61 @@ ZipStatus zip_engine_set_viewport(ZipEngine *engine,
                                   uint64_t page_id,
                                   uint32_t width,
                                   uint32_t height);
+
+/*
+ * Runs one bounded turn of the live script realm of a page: timers whose
+ * delay passed, finished network responses and their microtasks. Writes 1 to
+ * *out_work when the turn did work and the page should be copied again, and 0
+ * otherwise.
+ */
+ZipStatus zip_engine_tick_page(ZipEngine *engine,
+                               uint64_t page_id,
+                               uint8_t *out_work);
+
+/*
+ * Page input. Coordinates are CSS pixels from the top left of the viewport.
+ * Each call writes 1 to *out_work when the page changed and the host should
+ * copy a new frame, and 0 otherwise. A non-finite coordinate returns
+ * ZIP_STATUS_INVALID_ARGUMENT. A left press and release on the same element
+ * fire a trusted click; a script's link or control default action runs
+ * through the same DOM path as a browser.
+ */
+ZipStatus zip_engine_pointer_move(ZipEngine *engine,
+                                  uint64_t page_id,
+                                  float x,
+                                  float y,
+                                  uint8_t *out_work);
+
+ZipStatus zip_engine_pointer_press(ZipEngine *engine,
+                                   uint64_t page_id,
+                                   float x,
+                                   float y,
+                                   int32_t button,
+                                   uint8_t *out_work);
+
+ZipStatus zip_engine_pointer_release(ZipEngine *engine,
+                                     uint64_t page_id,
+                                     float x,
+                                     float y,
+                                     int32_t button,
+                                     uint8_t *out_work);
+
+/*
+ * Keyboard input. `key` is a DOM key name such as "a", "Enter" or "Tab";
+ * `code` is a DOM code such as "KeyA". Both are NUL-terminated UTF-8.
+ */
+ZipStatus zip_engine_key_press(ZipEngine *engine,
+                               uint64_t page_id,
+                               const char *key,
+                               const char *code,
+                               uint8_t repeat,
+                               uint8_t *out_work);
+
+ZipStatus zip_engine_key_release(ZipEngine *engine,
+                                 uint64_t page_id,
+                                 const char *key,
+                                 const char *code,
+                                 uint8_t *out_work);
 
 /* Polls one event. Sets kind to ZIP_EVENT_NONE when the queue is empty. */
 ZipStatus zip_engine_poll_event(ZipEngine *engine, ZipEvent *out_event);

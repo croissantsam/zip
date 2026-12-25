@@ -47,6 +47,8 @@ export function parseLocation(target: unknown, fallback: unknown): UrlLike {
   };
 }
 
+var nextFrameHistorySeq = 1;
+
 export function frameHistoryOf(frame: FrameElement): FrameHistory {
   var history = FRAME_HISTORY.get(frame);
   if (history === undefined || history === null) {
@@ -92,6 +94,7 @@ export function recordFrameHistory(
     window: window_,
     document: document_,
     root: root,
+    seq: nextFrameHistorySeq++,
   };
   if (history.entries.length === 0) {
     history.entries.push(entry);
@@ -133,11 +136,45 @@ export function restoreFrameHistoryEntry(
     return false;
   }
   var history = frameHistoryOf(frame);
+  var previousWindow = WINDOWS.get(frame) as FrameWindow | undefined;
+  if (
+    previousWindow !== undefined &&
+    previousWindow !== null &&
+    previousWindow !== entry.window
+  ) {
+    try {
+      windowState(previousWindow)['frameActive'] = false;
+    } catch (error) {}
+  }
   history.index = index;
-  SOURCES.set(frame, entry.source);
+  var source = typeof entry.source === 'string' ? entry.source : '';
+  try {
+    if (source.slice(0, 4) === 'src:') {
+      var url = source.slice(4);
+      if (frame.localName === 'object') {
+        NAVIGATED_SOURCES.set(frame, source);
+      } else if (frame.localName === 'fencedframe') {
+        (frame as unknown as { __zipFencedSource?: string }).__zipFencedSource = url;
+      } else {
+        NAVIGATED_SOURCES.delete(frame);
+        if (plainGet(frame, 'srcdoc') !== null) frame.removeAttribute('srcdoc');
+        frame.setAttribute('src', url);
+      }
+    } else if (source.slice(0, 7) === 'srcdoc:') {
+      NAVIGATED_SOURCES.delete(frame);
+      frame.setAttribute('srcdoc', source.slice(7));
+      if (frame.localName !== 'object') frame.setAttribute('src', '');
+    } else {
+      NAVIGATED_SOURCES.delete(frame);
+    }
+  } catch (error) {}
+  SOURCES.set(frame, source);
   WINDOWS.set(frame, entry.window);
   DOCUMENTS.set(frame, entry.document);
   ROOTS.set(frame, entry.root);
+  FIRED.set(frame, source);
+  PENDING.delete(frame);
+  NAVIGATING.delete(frame);
   try {
     windowState(entry.window)['frameActive'] = true;
   } catch (error) {}
@@ -261,6 +298,13 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
       zipHost.__zipSetUnloading(false);
     }
   }
+  if (oldWindow !== undefined && oldWindow !== null) {
+    // The old document is replaced: its workers keep running for a possible
+    // history restore, but their messages wait until the frame is active again.
+    try {
+      windowState(oldWindow)['frameActive'] = false;
+    } catch (error) {}
+  }
   if (typeof options.historySrcdoc === 'string') {
     NAVIGATING.add(frame);
     if (plainGet(frame, 'src') !== null) frame.removeAttribute('src');
@@ -319,6 +363,81 @@ export function installHistory(): void {
     var target = history.index + Number(delta);
     if (!(target >= 0 && target < history.entries.length)) return false;
     return restoreFrameHistoryEntry(frame, history.entries[target]!, target);
+  };
+
+  // Walks the frame histories of the page as one joint session history.
+  // Going back undoes the most recent frame entry change; going forward
+  // replays the oldest pending next entry.
+  (zipHost as unknown as Record<string, unknown>)['__zipFrameHistoryJointGo'] = function (
+    delta: unknown,
+  ) {
+    var amount = Number(delta);
+    if (!amount || amount !== amount) return false;
+    var document_ = globalThis.document;
+    if (!document_) return false;
+    var frames: { frame: FrameElement; history: FrameHistory }[] = [];
+    function collect(view: { document?: Document } | null | undefined, depth: number): void {
+      if (depth > 8 || !view) return;
+      var doc = view.document;
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      var list = doc.querySelectorAll('iframe,frame,object,embed,fencedframe');
+      for (var index = 0; index < list.length; index++) {
+        var frame = list[index] as unknown as FrameElement;
+        if (!isFrame(frame)) continue;
+        frames.push({ frame: frame, history: frameHistoryOf(frame) });
+        try {
+          var child = (frame as unknown as { contentWindow?: unknown }).contentWindow;
+          if (child) collect(child as { document?: Document }, depth + 1);
+        } catch (error) {}
+      }
+    }
+    collect(globalThis as unknown as { document?: Document }, 0);
+    if (frames.length === 0) return false;
+    var chosen: { frame: FrameElement; history: FrameHistory } | null = null;
+    var target = 0;
+    if (amount < 0) {
+      for (var index = 0; index < frames.length; index++) {
+        var entry = frames[index]!;
+        if (entry.history.index <= 0) continue;
+        if (
+          chosen === null ||
+          entry.history.entries[entry.history.index]!.seq >
+            chosen.history.entries[chosen.history.index]!.seq
+        ) {
+          chosen = entry;
+        }
+      }
+      if (chosen === null) return false;
+      target = chosen.history.index - 1;
+    } else {
+      for (var index = 0; index < frames.length; index++) {
+        var entry = frames[index]!;
+        if (entry.history.index >= entry.history.entries.length - 1) continue;
+        if (
+          chosen === null ||
+          entry.history.entries[entry.history.index + 1]!.seq <
+            chosen.history.entries[chosen.history.index + 1]!.seq
+        ) {
+          chosen = entry;
+        }
+      }
+      if (chosen === null) return false;
+      target = chosen.history.index + 1;
+    }
+    var selected = chosen;
+    if (target < 0 || target >= selected.history.entries.length) return false;
+    var restored = restoreFrameHistoryEntry(
+      selected.frame,
+      selected.history.entries[target]!,
+      target,
+    );
+    if (restored) {
+      try {
+        var event = new Event('popstate');
+        globalThis.dispatchEvent(event);
+      } catch (error) {}
+    }
+    return restored;
   };
 
   (zipHost as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (

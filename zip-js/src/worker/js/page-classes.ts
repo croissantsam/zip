@@ -67,6 +67,71 @@ export function installWorkerClasses(): void {
     return ports;
   }
 
+  function transferPortsForThread(transfer: unknown): unknown[] {
+    if (transfer === undefined || transfer === null) return [];
+    if (typeof transfer !== 'object') {
+      throw new TypeError('The transfer list is not a sequence.');
+    }
+    var options = transfer as { transfer?: unknown; length?: unknown };
+    if (typeof options.length !== 'number' && options.transfer !== undefined) {
+      transfer = options.transfer;
+      if (transfer === undefined || transfer === null) return [];
+      if (typeof transfer !== 'object') {
+        throw new TypeError('The transfer list is not a sequence.');
+      }
+    }
+    var list = transfer as { length?: unknown; [index: number]: unknown };
+    var length = typeof list.length === 'number' ? list.length : NaN;
+    if (!isFinite(length) || length < 0) {
+      throw new TypeError('The transfer list is not a sequence.');
+    }
+    var ports: unknown[] = [];
+    for (var index = 0; index < length; index += 1) {
+      var item = list[index];
+      if (item === null || item === undefined) {
+        throw new TypeError('The transfer list has a null entry.');
+      }
+      if (isTransferablePlatformObject(item)) {
+        checkTransferPort(item);
+        ports.push(item);
+        continue;
+      }
+      if (
+        (typeof globalThis.ArrayBuffer === 'function' && item instanceof globalThis.ArrayBuffer) ||
+        (typeof globalThis.ArrayBuffer === 'function' &&
+          typeof globalThis.ArrayBuffer.isView === 'function' &&
+          globalThis.ArrayBuffer.isView(item))
+      ) {
+        continue;
+      }
+      if (typeof globalThis.DOMException === 'function') {
+        throw new globalThis.DOMException('The object cannot be transferred.', 'DataCloneError');
+      }
+      throw new TypeError('The object cannot be transferred.');
+    }
+    return ports;
+  }
+  function exportPortMarkers(ports: unknown[]): unknown[] {
+    var exportPort = (zipHost as unknown as Record<string, unknown>)['__zipPortExport'] as
+      | ((port: unknown) => unknown)
+      | undefined;
+    var markers: unknown[] = [];
+    for (var index = 0; index < ports.length; index += 1) {
+      var port = ports[index];
+      var isPort =
+        port !== null &&
+        typeof port === 'object' &&
+        typeof (zipHost as unknown as Record<string, unknown>)['__zipPortExport'] === 'function' &&
+        Object.prototype.toString.call(port) === '[object MessagePort]';
+      if (isPort && typeof exportPort === 'function') {
+        markers.push(exportPort(port));
+      } else {
+        markers.push(port);
+      }
+    }
+    return markers;
+  }
+
   function Worker(this: WorkerRecord, url: unknown, options: unknown) {
     var created = createWorker(
       'Worker',
@@ -102,10 +167,18 @@ export function installWorkerClasses(): void {
         "Failed to execute 'postMessage': 1 argument required, but only 0 present.",
       );
     }
-    var ports = transferPorts(arguments.length > 1 ? transfer : undefined);
+    var threadedFn = (zipHost as unknown as Record<string, unknown>)['__zipWorkerThreaded'] as
+      | ((id: unknown) => unknown)
+      | undefined;
+    var threaded =
+      typeof threadedFn === 'function' && threadedFn(this.__zipWorkerId) === true;
+    var ports = threaded
+      ? transferPortsForThread(arguments.length > 1 ? transfer : undefined)
+      : transferPorts(arguments.length > 1 ? transfer : undefined);
     var outgoing = ports.length > 0 ? prepareCloneMessage(message, ports) : message;
+    var posted = threaded && ports.length > 0 ? exportPortMarkers(ports) : ports;
     try {
-      zipHost.__zipWorkerPostToWorker(this.__zipWorkerId, outgoing, transfer, ports);
+      zipHost.__zipWorkerPostToWorker(this.__zipWorkerId, outgoing, transfer, posted);
       commitTransferPorts(ports);
     } catch (error) {
       if (cloneNeedsFileList(error)) {
@@ -114,7 +187,7 @@ export function installWorkerClasses(): void {
             this.__zipWorkerId,
             prepareCloneMessage(message, ports),
             transfer,
-            ports,
+            posted,
           );
           commitTransferPorts(ports);
           return;

@@ -45,6 +45,7 @@ pub(crate) fn load_script_source(
             destination: "script".to_owned(),
             mode: "no-cors".to_owned(),
             charset: (!charset.is_empty()).then_some(charset),
+            storage_access: crate::StorageAccess::default(),
         };
         match crate::load_script_resource(&request) {
             Some(source) => (

@@ -249,6 +249,7 @@ pub(super) fn emit<'f>(
                         placed.style.font_size,
                     );
                     let run = TextRun {
+                        node: zip_dom::NodeId::from_raw(placed.style.owner_node),
                         x,
                         y: along,
                         width: placed.style.font_size,
@@ -282,6 +283,7 @@ pub(super) fn emit<'f>(
                 box_height,
             );
             let run = TextRun {
+                node: zip_dom::NodeId::from_raw(placed.style.owner_node),
                 x,
                 y: along,
                 width: if glyph.is_some() {

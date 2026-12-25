@@ -195,6 +195,7 @@ pub(super) fn block_style(
     // The box of a block paints its own background and border, so its text
     // runs must not paint a second fragment around themselves.
     let mut style = TextStyle::read(styles.get(node), size, fonts, line, size);
+    style.owner_node = node.get();
     // `vertical-align` applies to inline-level boxes, never to the text of the
     // block container itself.
     style.vertical = 0.0;

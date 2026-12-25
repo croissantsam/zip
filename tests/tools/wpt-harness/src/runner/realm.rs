@@ -127,6 +127,14 @@ pub(super) fn run_realm(
     // 10 second global timeout of testharness must not stop a promise that can
     // still finish the test, so a delay costs a few turns of real work first.
     const DELAYED_AFTER: usize = 5;
+    // A dedicated worker starts its isolate on another OS thread. While one is
+    // active, wait longer before a compressed delayed timer (such as the
+    // ten-second test timeout) runs, so the thread has real time to start.
+    const WORKER_DELAYED_AFTER: usize = 400;
+    // Once a worker thread has delivered an event, its isolate is running, but
+    // it can still wait on a module load or a network response while the page
+    // has no work; keep compressed timers behind that work too.
+    const WORKER_ACTIVE_DELAYED_AFTER: usize = 400;
     // A test can chain more zero-delay timers than the stall budget while a
     // ten second timeout waits in the queue. Those timers are progress, so the
     // timeout must not run first. Only a busy zero-delay timer that never
@@ -134,6 +142,7 @@ pub(super) fn run_realm(
     const BUSY_ZERO_STEPS: usize = 1_000;
     let debug = std::env::var_os("ZIP_HARNESS_DEBUG").is_some();
     let mut stall = 0;
+    let mut worker_started = false;
     let mut zero_steps = 0;
     let mut last = String::new();
     // Steps spent with no test declared, waiting for a queued zero-delay
@@ -280,7 +289,20 @@ pub(super) fn run_realm(
         // Nothing else can progress, so the earliest delayed timer runs. Its
         // delay is compressed, because a test file must not cost its wall-clock
         // time; the order between timers stays the order of their delays.
-        if stall >= DELAYED_AFTER || zero_steps >= BUSY_ZERO_STEPS {
+        let workers = realm.has_active_workers();
+        if workers && settled > 0 {
+            worker_started = true;
+        }
+        let delayed_after = if workers {
+            if worker_started {
+                WORKER_ACTIVE_DELAYED_AFTER
+            } else {
+                WORKER_DELAYED_AFTER
+            }
+        } else {
+            DELAYED_AFTER
+        };
+        if stall >= delayed_after || zero_steps >= BUSY_ZERO_STEPS {
             let stepped_delayed = evaluate(
                 realm,
                 "globalThis[Symbol.for('zip.window.state')].harness.stepDelayed();",
@@ -294,15 +316,16 @@ pub(super) fn run_realm(
             }
             zero_steps = 0;
         }
-        if stall < STALL_TURNS {
+        if stall < STALL_TURNS || (workers && stall < STALL_TURNS * 10) {
             stall += 1;
             // A turn is a few evaluations, so 400 of them can pass in less
             // wall-clock time than a V8 background task (a WebAssembly
             // compilation, for one) needs to finish and post its task.
             // Sleep briefly so quiet turns still give real time to pass. One
             // millisecond every fourth turn gives the same hundred milliseconds
-            // over a full stall budget, with a quarter of the waits.
-            if stall % 4 == 0 {
+            // over a full stall budget, with a quarter of the waits. A worker
+            // thread starting its isolate gets a longer budget, still bounded.
+            if workers || stall % 4 == 0 {
                 std::thread::sleep(Duration::from_millis(1));
             }
             continue;

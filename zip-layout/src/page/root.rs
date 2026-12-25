@@ -27,6 +27,7 @@ pub struct ImageSize {
 /// origin. Its `height: auto` covers the body box, and its `width: auto` the
 /// viewport.
 pub(super) fn html_box(
+    node: zip_dom::NodeId,
     style: Option<&ComputedStyle<'_>>,
     viewport: ViewportSize,
     body: BlockBox,
@@ -88,6 +89,7 @@ pub(super) fn html_box(
         image_urls,
     );
     BlockBox {
+        node: Some(node),
         x: 0.0,
         y: 0.0,
         width,

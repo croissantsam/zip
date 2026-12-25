@@ -449,7 +449,7 @@ pub enum WebTransportEvent {
 ///
 /// The host owns the sockets, the cache and the cookies. The realm owns the
 /// promises. One implementation serves every realm of a thread.
-pub trait Network {
+pub trait Network: Send + Sync {
     /// Starts one request and returns its identifier.
     fn start(&self, request: Request) -> RequestId;
 

@@ -2,6 +2,7 @@
 
 use super::text::BorderStyle;
 use crate::Gradient;
+use zip_dom::NodeId;
 
 /// The default margin of the `body` element, in CSS pixels.
 pub const BODY_MARGIN: f32 = 8.0;
@@ -238,6 +239,8 @@ pub enum FilterOp {
 /// uniform, so one width describes all four sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockBox {
+    /// The element node this box was laid out from, when known.
+    pub node: Option<NodeId>,
     /// Distance from the left edge of the viewport to the border box.
     pub x: f32,
     /// Distance from the top edge of the viewport to the border box.

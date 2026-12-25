@@ -76,15 +76,10 @@ impl ValueSerializerImpl for MessageSerializer {
         if !isolated {
             return None;
         }
-        STATE.with(|cell| {
-            let mut state = cell.borrow_mut();
-            state.next_shared_id += 1;
-            let id = state.next_shared_id;
-            state
-                .shared_buffers
-                .insert(id, Global::new(scope, shared_array_buffer));
-            Some(id)
-        })
+        Some(super::super::thread::store_shared_buffer(
+            scope,
+            shared_array_buffer,
+        ))
     }
 
     fn write_host_object<'s>(
@@ -219,12 +214,7 @@ impl ValueDeserializerImpl for MessageDeserializer {
         scope: &mut PinScope<'s, '_>,
         transfer_id: u32,
     ) -> Option<Local<'s, v8::SharedArrayBuffer>> {
-        STATE.with(|cell| {
-            cell.borrow()
-                .shared_buffers
-                .get(&transfer_id)
-                .map(|buffer| Local::new(scope, buffer))
-        })
+        super::super::thread::shared_buffer(scope, transfer_id)
     }
 }
 

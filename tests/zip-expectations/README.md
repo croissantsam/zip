@@ -139,14 +139,19 @@ A suite runner writes it after one run:
 # zip-conformance results v1
 suite wpt
 revision 1b2c3d4e5f60718293a4b5c6d7e8f90123456789
-pass html/syntax/parsing/basic.html
-fail html/syntax/parsing/template.html
-skip css/selectors/has.html
+pass html/syntax/parsing/basic.html 300ms
+fail html/syntax/parsing/template.html 1200ms
+skip css/selectors/has.html 0ms
 ```
 
 `suite` and `revision` are required and must match the expectation file. Every
-result names `pass`, `fail` or `skip` and a path. A `skip` line may carry a
-reason.
+result names `pass`, `fail` or `skip` and a path. A `pass` or `fail` line may
+carry the duration of the test file in milliseconds before the end of the line,
+such as `300ms`. A `skip` line may carry the duration right after the path,
+followed by an optional reason. The duration is optional, so a runner that does
+not measure a file writes the line without it. The harness records the duration
+of every file, passing ones included. `zip-conformance merge` keeps the
+duration of every outcome.
 
 ## Baseline a new area
 

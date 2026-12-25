@@ -169,6 +169,50 @@ final class BrowserModel: ObservableObject {
         }
     }
 
+    /// Sends one page pointer event in CSS pixels of the page view.
+    func pointerEvent(kind: String, x: CGFloat, y: CGFloat, button: Int) {
+        guard let engine, let index = selectedIndex else { return }
+        do {
+            let page = tabs[index].id
+            let work: Bool
+            switch kind {
+            case "press":
+                work = try engine.pointerPress(
+                    page: page, x: Float(x), y: Float(y), button: Int32(button))
+            case "release":
+                work = try engine.pointerRelease(
+                    page: page, x: Float(x), y: Float(y), button: Int32(button))
+            default:
+                work = try engine.pointerMove(page: page, x: Float(x), y: Float(y))
+            }
+            error = nil
+            if work { refreshFrame(page: page) }
+            refreshTab(page: page)
+        } catch let error as ZipError {
+            self.error = error
+        } catch {
+            self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
+        }
+    }
+
+    /// Sends one page key event from the focused page canvas.
+    func keyEvent(down: Bool, key: String, code: String, repeatKey: Bool) {
+        guard let engine, let index = selectedIndex else { return }
+        do {
+            let page = tabs[index].id
+            let work = down
+                ? try engine.keyPress(page: page, key: key, code: code, repeatKey: repeatKey)
+                : try engine.keyRelease(page: page, key: key, code: code)
+            error = nil
+            if work { refreshFrame(page: page) }
+            refreshTab(page: page)
+        } catch let error as ZipError {
+            self.error = error
+        } catch {
+            self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
+        }
+    }
+
     private var selectedIndex: Int? {
         guard let id = selectedTabID else { return nil }
         return tabs.firstIndex { $0.id == id }
@@ -392,6 +436,12 @@ final class BrowserModel: ObservableObject {
         }
         for tab in tabs {
             pollColorPickers(page: tab.id)
+        }
+        // Run the live realm of every tab: timers and network responses of a
+        // page run on its own turn, and a turn that changed anything asks for
+        // a fresh frame.
+        for id in tabs.map(\.id) where engine.tickPage(page: id) {
+            refreshFrame(page: id)
         }
         if let id = selectedTabID {
             refreshTab(page: id)

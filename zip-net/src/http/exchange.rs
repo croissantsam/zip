@@ -186,15 +186,18 @@ impl Client {
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
         if with_cookies && request.header("cookie").is_none() {
-            let partition = match request.storage_access() {
+            let partitions = match request.storage_access() {
                 Some(context) => {
                     let target = url.origin().unwrap_or_else(|| "null".to_owned());
-                    Some(self.partition_for(context, &target))
+                    Some(self.partitions_for(context, &target))
                 }
                 None => None,
             };
-            let sent = self.cookies.lock().ok().and_then(|jar| match partition {
-                Some(partition) => jar.header_for_in(url, &partition),
+            let sent = self.cookies.lock().ok().and_then(|jar| match partitions {
+                Some(partitions) => {
+                    let refs: Vec<&str> = partitions.iter().map(String::as_str).collect();
+                    jar.header_for_partitions(url, &refs)
+                }
                 None => jar.header_for(url),
             });
             if let Some(value) = sent {
@@ -333,16 +336,24 @@ impl Client {
         if !with_cookies {
             return;
         }
-        let partition = request.storage_access().map(|context| {
+        let partitions = request.storage_access().map(|context| {
             let target = url.origin().unwrap_or_else(|| "null".to_owned());
-            self.partition_for(context, &target)
+            (
+                self.partition_for(context, &target),
+                Self::partitioned_key(context, &target),
+            )
         });
         for (name, value) in headers {
             if name.eq_ignore_ascii_case("set-cookie") {
                 if let Ok(mut jar) = self.cookies.lock() {
-                    match partition.as_deref() {
-                        Some(partition) => {
-                            jar.store_in(url, &cookie_text(value), partition);
+                    match partitions.as_ref() {
+                        Some((partition, partitioned)) => {
+                            jar.store_in_context(
+                                url,
+                                &cookie_text(value),
+                                partition,
+                                partitioned,
+                            );
                         }
                         None => {
                             jar.store(url, &cookie_text(value));

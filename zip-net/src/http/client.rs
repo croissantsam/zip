@@ -142,6 +142,33 @@ impl Client {
             .unwrap_or_default()
     }
 
+    /// Returns the partition key of cookies marked `Partitioned`.
+    pub(super) fn partitioned_key(context: &StorageAccessContext, target_origin: &str) -> String {
+        let top = if context.top_level_origin.is_empty() {
+            target_origin
+        } else {
+            context.top_level_origin.as_str()
+        };
+        format!("{top}\u{1f}{target_origin}")
+    }
+
+    /// Returns the jars a document context reaches for `url`.
+    pub(super) fn partitions_for(
+        &self,
+        context: &StorageAccessContext,
+        target_origin: &str,
+    ) -> Vec<String> {
+        let partitioned = Self::partitioned_key(context, target_origin);
+        let partition = self.partition_for(context, target_origin);
+        if partition.is_empty() {
+            vec![partitioned, String::new()]
+        } else if partition == partitioned {
+            vec![partition]
+        } else {
+            vec![partition, partitioned]
+        }
+    }
+
     /// Returns the cookies a document reads through `document.cookie` for
     /// `url`, from the jar its storage access context reaches.
     #[must_use]
@@ -161,10 +188,11 @@ impl Client {
             has_access,
         };
         let target = url.origin().unwrap_or_else(|| "null".to_owned());
-        let partition = self.partition_for(&context, &target);
+        let partitions = self.partitions_for(&context, &target);
+        let refs: Vec<&str> = partitions.iter().map(String::as_str).collect();
         self.cookies
             .lock()
-            .map(|jar| jar.cookie_string_in(&url, &partition))
+            .map(|jar| jar.cookie_string_for_partitions(&url, &refs))
             .unwrap_or_default()
     }
 
@@ -188,8 +216,9 @@ impl Client {
         };
         let target = url.origin().unwrap_or_else(|| "null".to_owned());
         let partition = self.partition_for(&context, &target);
+        let partitioned = Self::partitioned_key(&context, &target);
         if let Ok(mut jar) = self.cookies.lock() {
-            jar.store_from_script_in(&url, field, &partition);
+            jar.store_from_script_context(&url, field, &partition, &partitioned);
         }
     }
 

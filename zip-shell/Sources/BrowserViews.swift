@@ -94,15 +94,15 @@ struct BrowserWindowView: View {
             Color(nsColor: .textBackgroundColor)
             if let frame = model.selectedTab?.frame {
                 let ratio = max(model.selectedTab?.deviceScale ?? 1, 1)
-                ScrollView(.vertical) {
-                    Image(decorative: frame, scale: ratio)
-                        .resizable()
-                        .interpolation(.none)
-                        .frame(
-                            width: CGFloat(frame.width) / ratio,
-                            height: CGFloat(frame.height) / ratio,
-                            alignment: .topLeading)
-                }
+                PageInputView(
+                    frame: frame,
+                    scale: ratio,
+                    onPointer: { kind, x, y, button in
+                        model.pointerEvent(kind: kind, x: x, y: y, button: button)
+                    },
+                    onKey: { down, key, code, repeatKey in
+                        model.keyEvent(down: down, key: key, code: code, repeatKey: repeatKey)
+                    })
             } else {
                 placeholder
             }

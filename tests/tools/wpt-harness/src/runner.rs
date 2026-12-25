@@ -171,8 +171,9 @@ pub fn run_suite_with(
         for candidate in &candidates {
             let started = Instant::now();
             let limit = candidate_limit(&candidate.path, run_limit);
-            let outcome = run_candidate_bounded(Arc::clone(&server), candidate.clone(), limit);
-            report_progress(&outcome, started);
+            let mut outcome = run_candidate_bounded(Arc::clone(&server), candidate.clone(), limit);
+            outcome.duration_ms = started.elapsed().as_millis() as u64;
+            report_progress(&outcome);
             outcomes.push(outcome);
         }
     } else {
@@ -192,9 +193,10 @@ pub fn run_suite_with(
                         };
                         let started = Instant::now();
                         let limit = candidate_limit(&candidate.path, run_limit);
-                        let outcome =
+                        let mut outcome =
                             run_candidate_bounded(Arc::clone(server), candidate.clone(), limit);
-                        report_progress(&outcome, started);
+                        outcome.duration_ms = started.elapsed().as_millis() as u64;
+                        report_progress(&outcome);
                         if sender.send((index, outcome)).is_err() {
                             break;
                         }
@@ -346,7 +348,7 @@ pub(super) fn run_candidate(server: &Server, candidate: &Candidate) -> FileOutco
 }
 
 /// Prints one progress line for a finished file.
-pub(super) fn report_progress(outcome: &FileOutcome, started: Instant) {
+pub(super) fn report_progress(outcome: &FileOutcome) {
     // One line per file as it finishes, so a long run shows its progress
     // instead of staying silent until the summary.
     let status = match outcome.status {
@@ -361,7 +363,7 @@ pub(super) fn report_progress(outcome: &FileOutcome, started: Instant) {
         outcome.passed,
         outcome.failed,
         outcome.timeouts,
-        started.elapsed().as_secs_f64()
+        outcome.duration_ms as f64 / 1000.0
     );
 }
 
@@ -376,6 +378,7 @@ pub(super) fn skipped(path: &str, reason: &str) -> FileOutcome {
         timeouts: 0,
         detail: Some(reason.to_owned()),
         first_failure: None,
+        duration_ms: 0,
     }
 }
 
@@ -390,5 +393,6 @@ pub(super) fn failure(path: &str, detail: String) -> FileOutcome {
         timeouts: 0,
         detail: Some(detail),
         first_failure: None,
+        duration_ms: 0,
     }
 }

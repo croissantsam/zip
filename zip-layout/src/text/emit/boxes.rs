@@ -40,6 +40,7 @@ pub(super) fn emit_control<'f>(
         let border_top = border_top.max(0.0);
         let border_bottom = border_bottom.max(0.0);
         sink.runs().push(TextRun {
+            node: zip_dom::NodeId::from_raw(control.node.get()),
             x: left + border_left,
             y: top + border_top,
             width: (outer_width - border_left - border_right).max(0.0),
@@ -251,6 +252,7 @@ pub(super) fn emit_inline_box<'f>(
                 },
             );
             flow.boxes.push(crate::BlockBox {
+                node: Some(inside.node()),
                 x: box_left,
                 y: box_top,
                 width: outer_width,
@@ -316,6 +318,7 @@ pub(super) fn emit_inline_box<'f>(
         let border_top = border_top.max(0.0);
         let border_bottom = border_bottom.max(0.0);
         sink.runs().push(TextRun {
+            node: Some(inside.node()),
             x: box_left + border_left,
             y: box_top + border_top,
             width: (outer_width - border_left - border_right).max(0.0),
@@ -386,6 +389,7 @@ pub(super) fn emit_inline_box<'f>(
                 },
             );
             flow.boxes.push(crate::BlockBox {
+                node: Some(inside.node()),
                 x: box_left,
                 y: box_top,
                 width: outer_width,

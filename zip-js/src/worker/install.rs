@@ -26,6 +26,10 @@ pub(crate) fn worker_create(
     let is_module = arguments.get(5).boolean_value(scope);
     let owner =
         (!arguments.get(6).is_null_or_undefined()).then(|| Global::new(scope, arguments.get(6)));
+    let owner_csp = owner
+        .as_ref()
+        .map(|document| csp_policies_of(scope, Local::new(scope, document)))
+        .unwrap_or_default();
     let secure_arg = arguments.get(7);
     let secure = if secure_arg.is_undefined() {
         true
@@ -39,6 +43,11 @@ pub(crate) fn worker_create(
     let credentials_text = arguments.get(12).to_rust_string_lossy(scope);
     let top_level = arguments.get(13).boolean_value(scope);
     let hid_allowed = arguments.get(14).boolean_value(scope);
+    let storage = crate::StorageAccess {
+        top_level_origin: arguments.get(15).to_rust_string_lossy(scope),
+        document_origin: arguments.get(16).to_rust_string_lossy(scope),
+        has_access: arguments.get(17).boolean_value(scope),
+    };
     let credentials = if credentials_text.is_empty() {
         "same-origin".to_owned()
     } else {
@@ -60,6 +69,7 @@ pub(crate) fn worker_create(
             &credentials,
             "worker",
             "same-origin",
+            &storage,
         )
     } else {
         Some((
@@ -103,6 +113,10 @@ pub(crate) fn worker_create(
             worker_key: 0,
             top_level,
             permissions_policy_hid: hid_allowed,
+            storage_top: &storage.top_level_origin,
+            storage_origin: &storage.document_origin,
+            storage_has_access: storage.has_access,
+            owner_csp: &owner_csp,
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
@@ -141,6 +155,7 @@ pub(crate) fn spawn_service_worker(
         "same-origin",
         "serviceworker",
         "same-origin",
+        &crate::StorageAccess::default(),
     ) {
         Some(Ok(loaded)) => loaded,
         Some(Err(())) => return Err(ServiceWorkerStartError::Mime),
@@ -173,6 +188,10 @@ pub(crate) fn spawn_service_worker(
             worker_key,
             top_level,
             permissions_policy_hid: false,
+            storage_top: "",
+            storage_origin: "",
+            storage_has_access: false,
+            owner_csp: &[],
         },
     )
     .map_err(|_| ServiceWorkerStartError::Script)
@@ -189,6 +208,7 @@ pub(super) fn load_worker_script_detailed(
     credentials: &str,
     destination: &str,
     mode: &str,
+    storage: &crate::StorageAccess,
 ) -> Option<Result<LoadedScript, ()>> {
     if let Some(text) = data_script_source(url) {
         return Some(Ok((
@@ -207,6 +227,7 @@ pub(super) fn load_worker_script_detailed(
         destination: destination.to_owned(),
         mode: mode.to_owned(),
         charset: None,
+        storage_access: storage.clone(),
     };
     let loaded = crate::load_worker_script_resource(&request)?;
     if !is_javascript_mime(loaded.content_type.as_deref()) {
@@ -262,6 +283,7 @@ pub(crate) fn service_worker_allowed_header(url: &str, referrer: Option<&str>) -
         destination: "serviceworker".to_owned(),
         mode: "same-origin".to_owned(),
         charset: None,
+        storage_access: crate::StorageAccess::default(),
     };
     let loaded = crate::load_worker_script_resource(&request)?;
     loaded.service_worker_allowed
@@ -275,6 +297,7 @@ pub(super) fn load_worker_script(
     credentials: &str,
     destination: &str,
     mode: &str,
+    storage: &crate::StorageAccess,
 ) -> Option<LoadedScript> {
     load_worker_script_detailed(
         url,
@@ -283,8 +306,31 @@ pub(super) fn load_worker_script(
         credentials,
         destination,
         mode,
+        storage,
     )?
     .ok()
+}
+
+/// Reads the storage access context recorded on the worker realm.
+pub(super) fn worker_storage_access(scope: &mut PinScope<'_, '_>) -> crate::StorageAccess {
+    let read = |scope: &mut PinScope<'_, '_>, name: &str| {
+        crate::js_modules::host(scope).and_then(|host| {
+            let key = string(scope, name)?;
+            let value = host.get(scope, key.into())?;
+            Some(value.to_rust_string_lossy(scope))
+        })
+    };
+    let has_access = crate::js_modules::host(scope)
+        .and_then(|host| {
+            let key = string(scope, "__zipWorkerStorageAccess")?;
+            Some(host.get(scope, key.into())?.is_true())
+        })
+        .unwrap_or(false);
+    crate::StorageAccess {
+        top_level_origin: read(scope, "__zipWorkerStorageTop").unwrap_or_default(),
+        document_origin: read(scope, "__zipWorkerStorageOrigin").unwrap_or_default(),
+        has_access,
+    }
 }
 
 /// Reports whether a worker script response has a JavaScript MIME type.
@@ -336,49 +382,114 @@ fn data_script_source(url: &str) -> Option<String> {
 }
 
 /// The inputs of one worker script install.
-struct WorkerInstall<'a> {
+pub(super) struct WorkerInstall<'a> {
     /// The URL of the worker script, as the worker sees it.
-    url: &'a str,
+    pub(super) url: &'a str,
     /// The source text of the worker script, when the load succeeded.
-    source: Option<&'a str>,
+    pub(super) source: Option<&'a str>,
     /// True for a shared worker.
-    shared: bool,
+    pub(super) shared: bool,
     /// True for a module worker.
-    is_module: bool,
+    pub(super) is_module: bool,
     /// The referrer policy of the script request.
-    referrer_policy: Option<&'a str>,
+    pub(super) referrer_policy: Option<&'a str>,
     /// The document that owns the worker's CSP, when there is one.
     owner: Option<&'a Global<Value>>,
     /// The CSP text the worker inherits, when there is one.
-    csp: Option<&'a str>,
+    pub(super) csp: Option<&'a str>,
     /// True when the worker runs on a secure origin.
-    secure: bool,
+    pub(super) secure: bool,
     /// The name option of the worker.
-    name: &'a str,
+    pub(super) name: &'a str,
     /// The page performance time when the worker was created.
-    perf_base: f64,
+    pub(super) perf_base: f64,
     /// The page wall clock when the worker was created.
-    date_base: f64,
+    pub(super) date_base: f64,
     /// The credentials mode for module script requests.
-    credentials: &'a str,
+    pub(super) credentials: &'a str,
     /// The URL of the settings that created the worker. Static module imports
     /// use its origin and referrer; the worker's own URL is the inside setting
     /// for dynamic imports.
-    outside: &'a str,
+    pub(super) outside: &'a str,
     /// True when this realm is a service worker global.
-    service_worker: bool,
+    pub(super) service_worker: bool,
     /// The registration scope of a service worker.
     scope: &'a str,
     /// The shared registry key of a service worker record.
     worker_key: u64,
     /// True when the document or worker that owns this realm is top-level.
-    top_level: bool,
+    pub(super) top_level: bool,
     /// True when the owner's permissions policy allows the `hid` feature.
-    permissions_policy_hid: bool,
+    pub(super) permissions_policy_hid: bool,
+    /// Top-level origin of the document or worker that created this worker.
+    pub(super) storage_top: &'a str,
+    /// Own origin of the document or worker that created this worker.
+    pub(super) storage_origin: &'a str,
+    /// Whether that creator has storage access.
+    pub(super) storage_has_access: bool,
+    /// CSP policies inherited from the owner document.
+    pub(super) owner_csp: &'a [(String, String, bool)],
+}
+
+/// Reads the CSP policies of an owner document in the creator realm.
+fn csp_policies_of(
+    scope: &mut PinScope<'_, '_>,
+    document: Local<'_, Value>,
+) -> Vec<(String, String, bool)> {
+    let Some(function) = crate::js_modules::lookup(scope, "__zipCSPPoliciesOf")
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return Vec::new();
+    };
+    let global = scope.get_current_context().global(scope);
+    let Some(result) = function.call(scope, global.into(), &[document]) else {
+        return Vec::new();
+    };
+    let Ok(array) = Local::<v8::Array>::try_from(result) else {
+        return Vec::new();
+    };
+    let mut policies = Vec::new();
+    for index in 0..array.length() {
+        let Some(item) = array.get_index(scope, index) else {
+            continue;
+        };
+        let Ok(object) = Local::<v8::Object>::try_from(item) else {
+            continue;
+        };
+        let raw = object_string(scope, object, "raw");
+        if raw.is_empty() {
+            continue;
+        }
+        let disposition = object_string(scope, object, "disposition");
+        let header = string(scope, "header")
+            .and_then(|key| object.get(scope, key.into()))
+            .is_some_and(|value| value.is_true());
+        policies.push((
+            raw,
+            if disposition.is_empty() {
+                "enforce".to_owned()
+            } else {
+                disposition
+            },
+            header,
+        ));
+    }
+    policies
+}
+
+/// Reads one string property of an object in a realm.
+fn object_string(scope: &mut PinScope<'_, '_>, object: Local<'_, v8::Object>, name: &str) -> String {
+    string(scope, name)
+        .and_then(|key| object.get(scope, key.into()))
+        .map(|value| value.to_rust_string_lossy(scope))
+        .unwrap_or_default()
 }
 
 /// Creates the realm of one worker and starts its script.
 fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64, ScriptError> {
+    if !install.shared && !install.service_worker {
+        return super::thread::spawn_threaded(scope, &install);
+    }
     let WorkerInstall {
         url,
         source,
@@ -398,6 +509,10 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         worker_key,
         top_level,
         permissions_policy_hid,
+        storage_top,
+        storage_origin,
+        storage_has_access,
+        owner_csp: _,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -433,6 +548,9 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             id,
             top_level,
             permissions_policy_hid,
+            storage_top,
+            storage_origin,
+            storage_has_access,
         )?;
         if let Some(host) = crate::js_modules::host(scope) {
             if let Some(owner) = owner
@@ -457,10 +575,11 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         cell.borrow_mut().workers.insert(
             id,
             Worker {
-                context: context_handle,
+                context: Some(context_handle),
                 page_context: page_context_handle,
                 closed: false,
                 terminated: false,
+                thread: None,
             },
         );
     });
@@ -499,7 +618,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
 }
 
 #[allow(clippy::too_many_arguments)]
-fn install_worker(
+pub(super) fn install_worker(
     scope: &mut PinScope<'_, '_>,
     url: &str,
     shared: bool,
@@ -516,6 +635,9 @@ fn install_worker(
     worker_id: u64,
     top_level: bool,
     permissions_policy_hid: bool,
+    storage_top: &str,
+    storage_origin: &str,
+    storage_has_access: bool,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
@@ -529,6 +651,13 @@ fn install_worker(
         let global = scope.get_current_context().global(scope);
         if let Some(key) = string(scope, "__zipSecureContext") {
             global.set(scope, key.into(), v8::Boolean::new(scope, secure).into());
+        }
+        if let Some(key) = string(scope, "crossOriginIsolated") {
+            global.set(
+                scope,
+                key.into(),
+                v8::Boolean::new(scope, crate::cross_origin_isolated()).into(),
+            );
         }
     }
     crate::mixed::install(scope)?;
@@ -558,7 +687,28 @@ fn install_worker(
         if let Some(key) = string(scope, "__zipWorkerTopLevel") {
             host.set(scope, key.into(), v8::Boolean::new(scope, top_level).into());
         }
+        if let Some(value) = string(scope, storage_top) {
+            if let Some(key) = string(scope, "__zipWorkerStorageTop") {
+                host.set(scope, key.into(), value.into());
+            }
+        }
+        if let Some(value) = string(scope, storage_origin) {
+            if let Some(key) = string(scope, "__zipWorkerStorageOrigin") {
+                host.set(scope, key.into(), value.into());
+            }
+        }
+        if let Some(key) = string(scope, "__zipWorkerStorageAccess") {
+            host.set(
+                scope,
+                key.into(),
+                v8::Boolean::new(scope, storage_has_access).into(),
+            );
+        }
     }
+    let _ = crate::js_modules::run_with_host(
+        scope,
+        "(function (zipHost) { var key = Symbol.for('zip.window.state'); var state = globalThis[key]; if (!state || typeof state !== 'object') { state = {}; Object.defineProperty(globalThis, key, { value: state, writable: true, configurable: true }); } var top = String(zipHost.__zipWorkerStorageTop || ''); var origin = String(zipHost.__zipWorkerStorageOrigin || ''); var hasAccess = zipHost.__zipWorkerStorageAccess === true; state.storageAccessContext = function () { return { topLevelOrigin: top, origin: origin, hasAccess: hasAccess }; }; })",
+    );
     if shared && let Some(key) = string(scope, "__zipWorkerShared") {
         if let Some(host) = crate::js_modules::host(scope) {
             host.set(scope, key.into(), v8::Boolean::new(scope, true).into());

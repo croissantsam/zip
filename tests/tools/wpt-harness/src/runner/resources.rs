@@ -256,6 +256,13 @@ pub(super) fn script_source(
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
+    let storage = (!request.storage_access.top_level_origin.is_empty()).then(|| {
+        zip_net::StorageAccessContext {
+            top_level_origin: request.storage_access.top_level_origin.clone(),
+            document_origin: request.storage_access.document_origin.clone(),
+            has_access: request.storage_access.has_access,
+        }
+    });
     let response = network.fetch_script_referring(
         &target.url,
         request.client.as_deref(),
@@ -264,6 +271,7 @@ pub(super) fn script_source(
         &request.credentials,
         &request.destination,
         &request.mode,
+        storage.as_ref(),
     )?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("script {}: status {}", target.url, response.status);

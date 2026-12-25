@@ -443,13 +443,31 @@ interface ZipWorkerPort {
     }
     var ports = workerTransferPorts(arguments.length > 1 ? transfer : undefined);
     var outgoing = ports.length > 0 ? prepareCloneMessage(message, ports) : message;
+    var shared = (zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true;
+    var posted = ports;
+    if (!shared && ports.length > 0) {
+      var exportPort = (zipHost as unknown as Record<string, unknown>)['__zipPortExport'] as
+        | ((port: unknown) => unknown)
+        | undefined;
+      posted = ports.map(function (port) {
+        if (
+          typeof exportPort === 'function' &&
+          port !== null &&
+          typeof port === 'object' &&
+          Object.prototype.toString.call(port) === '[object MessagePort]'
+        ) {
+          return exportPort(port);
+        }
+        return port;
+      });
+    }
     try {
-      zipHost.__zipWorkerPostMessage(outgoing, transfer, ports);
+      zipHost.__zipWorkerPostMessage(outgoing, transfer, posted);
       commitTransferPorts(ports);
     } catch (error) {
       if (cloneNeedsFileList(error)) {
         try {
-          zipHost.__zipWorkerPostMessage(prepareCloneMessage(message, ports), transfer, ports);
+          zipHost.__zipWorkerPostMessage(prepareCloneMessage(message, ports), transfer, posted);
           commitTransferPorts(ports);
           return;
         } catch (retryError) {
@@ -498,13 +516,24 @@ interface ZipWorkerPort {
     }
   }
   zipHost.__zipWorkerOnMessage = function (data, ports, clientId) {
-    var list = Array.isArray(ports) ? ports : [];
+    var rawList = Array.isArray(ports) ? ports : [];
+    var fromMarker = (zipHost as unknown as Record<string, unknown>)['__zipPortFromMarker'] as
+      | ((marker: unknown) => unknown)
+      | undefined;
+    var list =
+      typeof fromMarker === 'function'
+        ? rawList.map(function (marker) {
+            return fromMarker(marker);
+          })
+        : rawList;
     var source: MessageEventSource | null = null;
-    var sourceLookup = (globalThis as unknown as Record<string, unknown>)['__zipSwClientSource'];
-    if (typeof sourceLookup === 'function') {
-      var lookedUp = (sourceLookup as (id: unknown) => unknown)(Number(clientId) || 0);
-      if (lookedUp !== undefined && lookedUp !== null) {
-        source = lookedUp as MessageEventSource;
+    if ((zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
+      var sourceLookup = (globalThis as unknown as Record<string, unknown>)['__zipSwClientSource'];
+      if (typeof sourceLookup === 'function') {
+        var lookedUp = (sourceLookup as (id: unknown) => unknown)(Number(clientId) || 0);
+        if (lookedUp !== undefined && lookedUp !== null) {
+          source = lookedUp as MessageEventSource;
+        }
       }
     }
     var event = new globalThis.MessageEvent('message', {

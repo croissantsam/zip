@@ -26,7 +26,7 @@ pub(crate) fn with_services<R>(read: impl FnOnce(&RealmHost) -> R) -> R {
 }
 
 /// Returns the network of the active realm.
-pub(crate) fn network() -> Option<Rc<dyn Network>> {
+pub(crate) fn network() -> Option<Arc<dyn Network>> {
     with_services(|host| host.network.clone())
 }
 
@@ -38,6 +38,11 @@ pub(crate) fn cookie_bridge() -> Option<Arc<dyn CookieBridge>> {
 /// Returns the committed URL of the active realm.
 pub(crate) fn document_url() -> String {
     with_services(|host| host.document_url.clone())
+}
+
+/// Reports whether the active realm is cross-origin isolated.
+pub(crate) fn cross_origin_isolated() -> bool {
+    with_services(|host| host.cross_origin_isolated)
 }
 
 /// Returns the layout viewport size of the active realm in CSS pixels.

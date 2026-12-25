@@ -78,13 +78,33 @@ export function configureFrameWindow(input: FrameWindowInput): void {
   if (typeof pageOpenPopup === 'function') {
     windowState(window_)['openPopupWindow'] = pageOpenPopup;
   }
+  // The embedder window is the window of the document that holds the frame
+  // element. A frame navigation can start in the old frame realm, so the
+  // current global may be that old frame: read the real parent from the
+  // owner document instead.
+  var embedderWindow: FrameWindow = globalThis;
+  try {
+    var ownerDocument = frame.ownerDocument as
+      | (FrameDocument & { defaultView?: FrameWindow | null })
+      | null
+      | undefined;
+    if (ownerDocument && ownerDocument.defaultView) {
+      embedderWindow = ownerDocument.defaultView;
+    }
+  } catch (error) {}
+  if (!embedderWindow || embedderWindow === window_) embedderWindow = globalThis;
+  try {
+    console.log(
+      'BUILDWINDOW frame=' + String(frame.localName) + ' globalIsTop=' + String((globalThis as unknown as { top?: unknown }).top === globalThis) + ' embedderIsTop=' + String((embedderWindow as unknown as { top?: unknown }).top === embedderWindow) + ' embedderIsGlobal=' + String(embedderWindow === globalThis) + ' ownerView=' + String(!!(frame.ownerDocument && (frame.ownerDocument as unknown as { defaultView?: unknown }).defaultView)),
+    );
+  } catch (error) {}
   Object.defineProperty(window_, 'parent', {
-    value: popupFrame ? window_ : globalThis,
+    value: popupFrame ? window_ : embedderWindow,
     writable: true,
     configurable: true,
   });
   Object.defineProperty(window_, 'top', {
-    value: popupFrame ? window_ : globalThis.top || globalThis,
+    value: popupFrame ? window_ : embedderWindow.top || embedderWindow,
     writable: true,
     configurable: true,
   });

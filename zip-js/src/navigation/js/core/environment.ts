@@ -346,6 +346,11 @@ export function navigateFromEnvironment(
       if (flags.skipHistorySync !== true) {
         syncHistoryEntry(finalURL, finalState, finalType);
       }
+      if (typeof zipHost.__zipRequestNavigation === 'function') {
+        try {
+          zipHost.__zipRequestNavigation(finalURL, finalType);
+        } catch (error) {}
+      }
       if (intercepted && !finalSuppress) {
         dispatchCurrentEntryChange(self, finalType, before);
         disposeEntries(crossRemoved);

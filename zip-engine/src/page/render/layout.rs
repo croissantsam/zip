@@ -12,6 +12,12 @@ use super::types::{AnimatedSvg, ImageAnimation, RenderInputs, has_svg_animation}
 use crate::page::Page;
 
 impl Page {
+    /// Returns the element under a viewport point in CSS pixels.
+    pub(crate) fn hit_test_node(&self, x: f32, y: f32) -> Option<zip_dom::NodeId> {
+        let (layout, ..) = self.layout_and_images();
+        layout.hit_test(x, y)
+    }
+
     /// Lays out the page and loads the fonts and images that painting reads.
     pub(super) fn layout_and_images(&self) -> RenderInputs {
         let mut fonts = self.fonts.borrow().clone();

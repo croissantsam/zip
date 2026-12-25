@@ -377,6 +377,7 @@ impl Engine {
     fn apply_loaded(&mut self, page_id: PageId, navigation: NavigationId, loaded: LoadedDocument) {
         let url = loaded.url;
         if let Some(page) = self.pages.get_mut(&page_id) {
+            page.close_script_realm();
             page.title = loaded.document.title();
             page.document = Some(loaded.document);
             page.clear_image_cache();
@@ -467,6 +468,7 @@ impl Engine {
         let lifecycle = match result {
             Ok(loaded) => {
                 if let Some(page) = self.pages.get_mut(&page_id) {
+                    page.close_script_realm();
                     page.title = loaded.document.title();
                     page.document = Some(loaded.document);
                     page.clear_image_cache();

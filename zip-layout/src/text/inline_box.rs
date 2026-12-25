@@ -85,6 +85,7 @@ impl InlineBox {
         } = *walk;
         let computed = styles.get(node);
         let (mut style, text) = super::style::resolve(computed, parent, parent_text, fonts);
+        style.owner_node = node.get();
         // The box paints its own border and background, so the glyphs inside
         // must not paint a second fragment around themselves.
         let paint = style.paint.take();

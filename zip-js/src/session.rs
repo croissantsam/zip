@@ -70,6 +70,7 @@ pub(crate) fn clear_realm() {
     url_api::clear();
     urlpattern::clear();
     worker::clear();
+    crate::timers::clear();
     realm::clear_realm_state();
 }
 

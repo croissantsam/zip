@@ -92,6 +92,7 @@ impl SharedNetwork {
         credentials: &str,
         destination: &str,
         mode: &str,
+        storage: Option<&zip_net::StorageAccessContext>,
     ) -> Option<Response> {
         self.0.fetch_script_referring(
             url,
@@ -101,6 +102,7 @@ impl SharedNetwork {
             credentials,
             destination,
             mode,
+            storage,
         )
     }
 

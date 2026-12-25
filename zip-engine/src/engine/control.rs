@@ -144,6 +144,109 @@ impl Engine {
         Ok(self.page_mut(page_id)?.add_font_family(family, data))
     }
 
+    /// Runs one bounded turn of the live script realm of a page.
+    ///
+    /// Timers whose delay passed run, finished network responses settle and
+    /// their microtasks run, at most 64 timer callbacks per turn. The document
+    /// changes reach the page. Returns `true` when the turn did any work, so
+    /// the host knows to copy a new frame. Finished navigations are applied
+    /// first, as [`Engine::next_event`] does.
+    pub fn tick_page(&mut self, page_id: PageId) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        self.collect_finished();
+        let work = self.page_mut(page_id)?.run_pending_scripts();
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Sends a pointer move at `(x, y)` in CSS pixels of the page viewport.
+    pub fn pointer_move(&mut self, page_id: PageId, x: f32, y: f32) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        let work = self.page_mut(page_id)?.pointer_input("mousemove", x, y, 0);
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Sends a pointer press at `(x, y)` in CSS pixels of the page viewport.
+    pub fn pointer_press(
+        &mut self,
+        page_id: PageId,
+        x: f32,
+        y: f32,
+        button: i32,
+    ) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        let work = self.page_mut(page_id)?.pointer_press(x, y, button);
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Sends a pointer release at `(x, y)` in CSS pixels of the page viewport.
+    pub fn pointer_release(
+        &mut self,
+        page_id: PageId,
+        x: f32,
+        y: f32,
+        button: i32,
+    ) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        let work = self.page_mut(page_id)?.pointer_release(x, y, button);
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Sends a key press with a DOM key name and code.
+    pub fn key_press(
+        &mut self,
+        page_id: PageId,
+        key: &str,
+        code: &str,
+        repeat: bool,
+    ) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        let work = self
+            .page_mut(page_id)?
+            .key_input("keydown", key, code, repeat);
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Sends a key release with a DOM key name and code.
+    pub fn key_release(
+        &mut self,
+        page_id: PageId,
+        key: &str,
+        code: &str,
+    ) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        let work = self.page_mut(page_id)?.key_input("keyup", key, code, false);
+        self.apply_pending_navigation(page_id);
+        Ok(work)
+    }
+
+    /// Loads the cross-document navigation that the live realm committed.
+    fn apply_pending_navigation(&mut self, page_id: PageId) {
+        let url = self
+            .pages
+            .get_mut(&page_id)
+            .and_then(|page| page.pending_navigation.take());
+        if let Some(url) = url {
+            let _ = self.navigate(page_id, &url);
+        }
+    }
+
     /// Removes and returns the oldest queued event.
     ///
     /// Calls [`Engine::navigate`](crate::Engine::navigate) workers that

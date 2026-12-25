@@ -73,9 +73,13 @@ impl Page {
         self.color_picker.complete(request, color)
     }
 
-    /// Applies the window and history writes of the realm that just closed.
+    /// Applies the window and history writes of the open realm.
+    ///
+    /// A persistent realm keeps its bridge between calls, so the bridge stays
+    /// on the page and only its pending writes are taken here. Closing the
+    /// realm drops the bridge.
     pub(crate) fn apply_window_writes(&mut self) {
-        let Some(bridge) = self.window_host.take() else {
+        let Some(bridge) = self.window_host.clone() else {
             return;
         };
         let taken = bridge.take();
@@ -83,6 +87,7 @@ impl Page {
             writes,
             requests,
             submissions,
+            navigation,
             name,
             windows,
             next_proxy,
@@ -108,6 +113,9 @@ impl Page {
             self.window_requests.extend(requests);
             let excess = self.window_requests.len().saturating_sub(REQUEST_LIMIT);
             self.window_requests.drain(0..excess);
+        }
+        if let Some(url) = navigation {
+            self.pending_navigation = Some(url);
         }
         if !submissions.is_empty() {
             self.form_submissions.extend(submissions);

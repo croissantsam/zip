@@ -2,6 +2,7 @@
 
 use super::box_model::{BlendMode, BlockBox, Rule};
 use super::text::TextRun;
+use zip_dom::NodeId;
 
 /// The boxes of one page.
 ///
@@ -249,6 +250,54 @@ pub struct SvgShape {
 }
 
 impl Layout {
+    /// Returns the innermost element under a viewport point, in CSS pixels.
+    ///
+    /// Text runs and inline fragments are tested before block boxes, from
+    /// the last painted to the first, so a link or a form control wins over
+    /// the block that contains it. Clipping rectangles of boxes and runs are
+    /// honoured; transforms are not inverted yet.
+    pub fn hit_test(&self, x: f32, y: f32) -> Option<NodeId> {
+        for run in self.text.iter().rev() {
+            if !run.glyph.is_none() && !run.width.is_finite() {
+                continue;
+            }
+            if x >= run.x
+                && x < run.x + run.width
+                && y >= run.y
+                && y < run.y + run.height
+                && run
+                    .clip
+                    .is_none_or(|clip| x >= clip[0] && x < clip[2] && y >= clip[1] && y < clip[3])
+                && let Some(node) = run.node
+            {
+                return Some(node);
+            }
+        }
+        for block in self
+            .children
+            .iter()
+            .rev()
+            .chain(self.body.iter().rev())
+            .chain(self.root.iter().rev())
+        {
+            if block.width <= 0.0 || block.height <= 0.0 {
+                continue;
+            }
+            if x >= block.x
+                && x < block.x + block.width
+                && y >= block.y
+                && y < block.y + block.height
+                && block
+                    .clip
+                    .is_none_or(|clip| x >= clip[0] && x < clip[2] && y >= clip[1] && y < clip[3])
+                && let Some(node) = block.node
+            {
+                return Some(node);
+            }
+        }
+        None
+    }
+
     /// Returns the box of the root `html` element, if the document has one.
     ///
     /// CSS paints the background of this box over the whole canvas, and lets

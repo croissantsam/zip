@@ -71,6 +71,7 @@ pub(super) fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -
     let mut path = None;
     let mut secure = false;
     let mut http_only = false;
+    let mut partitioned = false;
     let mut expiry = None;
     let mut max_age = None;
 
@@ -107,6 +108,8 @@ pub(super) fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -
             secure = true;
         } else if key.eq_ignore_ascii_case("httponly") {
             http_only = true;
+        } else if key.eq_ignore_ascii_case("partitioned") {
+            partitioned = true;
         }
     }
 
@@ -132,6 +135,9 @@ pub(super) fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -
         if !secure || !secure_scheme || domain.is_some() || !root_path {
             return None;
         }
+    }
+    if partitioned && !(secure && secure_scheme) {
+        return None;
     }
 
     // `Max-Age` wins over `Expires`, and a value of zero or less is the past.
@@ -162,6 +168,7 @@ pub(super) fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -
         path: path.unwrap_or_else(|| default_path(url)),
         secure,
         http_only,
+        partitioned,
         partition: String::new(),
         created,
         expires: expiry,

@@ -21,6 +21,8 @@ pub struct FileOutcome {
     pub detail: Option<String>,
     /// Name and message of the first test, script or timer that failed.
     pub first_failure: Option<String>,
+    /// Wall-clock time of the file in milliseconds, recorded by the run loop.
+    pub duration_ms: u64,
 }
 
 /// The outcome of one diagnostic page run.
@@ -148,9 +150,15 @@ impl RunSummary {
             };
             match (outcome.status, &outcome.detail) {
                 (ObservedStatus::Skip, Some(reason)) => {
-                    text.push_str(&format!("skip {} {reason}\n", outcome.path));
+                    text.push_str(&format!(
+                        "skip {} {}ms {reason}\n",
+                        outcome.path, outcome.duration_ms
+                    ));
                 }
-                _ => text.push_str(&format!("{status} {}\n", outcome.path)),
+                _ => text.push_str(&format!(
+                    "{status} {} {}ms\n",
+                    outcome.path, outcome.duration_ms
+                )),
             }
         }
         text

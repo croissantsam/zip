@@ -8,19 +8,19 @@ use std::sync::Arc;
 use zip_dom::Document;
 use zip_js::{RealmHost, ScriptHost, ScriptOutcome, ScriptRealm};
 
+/// Most timer callbacks one tick of a page runs.
+const TICK_TIMER_BUDGET: usize = 64;
+
 impl Page {
-    /// Opens a JavaScript realm over the page's private document.
+    /// Builds the host objects of a realm over this page.
     ///
-    /// The realm keeps its globals and microtask queue between evaluations.
-    /// Drop it to write its document changes back to the page. Each realm gets
-    /// its own host objects, so another page can have its realm open on the
-    /// same thread. The document stays private.
-    pub fn open_script_realm(&mut self) -> Result<ScriptRealm<'_>, EngineError> {
-        // `window.history`, `window.name` and `window.open` read the page, so
-        // the realm gets the bridge of this page when it opens.
+    /// `window.history`, `window.name` and `window.open` read the page, so the
+    /// realm gets the bridge of this page when it opens. The bridge stays on
+    /// the page until the realm closes.
+    fn realm_host(&mut self) -> RealmHost {
         let bridge = Arc::new(WindowBridge::new(self));
         self.window_host = Some(bridge.clone());
-        let host = RealmHost {
+        RealmHost {
             viewport: Some((self.viewport.width(), self.viewport.height())),
             network: self.network.clone(),
             cookie_bridge: self.cookie_bridge.clone(),
@@ -30,7 +30,32 @@ impl Page {
             script_loader: self.script_loader.clone(),
             worker_script_loader: self.worker_script_loader.clone(),
             ice_bridge: Some(Rc::new(crate::ice::EngineIce::new())),
-        };
+            cross_origin_isolated: self.cross_origin_isolated,
+        }
+    }
+
+    /// Closes the persistent realm of the page, when it has one.
+    ///
+    /// The document stays on the page; the realm only releases its context,
+    /// listeners, timers and window bridge.
+    pub(crate) fn close_script_realm(&mut self) {
+        if let Some(realm) = self.realm.take() {
+            realm.close(self);
+        }
+        self.window_host = None;
+    }
+
+    /// Opens a JavaScript realm over the page's private document.
+    ///
+    /// The realm keeps its globals and microtask queue between evaluations.
+    /// Drop it to write its document changes back to the page. Each realm gets
+    /// its own host objects, so another page can have its realm open on the
+    /// same thread. The document stays private. A persistent realm of a loaded
+    /// page closes first, because two realms over one document would share
+    /// node wrappers.
+    pub fn open_script_realm(&mut self) -> Result<ScriptRealm<'_>, EngineError> {
+        self.close_script_realm();
+        let host = self.realm_host();
         ScriptRealm::open_with(self, host).map_err(EngineError::from)
     }
 
@@ -60,10 +85,23 @@ impl Page {
     /// Runs a script against the page's private document.
     ///
     /// The script sees a `document` global with `write`, `title`, `body`,
-    /// `createElement` and `getElementById`. It runs synchronously in a realm
-    /// that lives for this call only. The document stays private; the result
-    /// carries only safe summaries. Every failure is a typed [`EngineError`].
+    /// `createElement` and `getElementById`. When the loaded document has a
+    /// live realm, the script runs in it and keeps its listeners and timers;
+    /// otherwise the script runs in a realm that lives for this call only. The
+    /// document stays private; the result carries only safe summaries. Every
+    /// failure is a typed [`EngineError`].
     pub fn run_script(&mut self, source: &str) -> Result<ScriptOutcome, EngineError> {
+        if let Some(mut realm) = self.realm.take() {
+            let evaluation = realm.eval(self, source);
+            self.realm = Some(realm);
+            let evaluation = evaluation.map_err(EngineError::from)?;
+            return Ok(ScriptOutcome {
+                completion: evaluation.completion,
+                document_writes: evaluation.document_writes,
+                bytes_written: evaluation.bytes_written,
+                nodes_added: evaluation.nodes_added,
+            });
+        }
         let mut realm = self.open_script_realm()?;
         let evaluation = realm.eval(source).map_err(EngineError::from)?;
         drop(realm);
@@ -75,27 +113,50 @@ impl Page {
         })
     }
 
+    /// Runs one bounded turn of the live page realm.
+    ///
+    /// The turn drains finished network responses, runs the timers whose delay
+    /// passed and runs the microtasks they queued, at most 64 timer callbacks.
+    /// The document changes reach the page. Returns `true` when the turn did
+    /// any work, so the host knows to copy a new frame. A page with no live
+    /// realm does nothing and returns `false`.
+    pub fn run_pending_scripts(&mut self) -> bool {
+        let Some(mut realm) = self.realm.take() else {
+            return false;
+        };
+        let work = realm.tick(self, TICK_TIMER_BUDGET);
+        self.realm = Some(realm);
+        if work > 0 {
+            self.title = self.document.as_ref().and_then(Document::title);
+            *self.render_cache.borrow_mut() = None;
+        }
+        work > 0
+    }
+
     /// Runs the script elements of a freshly loaded top-level document once.
     ///
-    /// A document without a script element costs no realm. The realm runs the
-    /// scripts in tree order over the page document and closes again, so the
-    /// title, attributes and nodes that the scripts changed stay on the page
-    /// while listeners and timers do not outlive the navigation. A frame
-    /// document runs its scripts inside the realm of its parent page.
+    /// Every loaded page opens a persistent realm, even one without a script
+    /// element, because page input needs the DOM event path and the link and
+    /// control activation behavior that live in the realm. The realm stays
+    /// alive, so its listeners, timers and globals survive until the next
+    /// navigation or reload. A frame document runs its scripts inside the
+    /// realm of its parent page. The caller closes an older realm before it
+    /// replaces the document.
     pub(crate) fn run_navigation_scripts(&mut self) {
         if self.parent_frame.is_some() {
             return;
         }
-        let has_scripts = self
-            .document
-            .as_ref()
-            .is_some_and(|document| document_has_scripts(document, document.root()));
-        if !has_scripts {
-            return;
+        let host = self.realm_host();
+        match zip_js::PersistentRealm::open(self, host) {
+            Ok(mut realm) => {
+                realm.run_document_scripts(self);
+                self.realm = Some(realm);
+            }
+            Err(_) => {
+                self.window_host = None;
+            }
         }
-        if let Ok(mut realm) = self.open_script_realm() {
-            realm.run_document_scripts();
-        }
+        self.title = self.document.as_ref().and_then(Document::title);
         self.clear_image_cache();
     }
 
@@ -110,20 +171,6 @@ impl Page {
             }
         }
     }
-}
-
-/// Reports whether the subtree under `node` holds a `script` element.
-fn document_has_scripts(document: &Document, node: zip_dom::NodeId) -> bool {
-    let Some(current) = document.node(node) else {
-        return false;
-    };
-    let own = document
-        .element_name(node)
-        .is_some_and(|name| name.eq_ignore_ascii_case("script"));
-    own || current
-        .children()
-        .iter()
-        .any(|child| document_has_scripts(document, *child))
 }
 
 impl ScriptHost for Page {

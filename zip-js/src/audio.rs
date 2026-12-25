@@ -130,7 +130,7 @@ pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptErr
     if let Some(key) = string(scope, "crossOriginIsolated")
         && global.has(scope, key.into()) != Some(true)
     {
-        let value = v8::Boolean::new(scope, false).into();
+        let value = v8::Boolean::new(scope, crate::cross_origin_isolated()).into();
         global.define_own_property(scope, key.into(), value, v8::PropertyAttribute::DONT_ENUM);
     }
     crate::js_modules::set_function(scope, "__zipAudioEnsure", ensure_audio);
@@ -181,6 +181,7 @@ fn worklet_load(
         destination: "audioworklet".to_owned(),
         mode: "cors".to_owned(),
         charset: None,
+        storage_access: crate::StorageAccess::default(),
     };
     if let Some(source) = crate::load_worker_script_resource(&request) {
         if let Some(text) = string(scope, &source.text) {

@@ -70,7 +70,9 @@ pub(super) fn run_catching(
         }
     };
     if let Some(error) = caught {
-        report_worker_error(scope, error);
+        if !crate::worker::current_thread_terminated() {
+            report_worker_error(scope, error);
+        }
         false
     } else {
         true
@@ -264,7 +266,9 @@ pub(super) fn start_module(
             Ok(()) => None,
         }
     };
-    if let Some(error) = caught {
+    if let Some(error) = caught
+        && !crate::worker::current_thread_terminated()
+    {
         report_worker_error(scope, error);
     }
     StartOutcome::Ran
@@ -272,6 +276,12 @@ pub(super) fn start_module(
 
 /// Calls the worker error event hook of the current worker realm.
 fn report_worker_error(scope: &mut PinScope<'_, '_>, error: CaughtError) {
+    if std::env::var_os("ZIP_WORKER_DEBUG").is_some() {
+        eprintln!(
+            "worker error: {} at {}:{}",
+            error.message, error.filename, error.lineno
+        );
+    }
     let Some(function) = crate::js_modules::lookup(scope, "__zipWorkerReportError") else {
         return;
     };

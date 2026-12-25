@@ -60,11 +60,19 @@ The app needs `libzip_ffi.a` from `target/debug` and the macOS system libraries
 Tabs map one to one to pages of the shared context. The tab strip creates a
 page with `zip_engine_create_page`, closes it with `zip_engine_close_page`,
 selects it, and picks the neighbor after a close; closing the last tab opens a
-fresh home tab. There is no page input, no favicon and no reload, stop, back or
-forward. The page area shows the pixels of `zip_engine_copy_page_full_pixels`
-(viewport width, whole content height) inside a vertical `ScrollView`, and the
-title with a placeholder when no frame exists. The frame is copied after a
-navigation finishes and after a viewport change, not on every poll. The shell registers system fonts through `zip_engine_set_page_font` and
+fresh home tab. There is no favicon and no reload, stop, back or forward. The
+page area shows the pixels of `zip_engine_copy_page_full_pixels` (viewport
+width, whole content height) in an `NSScrollView` canvas whose document view is
+sized in CSS pixels. The canvas sends pointer events to
+`zip_engine_pointer_move`, `pointer_press` and `pointer_release`, and key
+events to `zip_engine_key_press` and `key_release`, with DOM key names and
+codes. A click on a link or a key typed into a focused control runs through
+the live page realm. The hit test does not cross into child frames yet, and the
+canvas does not invert CSS transforms. The frame is copied after a
+navigation finishes, after a viewport change and when `zip_engine_tick_page`
+reports work from the live page realm, not on every poll. Each poll calls
+`zip_engine_tick_page` for every tab, so page timers and network responses run
+in the live realm and a turn that changed the page copies a new frame. The shell registers system fonts through `zip_engine_set_page_font` and
 `zip_engine_set_page_font_family`: the Arial regular, bold, italic and bold
 italic faces as the default roles (`Arial.ttf` falls back to `Geneva.ttf`, then
 `Helvetica.ttc`), then `Apple Symbols.ttf` and `Arial Unicode.ttf` as fallback
@@ -79,8 +87,9 @@ outlines. An image still gives an approximate result. The shell polls the `EyeDr
 converts the picked `NSColor` to sRGB `#rrggbb`, and answers with
 `zip_engine_complete_color_picker`. A null color is a dismissal. A dismissed
 request from `zip_engine_next_color_picker_dismissal` drops the sampler
-reference. No page script runs during shell navigation yet, so this path is
-not reachable from a loaded page today. The shell shows the app badge of the selected tab on the Dock tile: each
+reference. A loaded page keeps a live script realm with timers, so a page
+timer and, through the page canvas input path, a click-driven request can
+reach the sampler. The shell shows the app badge of the selected tab on the Dock tile: each
 poll reads it with `zip_engine_page_badge` and sets
 `NSApp.dockTile.badgeLabel` to the count, a dot for flag mode, or nil when
 the tab has no badge. At start the shell sends the `NSScreen` list to the
@@ -89,8 +98,8 @@ screen first, real display names and backing scale). Each poll it applies the
 selected tab's requested window bounds from `zip_engine_page_window_geometry`
 to the main `NSWindow` (frame and floating level) and reports the real frame
 back with `zip_engine_set_page_window_geometry`. Limits: the title bar is part
-of the outer frame, popup windows are not separate OS windows, and no page
-script runs during navigation yet. The shell sets the page device scale to the window's
+of the outer frame, popup windows are not separate OS windows, and the page
+input path covers the top-level page only, not child frames. The shell sets the page device scale to the window's
 `displayScale` through `zip_engine_set_page_device_scale`, so a Retina window
 gets an image with two pixels per point and the view shows it at its point
 size with no interpolation. Scrolling is vertical only; fixed and sticky boxes

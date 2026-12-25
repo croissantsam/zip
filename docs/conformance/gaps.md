@@ -191,14 +191,21 @@ Zip is in development. These gaps are work in progress, not technical debt.
   page API, activation, request, completion and `#rrggbb` formatting path,
   but not the macOS `NSColorSampler`, the P3-to-sRGB conversion on a
   wide-gamut display (`eye-dropper-srgb.tentative.html`), or the repeated-open
-  freeze regression. Engine navigation now runs the script elements of a
-  loaded document once, in tree order, through a realm that closes at the end
-  of the run: title, attribute and node changes stay, but listeners and timers
-  do not outlive navigation. A page that waits for a click or a timer before
-  it calls the sampler therefore still has no live realm in the shell, so the
-  real sampler path is not reachable from a loaded page; those checks stay
-  manual. A request in a suite page without the manual driver
-  still stays pending until its signal aborts.
+  freeze regression. Engine navigation runs the script elements of a
+  loaded document once, in tree order, and keeps the realm open: its globals,
+  event listeners and page timers survive until the next navigation, reload or
+  close, and the shell pumps the realm on every poll tick through
+  `zip_engine_tick_page`. A loaded page that waits for a timer before it calls
+  the sampler can therefore reach the real sampler path. The shell now sends
+  page pointer and key events through the ABI v2 input calls: layout hit test
+  names the element, the live realm dispatches trusted `mousedown`, `mouseup`,
+  `click`, `keydown` and `keyup` events, and a cross-document link or form
+  navigation is noted through `WindowHost::request_navigation` and loaded by
+  the engine. The hit test covers HTML boxes, text runs and inline controls; it
+  does not invert transforms, test SVG shapes, or cross into child frames yet.
+  The shell path was not observed on a running graphical app. A request in a
+  suite page without the manual driver still stays pending until its signal
+  aborts.
 
 - VirtualKeyboard (`virtual-keyboard/`) has the `VirtualKeyboard` interface,
   `navigator.virtualKeyboard`, the `virtualKeyboardPolicy` reflection and the
@@ -484,7 +491,8 @@ Zip is in development. These gaps are work in progress, not technical debt.
   input, and an explicit `UIEventInit.sourceCapabilities` object is kept as
   given. Frame-crossing Tab/Shift+Tab and drag and drop are simulated by the
   WPT harness input driver, which dispatches each event in the realm of the
-  frame that owns it; the engine has no layout hit test across frames.
+  frame that owns it; the engine layout hit test covers the top-level page
+  and does not cross into child frames yet.
 
 - `media-capabilities/` passes its two document files and five script tests,
   but the answers are fixed. The engine has no media decode stack and no

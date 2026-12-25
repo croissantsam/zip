@@ -65,6 +65,8 @@ struct Cookie {
     secure: bool,
     /// True when a page script may not read the cookie.
     http_only: bool,
+    /// True when the cookie carried the `Partitioned` attribute.
+    partitioned: bool,
     /// Partition key: empty for the unpartitioned jar, else the top-level
     /// origin and the target origin separated by a unit separator.
     partition: String,
@@ -96,15 +98,21 @@ impl CookieJar {
     /// host of `url` otherwise. A domain the host does not match is rejected,
     /// as is a field with no valid name or value.
     pub fn store(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
-        self.store_with(url, set_cookie, false, "")
+        self.store_with(url, set_cookie, false, "", "")
     }
 
-    /// Stores one `Set-Cookie` field in the jar of `partition`.
+    /// Stores one `Set-Cookie` field in the jar its document context reaches.
     ///
-    /// The partition comes from the document context of the request, so a
-    /// third-party response stores only in its partitioned jar.
-    pub fn store_in(&mut self, url: &Url, set_cookie: &str, partition: &str) -> StoreOutcome {
-        self.store_with(url, set_cookie, false, partition)
+    /// `partition` is the jar a plain cookie reaches, and `partitioned` is the
+    /// top-level partition a `Partitioned` cookie belongs to.
+    pub fn store_in_context(
+        &mut self,
+        url: &Url,
+        set_cookie: &str,
+        partition: &str,
+        partitioned: &str,
+    ) -> StoreOutcome {
+        self.store_with(url, set_cookie, false, partition, partitioned)
     }
 
     /// Stores one `Set-Cookie` field that a page script wrote.
@@ -112,18 +120,19 @@ impl CookieJar {
     /// A script may not overwrite a cookie that the server marked `HttpOnly`,
     /// so a field that names one changes nothing, as RFC 6265bis says.
     pub fn store_from_script(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
-        self.store_with(url, set_cookie, true, "")
+        self.store_with(url, set_cookie, true, "", "")
     }
 
-    /// Stores one `Set-Cookie` field that a page script wrote, in the jar of
-    /// `partition`.
-    pub fn store_from_script_in(
+    /// Stores one `Set-Cookie` field that a page script wrote, in the jars its
+    /// document context reaches.
+    pub fn store_from_script_context(
         &mut self,
         url: &Url,
         set_cookie: &str,
         partition: &str,
+        partitioned: &str,
     ) -> StoreOutcome {
-        self.store_with(url, set_cookie, true, partition)
+        self.store_with(url, set_cookie, true, partition, partitioned)
     }
 
     /// Stores one field, from a response or from a page script.
@@ -133,6 +142,7 @@ impl CookieJar {
         set_cookie: &str,
         from_script: bool,
         partition: &str,
+        partitioned: &str,
     ) -> StoreOutcome {
         let now = now_seconds();
         // A cookie with no name cannot be named a second time, so the only form
@@ -149,7 +159,14 @@ impl CookieJar {
         let Some(mut cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
             return StoreOutcome::Rejected;
         };
-        cookie.partition = partition.to_owned();
+        if cookie.partitioned {
+            if partitioned.is_empty() {
+                return StoreOutcome::Rejected;
+            }
+            cookie.partition = partitioned.to_owned();
+        } else {
+            cookie.partition = partition.to_owned();
+        }
         // A script may not read, change or delete an `HttpOnly` cookie.
         if from_script
             && self
@@ -197,7 +214,20 @@ impl CookieJar {
     /// jar of `partition`.
     #[must_use]
     pub fn header_for_in(&self, url: &Url, partition: &str) -> Option<String> {
-        let values = self.values_for(url, true, partition);
+        let values = self.values_for(url, true, &[partition]);
+        if values.is_empty() {
+            None
+        } else {
+            Some(values.join("; "))
+        }
+    }
+
+    /// Builds the value of the `Cookie` field for a request to `url` from the
+    /// jars of several partitions, such as the unpartitioned jar and the
+    /// top-level partition of the request.
+    #[must_use]
+    pub fn header_for_partitions(&self, url: &Url, partitions: &[&str]) -> Option<String> {
+        let values = self.values_for(url, true, partitions);
         if values.is_empty() {
             None
         } else {
@@ -218,11 +248,23 @@ impl CookieJar {
     /// of `partition`.
     #[must_use]
     pub fn cookie_string_in(&self, url: &Url, partition: &str) -> String {
-        self.values_for(url, false, partition).join("; ")
+        self.values_for(url, false, &[partition]).join("; ")
     }
 
-    /// Returns the `name=value` pairs that match `url` in `partition`.
-    fn values_for(&self, url: &Url, include_http_only: bool, partition: &str) -> Vec<String> {
+    /// Builds the string that `document.cookie` reads for `url` from several
+    /// partitions.
+    #[must_use]
+    pub fn cookie_string_for_partitions(&self, url: &Url, partitions: &[&str]) -> String {
+        self.values_for(url, false, partitions).join("; ")
+    }
+
+    /// Returns the `name=value` pairs that match `url` in the given partitions.
+    fn values_for(
+        &self,
+        url: &Url,
+        include_http_only: bool,
+        partitions: &[&str],
+    ) -> Vec<String> {
         let now = now_seconds();
         let host = url.host().unwrap_or_default();
         let path = request_path(url);
@@ -230,7 +272,7 @@ impl CookieJar {
         let mut matching: Vec<&Cookie> = self
             .cookies
             .iter()
-            .filter(|cookie| cookie.partition == partition)
+            .filter(|cookie| partitions.iter().any(|partition| cookie.partition == *partition))
             .filter(|cookie| !cookie.expires.is_some_and(|expires| expires <= now))
             .filter(|cookie| include_http_only || !cookie.http_only)
             .filter(|cookie| !cookie.secure || secure_scheme)

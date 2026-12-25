@@ -8,10 +8,13 @@
 //! # zip-conformance results v1
 //! suite wpt
 //! revision 8f2a1c0d9e4b3a2f1c0d9e4b3a2f1c0d9e4b3a2f
-//! pass html/syntax/parsing/ok.html
-//! fail html/syntax/parsing/x.html
-//! skip css/selectors/has.html runner does not support selectors yet
+//! pass html/syntax/parsing/ok.html 300ms
+//! fail html/syntax/parsing/x.html 1200ms
+//! skip css/selectors/has.html 0ms runner does not support selectors yet
 //! ```
+//!
+//! The duration in milliseconds is optional, so a runner that does not measure
+//! a file writes the line without it.
 
 use crate::format::{FormatError, is_relative_path, is_revision, is_suite_name, take_token};
 use std::collections::{HashMap, HashSet};
@@ -36,6 +39,17 @@ pub struct Observation {
     pub path: String,
     /// Observed outcome.
     pub status: ObservedStatus,
+    /// Wall-clock duration of the test file in milliseconds, when measured.
+    pub duration_ms: Option<u64>,
+}
+
+/// Parses an optional duration token such as `300ms`.
+fn parse_duration(token: &str) -> Option<u64> {
+    let digits = token.strip_suffix("ms")?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// A parsed results file with its suite pin.
@@ -119,9 +133,19 @@ pub fn parse_results(text: &str) -> Result<ResultFile, FormatError> {
                         path: path.to_owned(),
                     });
                 }
-                if directive != "skip" && !rest.trim().is_empty() {
-                    return Err(FormatError::TrailingText { line });
-                }
+                let duration_ms = if directive == "skip" {
+                    let (token, _) = take_token(rest);
+                    token.and_then(parse_duration)
+                } else {
+                    let (token, after) = take_token(rest);
+                    match token {
+                        None => None,
+                        Some(token) => match parse_duration(token) {
+                            Some(duration) if after.trim().is_empty() => Some(duration),
+                            _ => return Err(FormatError::TrailingText { line }),
+                        },
+                    }
+                };
                 if !seen.insert(path) {
                     return Err(FormatError::DuplicatePath {
                         line,
@@ -135,6 +159,7 @@ pub fn parse_results(text: &str) -> Result<ResultFile, FormatError> {
                         "fail" => ObservedStatus::Fail,
                         _ => ObservedStatus::Skip,
                     },
+                    duration_ms,
                 });
             }
             _ => {
@@ -176,7 +201,12 @@ impl ResultFile {
                 ObservedStatus::Fail => "fail",
                 ObservedStatus::Skip => "skip",
             };
-            text.push_str(&format!("{directive} {}\n", observation.path));
+            match observation.duration_ms {
+                Some(duration) => {
+                    text.push_str(&format!("{directive} {} {duration}ms\n", observation.path));
+                }
+                None => text.push_str(&format!("{directive} {}\n", observation.path)),
+            }
         }
         text
     }

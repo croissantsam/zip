@@ -1,19 +1,31 @@
 use crate::bindings::string;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use v8::{Context, Function, Global, Integer, Local, PinScope, Value};
 
 pub(super) struct Timer {
     pub(super) worker: u64,
-    pub(super) callback: Global<Function>,
+    pub(super) callback: Option<Global<Function>>,
     pub(super) repeat: bool,
+    pub(super) threaded: bool,
+    pub(super) worker_token: u64,
 }
 
 pub(super) struct Worker {
-    pub(super) context: Global<Context>,
+    pub(super) context: Option<Global<Context>>,
     pub(super) page_context: Global<Context>,
     pub(super) closed: bool,
     pub(super) terminated: bool,
+    pub(super) thread: Option<Arc<super::thread::ThreadedWorker>>,
+}
+
+/// A port reference carried by a message event.
+pub(super) enum PortTarget {
+    /// A port object of the same isolate.
+    Local(Global<Value>),
+    /// The identifier of a remote port endpoint.
+    Endpoint(u32),
 }
 
 pub(super) struct SharedWorker {
@@ -34,7 +46,7 @@ pub(super) enum PageEvent {
         worker: u64,
         client: Option<u64>,
         data: Vec<u8>,
-        ports: Vec<Global<Value>>,
+        ports: Vec<PortTarget>,
     },
     Error {
         worker: u64,
@@ -54,15 +66,16 @@ pub(super) struct State {
     pub(super) next_token: u64,
     pub(super) workers: HashMap<u64, Worker>,
     pub(super) timers: HashMap<u64, Timer>,
+    pub(super) worker_timer_tokens: HashMap<(u64, u64), u64>,
+    pub(super) loader_server: Option<Arc<super::thread::LoaderServer>>,
+    pub(super) inbox: Option<Arc<super::thread::RealmInbox>>,
     pub(super) to_page: VecDeque<PageEvent>,
     #[allow(clippy::type_complexity)]
-    pub(super) to_worker: VecDeque<(u64, u64, Vec<u8>, Vec<Global<Value>>)>,
+    pub(super) to_worker: VecDeque<(u64, u64, Vec<u8>, Vec<PortTarget>)>,
     pub(super) next_client_id: u64,
     pub(super) shared_clients: HashMap<u64, u64>,
     pub(super) client_contexts: HashMap<u64, Global<Context>>,
     pub(super) shared_registry: HashMap<String, SharedWorker>,
-    pub(super) next_shared_id: u32,
-    pub(super) shared_buffers: HashMap<u32, Global<v8::SharedArrayBuffer>>,
     pub(super) next_broadcast_id: u64,
     pub(super) broadcast_channels: HashMap<u64, BroadcastChannelState>,
     pub(super) broadcast_queue: VecDeque<(u64, Vec<u8>)>,
@@ -80,7 +93,12 @@ pub(crate) fn current_worker_id(scope: &PinScope<'_, '_>) -> Option<u64> {
         cell.borrow()
             .workers
             .iter()
-            .find(|(_, worker)| Local::new(scope, &worker.context) == current)
+            .find(|(_, worker)| {
+                worker
+                    .context
+                    .as_ref()
+                    .is_some_and(|context| Local::new(scope, context) == current)
+            })
             .map(|(id, _)| *id)
     })
 }
@@ -95,7 +113,8 @@ pub(crate) fn with_worker_context(
         cell.borrow()
             .workers
             .get(&worker)
-            .map(|entry| Local::new(scope, &entry.context))
+            .and_then(|entry| entry.context.as_ref())
+            .map(|context| Local::new(scope, context))
     });
     let Some(context) = context else {
         return false;
@@ -111,11 +130,42 @@ pub(crate) fn with_worker_context(
 /// they go away before it does: a handle of a disposed isolate cannot be read
 /// in the next realm of the thread.
 pub(crate) fn clear() {
+    shutdown();
+    STATE.clear_active();
+}
+
+/// Stops every worker thread of the current realm.
+pub(crate) fn shutdown() {
+    let workers: Vec<Arc<super::thread::ThreadedWorker>> = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .values()
+            .filter_map(|worker| worker.thread.clone())
+            .collect()
+    });
+    for worker in workers {
+        worker.terminate();
+    }
+}
+
+/// Cleans up a worker thread that is exiting.
+pub(crate) fn shutdown_current_thread() {
+    shutdown();
+    crate::clear_realm();
+    crate::events::clear_current_realms();
     STATE.clear_active();
 }
 
 /// Delivers queued worker messages in the current turn of the event loop.
 pub(crate) fn pump(scope: &mut PinScope<'_, '_>) -> usize {
+    super::thread::service_loader(scope);
+    let mut count = super::thread::drain_events(scope, None, 256);
+    count += pump_local(scope);
+    count
+}
+
+/// Delivers the local worker queues without draining cross-thread events.
+pub(crate) fn pump_local(scope: &mut PinScope<'_, '_>) -> usize {
     let mut count = 0;
     // A bounded batch keeps a message ping-pong from holding the isolate in one
     // turn; the remaining messages arrive on the next pump.
@@ -143,12 +193,21 @@ pub(crate) fn pump(scope: &mut PinScope<'_, '_>) -> usize {
     count
 }
 
-fn deliver_page_event(scope: &mut PinScope<'_, '_>, event: PageEvent) {
+pub(super) fn deliver_page_event(scope: &mut PinScope<'_, '_>, event: PageEvent) {
     let (worker, name) = match &event {
         PageEvent::Message { worker, .. } => (*worker, "__zipWorkerDeliver"),
         PageEvent::Error { worker, .. } => (*worker, "__zipWorkerDeliverError"),
         PageEvent::PlainError { worker } => (*worker, "__zipWorkerDeliverPlainError"),
     };
+    let terminated = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .is_some_and(|entry| entry.terminated)
+    });
+    if terminated {
+        return;
+    }
     let context = STATE.with(|cell| {
         let state = cell.borrow();
         let target = match &event {
@@ -188,7 +247,16 @@ fn deliver_page_event(scope: &mut PinScope<'_, '_>, event: PageEvent) {
             arguments.push(value);
             let list = v8::Array::new(scope, ports.len() as i32);
             for (index, port) in ports.iter().enumerate() {
-                list.set_index(scope, index as u32, Local::new(scope, port));
+                match port {
+                    PortTarget::Local(port) => {
+                        list.set_index(scope, index as u32, Local::new(scope, port));
+                    }
+                    PortTarget::Endpoint(id) => {
+                        if let Some(marker) = super::messaging::port_marker(scope, *id) {
+                            list.set_index(scope, index as u32, marker.into());
+                        }
+                    }
+                }
             }
             arguments.push(list.into());
             match client {
@@ -226,7 +294,7 @@ fn deliver_worker_message(
     worker: u64,
     client: u64,
     data: Vec<u8>,
-    ports: Vec<Global<Value>>,
+    ports: Vec<PortTarget>,
 ) {
     let context = STATE.with(|cell| {
         let state = cell.borrow();
@@ -234,7 +302,10 @@ fn deliver_worker_message(
         if entry.closed || entry.terminated {
             return None;
         }
-        Some(Local::new(scope, &entry.context))
+        entry
+            .context
+            .as_ref()
+            .map(|context| Local::new(scope, context))
     });
     let Some(context) = context else {
         return;
@@ -252,7 +323,16 @@ fn deliver_worker_message(
     };
     let list = v8::Array::new(scope, ports.len() as i32);
     for (index, port) in ports.iter().enumerate() {
-        list.set_index(scope, index as u32, Local::new(scope, port));
+        match port {
+            PortTarget::Local(port) => {
+                list.set_index(scope, index as u32, Local::new(scope, port));
+            }
+            PortTarget::Endpoint(id) => {
+                if let Some(marker) = super::messaging::port_marker(scope, *id) {
+                    list.set_index(scope, index as u32, marker.into());
+                }
+            }
+        }
     }
     let list_value: v8::Local<'_, v8::Value> = list.into();
     let fallback = super::messaging::fallback_url(scope);

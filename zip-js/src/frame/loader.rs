@@ -229,6 +229,7 @@ pub(super) fn load_frame_script_source(
             destination: "script".to_owned(),
             mode: "no-cors".to_owned(),
             charset: None,
+            storage_access: crate::StorageAccess::default(),
         };
         crate::load_script_resource(&request).map(|source| source.text)
     };

@@ -120,6 +120,15 @@ pub trait WindowHost: Send + Sync {
         false
     }
 
+    /// Notes that the realm committed a cross-document navigation to `url`.
+    ///
+    /// The host loads the new document on its next turn. Returns `false` when
+    /// the host cannot navigate, so the realm keeps its old page.
+    fn request_navigation(&self, url: &str) -> bool {
+        let _ = url;
+        false
+    }
+
     /// Returns the number of child windows the engine holds for the page.
     fn frame_count(&self) -> usize {
         0
@@ -300,6 +309,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipSetUnloading", set_unloading_binding);
     crate::js_modules::set_function(scope, "__zipUnloading", window_unloading);
     crate::js_modules::set_function(scope, "__zipFrameCount", frame_count);
+    crate::js_modules::set_function(scope, "__zipRequestNavigation", request_navigation);
     crate::js_modules::run(scope, "src/window/js/events.js")
 }
 
@@ -331,6 +341,16 @@ fn set_window_name(
 ) {
     let name = arguments.get(0).to_rust_string_lossy(scope);
     with_host(|host| host.set_window_name(&name), ());
+}
+
+/// Runs `__zipRequestNavigation`: notes a cross-document navigation.
+fn request_navigation(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    with_host(|host| host.request_navigation(&url), false);
 }
 
 /// Runs `__zipWindowOpener`: the opener identifier, or `-1`.

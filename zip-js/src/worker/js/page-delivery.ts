@@ -38,6 +38,7 @@ export function installWorkerDelivery(): void {
     ports: unknown,
     clientId: unknown,
   ) {
+    if (windowState(globalThis)['frameActive'] === false) return;
     var target: WorkerRecord | SharedWorkerPortRecord | undefined;
     if (typeof clientId === 'number' && clientId > 0) {
       target = sharedClients.get(clientId);
@@ -53,9 +54,19 @@ export function installWorkerDelivery(): void {
       }
       target = workerTarget(worker);
     }
-    var list = Array.isArray(ports) ? ports : [];
+    var rawList = Array.isArray(ports) ? ports : [];
+    var fromMarker = (zipHost as unknown as Record<string, unknown>)['__zipPortFromMarker'] as
+      | ((marker: unknown) => unknown)
+      | undefined;
+    var list =
+      typeof fromMarker === 'function'
+        ? rawList.map(function (marker) {
+            return fromMarker(marker);
+          })
+        : rawList;
+    var restoredData = restoreFileLists(data, list);
     var event = new globalThis.MessageEvent('message', {
-      data: restoreFileLists(data, list),
+      data: restoredData,
       ports: list,
     });
     if (typeof target.dispatchEvent === 'function') {

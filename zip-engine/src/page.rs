@@ -2,6 +2,7 @@
 
 mod construct;
 mod image_cache;
+mod input;
 mod loaders;
 mod metrics;
 mod realm;
@@ -85,6 +86,8 @@ pub struct Page {
     pub(crate) url: Option<Arc<str>>,
     pub(crate) lifecycle: DocumentLifecycle,
     pub(crate) document: Option<Document>,
+    /// The live realm of the loaded document, when it has scripts.
+    pub(crate) realm: Option<zip_js::PersistentRealm>,
     pub(crate) title: Option<String>,
     pub(crate) history: SessionHistory,
     pub(crate) opener: Option<PageId>,
@@ -92,6 +95,11 @@ pub struct Page {
     pub(crate) parent_frame: Option<PageId>,
     pub(crate) frames: Vec<PageId>,
     pub(crate) pending_popstate: Option<HistoryEntry>,
+    /// A cross-document address that the live realm committed and the engine
+    /// must load on its next turn.
+    pub(crate) pending_navigation: Option<String>,
+    /// The element under the last pointer press, when a button is down.
+    pub(crate) pressed_node: Option<NodeId>,
     pub(crate) navigation_error: Option<String>,
     pub(crate) document_resources: Option<ResourceCache>,
     pub(crate) reload_receiver: Option<PendingReload>,
@@ -119,7 +127,8 @@ pub struct Page {
     frame_loader: Option<SharedFrameLoader>,
     script_loader: Option<SharedScriptLoader>,
     worker_script_loader: Option<SharedScriptLoader>,
-    pub(crate) network: Option<Rc<dyn Network>>,
+    pub(crate) network: Option<std::sync::Arc<dyn Network>>,
+    pub(crate) cross_origin_isolated: bool,
     cookie_bridge: Option<Arc<dyn CookieBridge>>,
     pub(crate) metrics: RefCell<PageMetrics>,
     pub(crate) navigation_started: Option<std::time::Instant>,
@@ -253,6 +262,12 @@ impl Page {
     /// text, borders and shadows paint at that resolution. Returns false when
     /// the ratio is not finite or outside 0.5 to 4.0, which leaves the page
     /// unchanged.
+    /// Sets whether the document is cross-origin isolated.
+    pub fn set_cross_origin_isolated(&mut self, value: bool) {
+        self.cross_origin_isolated = value;
+    }
+
+    /// Sets the device scale factor of the page and returns whether it changed.
     pub fn set_device_scale(&mut self, scale: f32) -> bool {
         if !scale.is_finite() || !(0.5..=4.0).contains(&scale) {
             return false;

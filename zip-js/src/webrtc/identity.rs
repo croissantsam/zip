@@ -36,6 +36,7 @@ fn identity_load(
         destination: "script".to_owned(),
         mode: "no-cors".to_owned(),
         charset: None,
+        storage_access: crate::StorageAccess::default(),
     };
     let loaded = crate::load_script_resource(&request);
     let object = v8::Object::new(scope);

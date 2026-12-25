@@ -265,6 +265,7 @@ fn manual_pass(path: &str, text: String) -> FileOutcome {
         timeouts: 0,
         detail: if text.is_empty() { None } else { Some(text) },
         first_failure: None,
+        duration_ms: 0,
     }
 }
 
@@ -279,5 +280,6 @@ fn manual_failure(path: &str, detail: String) -> FileOutcome {
         timeouts: 0,
         first_failure: Some(detail.clone()),
         detail: Some(detail),
+        duration_ms: 0,
     }
 }

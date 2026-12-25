@@ -184,6 +184,26 @@ export function createWorker(
   }
   var allowHid = (globalThis as unknown as Record<string, unknown>)['__zipPolicyAllowsHid'];
   var hidAllowed = typeof allowHid === 'function' ? (allowHid as () => boolean)() === true : false;
+  var storageTop = '';
+  var storageOrigin = '';
+  var storageHasAccess = false;
+  var creatorState = windowState(globalThis);
+  if (typeof creatorState['storageAccessContext'] === 'function') {
+    try {
+      var storageContext = (
+        creatorState['storageAccessContext'] as () => {
+          topLevelOrigin?: unknown;
+          origin?: unknown;
+          hasAccess?: unknown;
+        }
+      )();
+      if (storageContext && typeof storageContext === 'object') {
+        storageTop = String(storageContext.topLevelOrigin || '');
+        storageOrigin = String(storageContext.origin || '');
+        storageHasAccess = storageContext.hasAccess === true;
+      }
+    } catch (error) {}
+  }
   var id = zipHost.__zipWorkerCreate(
     href,
     forceFailure ? null : source,
@@ -208,6 +228,9 @@ export function createWorker(
       return topObject === globalThis;
     })(),
     hidAllowed,
+    storageTop,
+    storageOrigin,
+    storageHasAccess,
   ) as number;
   if (!(id > 0)) {
     throw new TypeError('Failed to load worker script');

@@ -260,6 +260,7 @@ pub(crate) fn layout_part(
     let border_top_slot = side_slot(0);
     let border_bottom_slot = side_slot(2);
     flow.boxes.push(BlockBox {
+        node: Some(node),
         x,
         y,
         width,

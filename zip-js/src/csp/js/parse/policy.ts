@@ -176,4 +176,19 @@ export function installPolicy(): void {
       }
     }
   };
+  (zipHost as unknown as Record<string, unknown>)['__zipCSPPoliciesOf'] = function (
+    document_: unknown,
+  ) {
+    var list = policiesOf(document_);
+    var header =
+      document_ !== null &&
+      document_ !== undefined &&
+      typeof document_ === 'object' &&
+      (document_ as ZipCspDocument).__zipCSPHasHeaderPolicy === true;
+    var out: Array<{ raw: string; disposition: string; header: boolean }> = [];
+    for (var index = 0; index < list.length; index++) {
+      out.push({ raw: list[index]!.raw, disposition: list[index]!.disposition, header: header });
+    }
+    return out;
+  };
 }

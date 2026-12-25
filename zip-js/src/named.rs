@@ -250,7 +250,7 @@ pub(crate) fn global_template<'s>(
 
 /// Returns the worker global template of the isolate, for a worker context.
 pub(crate) fn worker_template<'s>(
-    scope: &mut PinScope<'s, '_>,
+    scope: &mut PinScope<'s, '_, ()>,
 ) -> Option<Local<'s, ObjectTemplate>> {
     WORKER_TEMPLATE.with(|cell| {
         cell.borrow()

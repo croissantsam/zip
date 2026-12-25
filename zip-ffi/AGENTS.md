@@ -28,7 +28,9 @@ Keep these rules:
   `int32` values.
 - `ZipEvent` and `ZipPageState` are `#[repr(C)]`; keep Rust and C field order
   identical.
-- ABI version 1 is reported by `zip_abi_version`. Change the version for any
+- ABI version 2 is reported by `zip_abi_version` and adds the page pointer
+  and key input calls (`zip_engine_pointer_move`, `pointer_press`,
+  `pointer_release`, `key_press`, `key_release`). Change the version for any
   layout or behavior break.
 - The ABI is single-threaded. Document this in the header.
 - Every unsafe function needs a `# Safety` section, and every unsafe block needs

@@ -295,12 +295,14 @@ impl Page {
             return Ok(());
         }
         let document = zip_dom::parse_document(target.html.as_deref().unwrap_or_default());
+        self.close_script_realm();
         self.title = document.title();
         self.document = Some(document);
         self.clear_image_cache();
         self.url = Some(target.url);
         self.navigation_error = None;
         self.lifecycle = DocumentLifecycle::Complete;
+        self.run_navigation_scripts();
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 # Shell input work plan — hit test, click and key events
 
-Status: plan, not started. Pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`.
+Status: implemented for the top-level page and Swift shell (ABI v2), with the
+limits listed below. Pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`.
 
 This plan gives the page area of `zip-shell` an input path: the user clicks
 or types in the page, the engine finds the element under the pointer, and the

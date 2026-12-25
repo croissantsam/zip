@@ -61,6 +61,7 @@ pub(super) fn layout_block_body(
     let border_top_side = side_slot(0);
     let border_bottom = side_slot(2);
     flow.boxes.push(BlockBox {
+        node: Some(node),
         x,
         y: border_top,
         width,

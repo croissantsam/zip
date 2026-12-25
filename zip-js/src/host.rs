@@ -119,6 +119,8 @@ pub struct ScriptRequest {
     pub mode: String,
     /// The `charset` attribute of the script element, if it has one.
     pub charset: Option<String>,
+    /// The storage access context of the settings that make the request.
+    pub storage_access: crate::StorageAccess,
 }
 
 /// The function a host gives to load the source of an external script.
@@ -174,7 +176,7 @@ pub struct RealmHost {
     /// 1024 by 768 default.
     pub viewport: Option<(u32, u32)>,
     /// The transport under `fetch` and `XMLHttpRequest`.
-    pub network: Option<Rc<dyn Network>>,
+    pub network: Option<Arc<dyn Network>>,
     /// The cookie jar that `document.cookie` reads and writes.
     pub cookie_bridge: Option<Arc<dyn CookieBridge>>,
     /// The committed URL of the page document.
@@ -189,4 +191,6 @@ pub struct RealmHost {
     pub worker_script_loader: Option<SharedScriptLoader>,
     /// The ICE transport bridge under `RTCIceTransport`.
     pub ice_bridge: Option<Rc<dyn crate::IceBridge>>,
+    /// True when the document and its workers are cross-origin isolated.
+    pub cross_origin_isolated: bool,
 }

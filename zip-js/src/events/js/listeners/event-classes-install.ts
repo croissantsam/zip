@@ -7,7 +7,18 @@ import type { EventLike, EventInitDict, EventState } from './types';
 import { setTrustedEvent } from '../../../shared/trusted-event';
 import { CustomEvent } from './ui-events';
 import { windowState } from '../../../shared/window-state';
-import { PORT_PEERS, PORT_HANDLERS, MessagePort, MessageChannel } from './event-classes-ports';
+import {
+  PORT_PEERS,
+  PORT_HANDLERS,
+  PORT_REMOTE,
+  MessagePort,
+  MessageChannel,
+  deliverRemotePortMessage,
+  ensureRemotePort,
+  exportPortMarker,
+  portFromMarker,
+  remotePortMarker,
+} from './event-classes-ports';
 import { MessageEvent } from './event-classes-message';
 import { ToggleEvent, CommandEvent } from './event-classes-toggle';
 import { ProgressEvent, StorageEvent, PopStateEvent } from './event-classes-storage';
@@ -17,6 +28,12 @@ import { ErrorEvent } from './event-classes-legacy';
   PORT_PEERS;
 (zipHost as unknown as Record<string, unknown>)['__zipMessagePortPeers'] = PORT_PEERS;
 (zipHost as unknown as Record<string, unknown>)['__zipMessagePortHandlers'] = PORT_HANDLERS;
+(zipHost as unknown as Record<string, unknown>)['__zipMessagePortRemote'] = PORT_REMOTE;
+(zipHost as unknown as Record<string, unknown>)['__zipPortDeliver'] = deliverRemotePortMessage;
+(zipHost as unknown as Record<string, unknown>)['__zipPortEnsure'] = ensureRemotePort;
+(zipHost as unknown as Record<string, unknown>)['__zipPortFromMarker'] = portFromMarker;
+(zipHost as unknown as Record<string, unknown>)['__zipPortExport'] = exportPortMarker;
+(zipHost as unknown as Record<string, unknown>)['__zipPortRemote'] = remotePortMarker;
 
 (globalThis as unknown as { CommandEvent: unknown }).CommandEvent = CommandEvent;
 

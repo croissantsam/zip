@@ -306,6 +306,7 @@ fn layout_outline(outline: &GfxOutline) -> Outline {
 /// a recorded page carries no transform, filter, mask, blend or clip path.
 fn layout_block(paint: &BoxPaint) -> BlockBox {
     BlockBox {
+        node: None,
         x: paint.rect.x,
         y: paint.rect.y,
         width: paint.rect.width,
@@ -366,6 +367,7 @@ fn layout_block(paint: &BoxPaint) -> BlockBox {
 /// Rebuilds one text run.
 fn layout_text_run(run: &GfxTextRun) -> TextRun {
     TextRun {
+        node: None,
         x: run.rect.x,
         y: run.rect.y,
         width: run.rect.width,

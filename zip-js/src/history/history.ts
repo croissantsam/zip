@@ -275,6 +275,16 @@ import { host as zipHost } from 'zip:host';
     ) {
       return;
     }
+    if (
+      delta !== 0 &&
+      typeof (zipHost as unknown as { __zipFrameHistoryJointGo?: unknown })
+        .__zipFrameHistoryJointGo === 'function' &&
+      (
+        zipHost as unknown as { __zipFrameHistoryJointGo: (delta: number) => boolean }
+      ).__zipFrameHistoryJointGo(delta) === true
+    ) {
+      return;
+    }
     if (delta === 0) {
       if (typeof zipHost.__zipNavigationHistoryReload === 'function') {
         zipHost.__zipNavigationHistoryReload();

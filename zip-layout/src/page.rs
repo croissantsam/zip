@@ -367,6 +367,7 @@ fn layout_page_body(
         && !paints_contained(html_style)
         && !paints_contained(body_style);
     let body_box = BlockBox {
+        node: Some(body),
         x: metrics.margin_left,
         y: margin_top,
         width: box_width,
@@ -459,6 +460,7 @@ fn layout_page_body(
 
     let root = html.map(|root| {
         html_box(
+            root,
             styles.get(root),
             viewport,
             body_box,

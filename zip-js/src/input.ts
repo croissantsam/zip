@@ -4,6 +4,7 @@
 // stays here, next to the bindings that implement it. `index.ts` publishes the
 // `sendKeys` and `keyboardAction` hooks on the window state.
 
+import { host as zipHost } from 'zip:host';
 import { windowState } from './shared/window-state';
 import type { El, ElList } from './shared/dom-types';
 
@@ -541,6 +542,169 @@ function sendKeys(element: El | null | undefined, keys: unknown): Promise<void> 
   }
   return Promise.resolve();
 }
+
+// Dispatches one trusted mouse event of the shell page input path at the
+// element the layout hit test found. The coordinates are CSS pixels.
+zipHost.__zipPagePointer = function (
+  node: El | null,
+  type: string,
+  x: number,
+  y: number,
+  button: number,
+) {
+  var target =
+    node || ((globalThis as unknown as { document?: El }).document?.['body'] as El | null) || null;
+  if (target === null || typeof target.dispatchEvent !== 'function') return false;
+  var state = pageState();
+  var ctor = (
+    globalThis as unknown as { MouseEvent?: new (type: string, init?: unknown) => unknown }
+  ).MouseEvent;
+  if (typeof ctor !== 'function') return false;
+  var init = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: globalThis,
+    clientX: x,
+    clientY: y,
+    screenX: x,
+    screenY: y,
+    button: button,
+    buttons: type === 'mousedown' ? 1 : 0,
+  };
+  var event: Record<string, unknown>;
+  try {
+    event = trusted(new ctor(type, init)) as Record<string, unknown>;
+  } catch (error) {
+    return false;
+  }
+  var previous = state['userInitiatedClick'];
+  if (type === 'mousedown' || type === 'click') state['userInitiatedClick'] = true;
+  if (type === 'mousedown') activateTransientlyIn(undefined);
+  try {
+    if (type === 'mousedown') state['focusFromPointer'] = true;
+    var prevented = dispatch(target, event);
+    if (type === 'mousedown' && event['defaultPrevented'] !== true) {
+      var focusTarget: El | null = target;
+      while (focusTarget && focusTarget.nodeType === 1) {
+        var tag = String(focusTarget.localName || '').toLowerCase();
+        var focusable =
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          tag === 'button' ||
+          tag === 'summary' ||
+          (tag === 'a' &&
+            typeof focusTarget.hasAttribute === 'function' &&
+            focusTarget.hasAttribute('href')) ||
+          (typeof focusTarget.hasAttribute === 'function' &&
+            focusTarget.hasAttribute('contenteditable'));
+        if (focusable && typeof focusTarget.focus === 'function') {
+          focusTarget.focus();
+          break;
+        }
+        focusTarget = (focusTarget.parentElement || null) as El | null;
+      }
+    }
+    return true;
+  } finally {
+    state['userInitiatedClick'] = previous;
+    if (type === 'mousedown') state['focusFromPointer'] = false;
+  }
+} as unknown as (...args: unknown[]) => unknown;
+
+// Dispatches one trusted keyboard event from the shell and applies its
+// default action: typing into the focused control, or activating a button or
+// link with Enter or Space.
+zipHost.__zipPageKey = function (
+  type: string,
+  key: string,
+  code: string,
+  repeat: boolean,
+): boolean {
+  var activeInfo = deepActiveTarget();
+  var keyRealm = activeInfo.realm || globalThis;
+  var target = activeInfo.target;
+  if (target === null || target === undefined) {
+    var doc = (globalThis as unknown as { document?: El }).document || null;
+    target = doc ? (doc['body'] as El | null) || null : null;
+  }
+  if (target === null || typeof target.dispatchEvent !== 'function') return false;
+  var host = hostWindow(keyRealm);
+  var ctor = host.KeyboardEvent;
+  if (typeof ctor !== 'function') return false;
+  var init = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: keyRealm,
+    key: key,
+    code: code,
+    repeat: repeat === true,
+  };
+  var event: Record<string, unknown>;
+  try {
+    event = trusted(new ctor(type, init)) as Record<string, unknown>;
+  } catch (error) {
+    return false;
+  }
+  if (type === 'keydown' && key !== 'Unidentified') activateTransientlyIn(keyRealm);
+  var state = pageState();
+  var previous = state['userInitiatedClick'];
+  if (type === 'keydown') state['userInitiatedClick'] = true;
+  try {
+    dispatch(target, event);
+    if (type !== 'keydown' || event['defaultPrevented'] === true) return true;
+    var tag = String(target.localName || '').toLowerCase();
+    var editable =
+      tag === 'input' ||
+      tag === 'textarea' ||
+      (typeof target.hasAttribute === 'function' && target.hasAttribute('contenteditable'));
+    if (editable) {
+      if (key === 'Backspace') {
+        insertText(target, '\uE003');
+      } else if (key.length === 1 && key.charCodeAt(0) >= 0x20 && key.charCodeAt(0) !== 0x7f) {
+        var before = trusted(
+          pageEvent('beforeinput', { bubbles: true, cancelable: true }),
+        ) as Record<string, unknown>;
+        try {
+          Object.defineProperty(before, 'data', { value: key });
+        } catch (error) {}
+        dispatch(target, before);
+        if (before['defaultPrevented'] !== true) {
+          insertText(target, key);
+          var input = pageEvent('input', { bubbles: true, cancelable: false }) as Record<
+            string,
+            unknown
+          >;
+          try {
+            Object.defineProperty(input, 'data', { value: key });
+          } catch (error) {}
+          dispatch(target, input);
+        }
+      }
+    } else if (key === 'Enter' || key === ' ') {
+      var activates =
+        tag === 'button' ||
+        tag === 'summary' ||
+        (tag === 'a' && typeof target.hasAttribute === 'function' && target.hasAttribute('href')) ||
+        (tag === 'input' &&
+          /^(?:submit|reset|button|image|checkbox|radio)$/i.test(String(target.type || '')));
+      var click = (target as unknown as { click?: () => void })['click'];
+      if (activates && typeof click === 'function') click.call(target);
+    }
+    if (key === 'Tab') {
+      var navigate = windowState(keyRealm)['sequentialFocusNavigation'];
+      var keyDoc = activeInfo.document;
+      if (typeof navigate === 'function' && keyDoc !== null && keyDoc !== undefined) {
+        (navigate as (doc: unknown, backward: boolean) => void)(keyDoc, false);
+      }
+    }
+    return true;
+  } finally {
+    state['userInitiatedClick'] = previous;
+  }
+} as unknown as (...args: unknown[]) => unknown;
 
 windowState(globalThis)['sendKeys'] = sendKeys;
 windowState(globalThis)['keyboardAction'] = keyboardAction;

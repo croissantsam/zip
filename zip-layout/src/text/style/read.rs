@@ -70,6 +70,8 @@ impl VerticalAlign {
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TextStyle {
+    /// Raw identifier of the element node this style belongs to, or zero.
+    pub(crate) owner_node: u32,
     /// Font size in CSS pixels, which is the width and the height of a glyph.
     pub(crate) font_size: f32,
     /// The face the text draws with.
@@ -234,6 +236,7 @@ impl TextStyle {
                 None => FaceKind::Ahem,
             };
             return Self {
+                owner_node: 0,
                 font_size,
                 face,
                 line_height: font_size * NORMAL_LINE_HEIGHT,
@@ -339,6 +342,7 @@ impl TextStyle {
         let weight = weight_value(style.get(PropertyId::FontWeight));
         let italic = style_is_italic(style.get(PropertyId::FontStyle));
         Self {
+            owner_node: 0,
             font_size,
             face: match fonts.resolve(style.get(PropertyId::FontFamily), weight, italic) {
                 Some(id) => FaceKind::Face(id),

@@ -26,6 +26,7 @@ export interface FrameHistoryEntry {
   window: FrameWindow;
   document: Document | null | undefined;
   root: unknown;
+  seq: number;
 }
 
 export interface FrameHistory {

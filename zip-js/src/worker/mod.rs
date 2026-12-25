@@ -27,11 +27,16 @@ mod errors;
 mod install;
 mod messaging;
 mod state;
+mod thread;
 
 use crate::ScriptError;
 use v8::PinScope;
 
-pub(crate) use state::{clear, current_worker_id, pump, with_worker_context};
+pub(crate) use state::{
+    clear, current_worker_id, pump, shutdown, shutdown_current_thread, with_worker_context,
+};
+pub(crate) use thread::has_active_threads;
+pub(crate) use thread::current_terminated as current_thread_terminated;
 
 use install::worker_create;
 pub(crate) use install::{
@@ -42,8 +47,9 @@ pub(crate) use messaging::{
     locks_release_owner, locks_set_release,
 };
 use messaging::{
-    shared_worker_lookup, shared_worker_register, worker_add_client, worker_detach_buffer,
-    worker_post_to_worker, worker_terminate, worker_timer_fire,
+    port_bind, port_new, port_post, shared_worker_lookup, shared_worker_register,
+    worker_add_client, worker_detach_buffer, worker_is_threaded, worker_post_to_worker,
+    worker_terminate, worker_timer_fire,
 };
 
 /// Installs the page-side `Worker` class and its host bridge in one realm.
@@ -56,5 +62,9 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipSharedWorkerRegister", shared_worker_register);
     crate::js_modules::set_function(scope, "__zipWorkerTimerFire", worker_timer_fire);
     crate::js_modules::set_function(scope, "__zipDetachBuffer", worker_detach_buffer);
+    crate::js_modules::set_function(scope, "__zipWorkerThreaded", worker_is_threaded);
+    crate::js_modules::set_function(scope, "__zipPortNew", port_new);
+    crate::js_modules::set_function(scope, "__zipPortBind", port_bind);
+    crate::js_modules::set_function(scope, "__zipPortPost", port_post);
     crate::js_modules::run(scope, "src/worker/js/page.js")
 }

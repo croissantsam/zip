@@ -269,6 +269,7 @@ pub(super) fn collect(
         return;
     }
     let (mut child_style, child_text) = resolve(computed, style, size_text, fonts);
+    child_style.owner_node = node.get();
     if child_style.paint.is_none() {
         child_style.paint = style.paint;
     } else if let Some(paint) = child_style.paint.as_mut() {

@@ -23,7 +23,7 @@ pub struct ScriptEvaluation {
 /// [`ScriptAbort::resume`].
 #[derive(Clone)]
 pub struct ScriptAbort {
-    handle: v8::IsolateHandle,
+    pub(crate) handle: v8::IsolateHandle,
 }
 
 impl ScriptAbort {
@@ -55,6 +55,11 @@ pub struct ScriptRealm<'a> {
 }
 
 impl<'a> ScriptRealm<'a> {
+    /// Returns true while a dedicated worker of this process runs on a thread.
+    pub fn has_active_workers(&self) -> bool {
+        crate::worker::has_active_threads()
+    }
+
     /// Opens a realm over the document of a host, with no host objects.
     ///
     /// The host gives its document to the session, and takes it back when the
@@ -99,86 +104,7 @@ impl<'a> ScriptRealm<'a> {
             let context = v8::Context::new(scope, options);
             context.set_allow_generation_from_strings(false);
             let scope = &mut v8::ContextScope::new(scope, context);
-            // A frame realm shares this token, so a frame reaches the page and
-            // the page reaches a frame, as two documents of one origin do.
-            if let Some(token) = origin_token(scope) {
-                context.set_security_token(token);
-            }
-            let installed = crate::bindings::install(scope, context)
-                .and_then(|()| crate::mixed::install(scope))
-                .and_then(|()| crate::media::install(scope))
-                .and_then(|()| crate::crypto::install_lazy(scope))
-                .and_then(|()| crate::named::install(scope))
-                .and_then(|()| crate::custom_elements::install(scope))
-                .and_then(|()| crate::url_api::install(scope))
-                .and_then(|()| crate::urlpattern::install(scope))
-                .and_then(|()| crate::search_params::install(scope))
-                .and_then(|()| crate::blob::install(scope))
-                .and_then(|()| crate::encode::install(scope))
-                .and_then(|()| crate::cookie::install(scope))
-                .and_then(|()| crate::net::install(scope))
-                .and_then(|()| crate::font_math::install(scope))
-                .and_then(|()| crate::wasm::install_lazy(scope))
-                .and_then(|()| crate::xhr::install(scope))
-                .and_then(|()| crate::events::install(scope))
-                .and_then(|()| crate::midi::install(scope))
-                .and_then(|()| crate::webcodecs::install(scope))
-                .and_then(|()| crate::webvtt::install(scope))
-                .and_then(|()| crate::webrtc::install_ice(scope))
-                .map(|()| crate::interfaces::document_installed(scope))
-                .and_then(|()| crate::worker::install(scope))
-                .and_then(|()| crate::window::install(scope))
-                .and_then(|()| crate::broadcast::install(scope))
-                .and_then(|()| crate::fenced_frame::install(scope))
-                .and_then(|()| crate::intersection_observer::install(scope))
-                .and_then(|()| crate::locks::install(scope))
-                .and_then(|()| crate::history::install(scope))
-                .and_then(|()| crate::abort::install(scope))
-                .and_then(|()| crate::observable::install_lazy(scope))
-                .and_then(|()| crate::xpath::install_lazy(scope))
-                .and_then(|()| crate::serializer::install_lazy(scope))
-                .and_then(|()| crate::canvas::install_lazy(scope))
-                .and_then(|()| crate::geometry::install_lazy(scope))
-                .and_then(|()| crate::audio::install_lazy(scope))
-                .and_then(|()| crate::positional::install(scope))
-                .and_then(|()| crate::navigation::install(scope))
-                .and_then(|()| crate::viewport::install(scope))
-                .and_then(|()| crate::window_management::install(scope))
-                .and_then(|()| crate::streaming::install(scope))
-                .and_then(|()| crate::permissions::install(scope))
-                .and_then(|()| crate::payment::install_lazy(scope))
-                .and_then(|()| crate::region_capture::install_lazy(scope))
-                .and_then(|()| crate::eyedropper::install_lazy(scope))
-                .and_then(|()| crate::storage_access::install(scope))
-                .and_then(|()| crate::storage::install(scope))
-                .and_then(|()| crate::sw::install(scope))
-                .and_then(|()| crate::storage_manager::install(scope))
-                .and_then(|()| crate::netinfo::install(scope))
-                .and_then(|()| crate::accessibility::install(scope))
-                .and_then(|()| crate::input::install(scope))
-                .and_then(|()| crate::sensors::install(scope))
-                .and_then(|()| crate::bluetooth::install(scope))
-                .and_then(|()| crate::webhid::install(scope))
-                .and_then(|()| crate::media_capabilities::install(scope))
-                .and_then(|()| crate::badging::install(scope))
-                .and_then(|()| crate::autoplay::install(scope))
-                .and_then(|()| crate::audio_session::install(scope))
-                .and_then(|()| crate::beacon::install(scope))
-                .and_then(|()| crate::gpc::install(scope))
-                .and_then(|()| crate::device_posture::install(scope))
-                .and_then(|()| crate::virtual_keyboard::install(scope))
-                .and_then(|()| crate::web_install::install(scope))
-                .and_then(|()| crate::captured_mouse::install(scope))
-                .and_then(|()| crate::delegated_ink::install(scope))
-                .and_then(|()| crate::window::install_receivers(scope))
-                .and_then(|()| crate::bindings::install_receivers(scope))
-                .and_then(|()| crate::bindings::hide_interfaces(scope));
-            if installed.is_ok() {
-                // A frame realm builds the wrapper of a page node in this
-                // context, so it needs this one from the page realm.
-                PAGE_REALM.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, context)));
-            }
-            installed.map(|()| Global::new(scope, context))
+            super::persistent::install_context(scope, context).map(|()| Global::new(scope, context))
         };
         let context = match installed {
             Ok(context) => context,
@@ -382,6 +308,7 @@ impl Drop for ScriptRealm<'_> {
             let scope = &mut v8::ContextScope::new(scope, context);
             crate::webvtt::snapshot_active(scope)
         };
+        crate::worker::shutdown();
         let session = crate::end();
         crate::realm::close_frame_realms();
         self.host.set_svg_animations(animations);

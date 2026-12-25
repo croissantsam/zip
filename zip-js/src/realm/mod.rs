@@ -11,12 +11,14 @@ pub(crate) use zip_dom::NodeId;
 
 mod documents;
 mod frames;
+mod persistent;
 mod session;
 mod state;
 mod wrappers;
 
 pub(crate) use documents::*;
 pub(crate) use frames::*;
+pub use persistent::PersistentRealm;
 pub use session::{ScriptAbort, ScriptEvaluation, ScriptRealm};
 pub(crate) use state::*;
 pub(crate) use wrappers::*;

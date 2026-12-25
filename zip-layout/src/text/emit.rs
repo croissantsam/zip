@@ -319,6 +319,7 @@ pub(super) fn emit<'f>(
                 {
                     let leading = ((base_height - placed.style.font_size) / 2.0).max(0.0);
                     let run = TextRun {
+                        node: zip_dom::NodeId::from_raw(placed.style.owner_node),
                         x: left,
                         y: top + line.up - placed.style.vertical + leading,
                         width: placed.width,
@@ -396,6 +397,7 @@ pub(super) fn emit<'f>(
                 {
                     let leading = ((base_height - placed.style.font_size) / 2.0).max(0.0);
                     let run = TextRun {
+                        node: zip_dom::NodeId::from_raw(placed.style.owner_node),
                         x: left,
                         y: top + line.up - placed.style.vertical + leading,
                         width: placed.width,
@@ -454,6 +456,7 @@ pub(super) fn emit<'f>(
             // carry the letter spacing, but the square never widens. A glyph of
             // a real font carries its character and face for the painter.
             let run = TextRun {
+                node: zip_dom::NodeId::from_raw(placed.style.owner_node),
                 x: left,
                 y: top + line.up - placed.style.vertical + leading,
                 width: if glyph.is_some() {

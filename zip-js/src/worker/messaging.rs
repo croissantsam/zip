@@ -6,6 +6,7 @@
 
 mod broadcast;
 mod messages;
+mod port;
 mod serialize;
 mod timers;
 
@@ -25,8 +26,12 @@ pub(crate) use broadcast::{
     worker_add_client, worker_terminate,
 };
 pub(crate) use messages::{
-    fallback_url, worker_close, worker_detach_buffer, worker_error_to_page, worker_load_script,
-    worker_post_message, worker_post_to_worker,
+    fallback_url, port_marker, worker_close, worker_detach_buffer, worker_error_to_page,
+    worker_is_threaded, worker_load_script, worker_post_message, worker_post_to_worker,
 };
+pub(crate) use port::{deliver_port_message, port_bind, port_new, port_post};
 pub(crate) use serialize::{Encoded, deserialize_message, serialize_message};
-pub(crate) use timers::{worker_clear_timer, worker_set_timer, worker_timer_fire};
+pub(crate) use timers::{
+    arm_worker_timer, clear_all_worker_timers, clear_worker_timer_token, fire_local_timer,
+    worker_clear_timer, worker_set_timer, worker_timer_fire,
+};

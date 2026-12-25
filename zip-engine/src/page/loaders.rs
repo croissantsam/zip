@@ -163,7 +163,7 @@ impl Page {
             .as_deref()
             .and_then(|network| network.cookie_bridge());
         self.network = network.map(|network| {
-            let shared: Rc<dyn Network> = Rc::new(network);
+            let shared: std::sync::Arc<dyn Network> = std::sync::Arc::new(network);
             shared
         });
     }

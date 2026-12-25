@@ -20,6 +20,8 @@ use zip_style::{ComputedStyle, PropertyId};
 /// A form control placed in the inline content of a block.
 #[derive(Clone, Debug)]
 pub(crate) struct Control {
+    /// The control element node.
+    pub(super) node: NodeId,
     /// Style of the text inside the control.
     pub(super) style: TextStyle,
     /// The content of the control, as the page wrote it.
@@ -175,10 +177,12 @@ impl Control {
             paint
         });
         let mut inner = style;
+        inner.owner_node = node.get();
         // The control paints its own box; its inner text must not paint a
         // second copy of the border and the background around every run.
         inner.paint = None;
         Self {
+            node,
             style: inner,
             text,
             width: width.max(0.0),

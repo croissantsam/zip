@@ -72,6 +72,11 @@ impl WindowHost for WindowBridge {
         true
     }
 
+    fn request_navigation(&self, url: &str) -> bool {
+        self.lock().navigation = Some(url.to_owned());
+        true
+    }
+
     fn frame_count(&self) -> usize {
         self.lock().frames
     }
