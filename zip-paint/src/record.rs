@@ -472,9 +472,6 @@ fn push_shadow(list: &mut DisplayList, block: &BlockBox) {
         return;
     };
     let frame = crate::rect::Rect::of_box(block).clip(block.clip);
-    if frame.is_empty() {
-        return;
-    }
     let rect = Rect {
         x: frame.x as f32,
         y: frame.y as f32,
