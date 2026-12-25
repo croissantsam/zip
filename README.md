@@ -96,7 +96,7 @@ crate has one job:
 | Documents | `dom-tree`, `zip-dom`, `html5lib-parser` | The arena DOM tree, XML entry points, the HTML tokenizer and tree builder |
 | Style | `zip-css`, `zip-style` | CSS tokenizer, parser, selector matcher, cascade and computed styles |
 | Visual | `zip-layout`, `zip-paint` | Block layout with inline text, then boxes to pixels |
-| Scripts | `third-party/raiton-engine/zip-js` | The V8 realm and the DOM bindings page scripts run against |
+| Scripts | `zip-js` | The V8 realm and the DOM bindings page scripts run against |
 | Embedding | `zip-engine`, `zip-ffi`, `zip-cli`, `zip-shell` | Contexts, pages and navigation lifecycle; the C ABI; the headless app; the SwiftUI macOS app |
 
 Dependencies point one way, from hosts down to foundations — never back:

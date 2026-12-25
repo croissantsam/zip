@@ -89,7 +89,18 @@ and [`third-party/raiton-engine/tests/README.md`](third-party/raiton-engine/test
 
 ## Checks before submitting
 
+In the browser workspace:
+
 ```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+In the engine repository:
+
+```sh
+cd third-party/raiton-engine
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -97,7 +108,7 @@ cargo run -p zip-conformance -- check
 ```
 
 Plus the suite runner(s) for the area you touched, before and after — see
-`AGENTS.md` for the full list. Clippy must stay warning-free.
+[`third-party/raiton-engine/AGENTS.md`](third-party/raiton-engine/AGENTS.md) for the full list. Clippy must stay warning-free.
 
 For a quick local gate before a push, run `third-party/raiton-engine/tests/tools/pre-push.sh --auto`
 to choose the scopes from the local diff with `main`, or
