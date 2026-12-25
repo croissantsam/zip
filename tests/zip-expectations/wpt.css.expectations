@@ -1077,10 +1077,8 @@ fail css/css-color/relative-currentcolor-visited-getcomputedstyle.html @wpt.css 
 fail css/css-color/system-color-compute.html @wpt.css 27 tests, 9 passed, 18 failed, 0 timed out, 0.2s
 fail css/css-color/system-color-consistency.html @wpt.css 62 tests, 6 passed, 56 failed, 0 timed out, 0.7s
 fail css/css-color/system-color-support.html @wpt.css 21 tests, 9 passed, 12 failed, 0 timed out, 0.4s
-fail css/css-conditional/at-media-matches-001.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail css/css-conditional/at-media-matches-002.html @wpt.css 2 tests, 0 passed, 0 failed, 2 timed out, 0.5s
+fail css/css-conditional/at-media-matches-002.html @wpt.css 2 tests, 1 passed, 1 failed, 0 timed out, 0.5s
 fail css/css-conditional/at-supports-at-rule-serialization.html @wpt.css 26 tests, 0 passed, 26 failed, 0 timed out, 0.2s
-fail css/css-conditional/at-supports-matches.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.4s
 fail css/css-conditional/at-supports-named-feature-001.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.4s
 fail css/css-conditional/container-queries-basic.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-conditional/container-queries/animation-container-size.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
@@ -5105,7 +5103,6 @@ fail css/css-text/parsing/line-break-valid.html @wpt.css 5 tests, 0 passed, 5 fa
 fail css/css-text/parsing/overflow-wrap-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/overflow-wrap-valid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/tab-size-computed.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.3s
-fail css/css-text/parsing/tab-size-invalid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail css/css-text/parsing/text-align-all-invalid.html @wpt.css not triaged
 fail css/css-text/parsing/text-align-computed.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/text-align-invalid.html @wpt.css not triaged

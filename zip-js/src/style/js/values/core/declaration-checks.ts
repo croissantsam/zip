@@ -42,7 +42,7 @@ export function checkTabSize(text: string): string | null {
     var tabExpr = calcExpression(text.slice(5, -1), true, { fontSize: 16 });
     if (tabExpr === null) return null;
     if (!tabExpr.length) return text;
-    return tabExpr.px === 0 && tabExpr.pct !== 0 ? null : text;
+    return tabExpr.pct !== 0 ? null : text;
   }
   var match = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
   if (match === null) return null;

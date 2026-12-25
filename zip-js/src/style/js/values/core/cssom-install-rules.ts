@@ -5,7 +5,9 @@ import { canonicalSelector } from './selector-text';
 import { parse, toUnsignedLong } from './properties';
 import { S } from './state';
 import { RULE_STATE, ruleState } from './cssom-state';
-import { CSSImportRule } from './stylesheets';
+import { CSSImportRule, mediaQueryMatches } from './stylesheets';
+import { cssSupports } from '../../../../shared/css-supports';
+import { supportsCondition } from '../../../../shared/supports-condition';
 import {
   CSSContainerRule,
   CSSConditionRule,
@@ -212,6 +214,15 @@ export function installRulePrototypesAndAccessors(): void {
 
   defineAccessor(CSSConditionRule.prototype, 'conditionText', function () {
     return (ruleState(this).extra!.condition as string) || '';
+  });
+  defineAccessor(CSSMediaRule.prototype, 'matches', function () {
+    return mediaQueryMatches((ruleState(this).extra!.condition as string) || '');
+  });
+  defineAccessor(CSSSupportsRule.prototype, 'matches', function () {
+    var condition = (ruleState(this).extra!.condition as string) || '';
+    return supportsCondition(condition, function (name: string, value: string) {
+      return cssSupports(name, value);
+    });
   });
   defineAccessor(CSSMediaRule.prototype, 'media', function () {
     var extra = ruleState(this).extra!;
